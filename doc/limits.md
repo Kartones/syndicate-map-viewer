@@ -1,0 +1,84 @@
+# Limits of the game data and of the level viewer
+
+## How to read this document
+
+This document lists the limits that a level editor must respect. A limit has one of three sources, and each list names its source:
+
+- Format: the file format makes a larger value impossible, for example because a number has only one byte.
+- Measured: the value is the largest that the 59 map files and the 60 level files of the Good Old Games version of the game use. The format permits more, but no game file proves that the game engine accepts more.
+- Not verified: the value comes from the libsyndicate documentation or from reasoning, and this project did not test it.
+
+No limit in this document was tested in the game itself. To know that the game accepts a changed file, run the game with that file.
+
+The file formats are in [input-files.md](input-files.md). The design of the viewer is in [architecture.md](architecture.md).
+
+## Limits of a map
+
+- Map size, measured: each of the 59 maps has 128 columns on the x axis, 96 columns on the z axis and 12 altitude levels.
+- Map size, format: the three sizes in `MAPxx.DAT` are numbers of 4 bytes, so the map file itself permits a larger map. The level file has a table of 128 x 128 entries for the entities on each tile, so a level cannot use more than 128 x 128 columns.
+- Map size, not verified: the libsyndicate documentation says that each map is 128 x 128 tiles. The files have 96 rows. The largest entity position in the 60 levels is column 126, row 95, which agrees with 128 x 96. It is not known if the game accepts a map with a different size.
+- Tile types, format: a tile number is one byte, so a map can use 256 different tiles. `HBLK01.DAT` holds exactly 256 tiles, and the maps use numbers up to 255. There is no free tile number for a new tile.
+- Tile images, format and measured: a tile is 64 x 48 pixels with 16 colors and one transparency bit for each pixel. `HBLK01.DAT` stores 986 different subtiles of 32 x 16 pixels for the 1536 subtile positions.
+- Tile set, measured: the game has one tile file, `HBLK01.DAT`, for all the maps.
+- Number of maps, format: a level names its map with a number of 2 bytes, and the file name has two digits (`MAP01.DAT` to `MAP99.DAT`). The game has 59 map files, and the 60 levels use 53 of them.
+
+## Limits of a level
+
+A level file (`GAMExx.DAT`) has a fixed size of 116010 bytes. Each kind of entity has an array with a fixed number of slots. A level cannot hold more entities of a kind than the array has slots.
+
+- Pedestrians: 256 slots (format). The largest use is 256, in `GAME50.DAT` (measured). The array is full in that level. The agents of the player are pedestrians and use slots of this array.
+- Vehicles: 64 slots (format). The largest use is 19, in `GAME06.DAT` (measured).
+- Objects, such as doors, windows and trees: 400 slots (format). The largest use is 305, in `GAME43.DAT` (measured).
+- Weapons: 512 slots (format). The largest use is 102, in `GAME99.DAT` (measured). A weapon that a pedestrian carries also uses a slot.
+- Effects, such as flames and shots: 256 slots (format). No level file uses a slot (measured). The game fills this array while it runs (not verified).
+- Scenario entries, the points of the paths and scripts of pedestrians: 2048 slots of 8 bytes (format, not verified by this project). The largest use is 172, in `GAME31.DAT` (measured with the rule "an entry that is not all zero").
+- Objectives: 10 slots (format, not verified by this project). The largest use is 5, in `GAME17.DAT` (measured).
+
+Limits of the fields of an entity:
+
+- Position, format: `tileI` and `tileJ` are numbers of 2 bytes with 256 units for each tile. Thus the largest column or row is 255, and a position has 256 steps inside one tile. The table of 128 x 128 entries limits the useful range to 0 to 127.
+- Altitude, format: `tileK` is a number of 2 bytes with 128 units for each level.
+- Altitude, measured: the maps have 12 levels, but 109 of the 16653 entities in the 60 levels have an altitude of level 12 or more. The largest is level 31. The meaning of these values is not known. One possible cause is that the game stores entities that are not on the map there.
+- Animation and frame, format: an entity names its frame and its animations with numbers of 2 bytes. The files hold 8948 frames and 1970 animations (measured), so a valid frame index is below 8948.
+- Links, format: an entity points to a different entity with a number of 2 bytes, which is the offset in the file minus 32774. Thus a link can reach an offset up to 98309. This range covers the pedestrians, the vehicles, the objects, the weapons and the effects. It also covers the first part of the scenario array.
+- Orientation, not verified: the value 0 to 255 is a full turn, and the game has 8 drawn directions.
+- Health, not verified: a number of 2 bytes with a sign. The libsyndicate documentation says that the health of an agent is 16 at most.
+- Number of levels, measured: the game has the files `GAME01.DAT` to `GAME50.DAT` and `GAME90.DAT` to `GAME99.DAT`. The file name has two digits.
+
+## Limits of the graphics
+
+- Colors, format: a palette file holds 256 colors with 64 levels for each of red, green and blue. A tile or an in-game sprite pixel uses 4 bits, so it can only use the first 16 colors of the palette.
+- Palettes, measured: the game has 5 in-game palettes, `HPAL01.DAT` to `HPAL05.DAT`.
+- Sprite size, format: the width and the height of a sprite are one byte each, so a sprite is 255 x 255 pixels at most. The largest sprite in `HSPR-0.TAB` is 64 pixels wide and the tallest is 83 pixels (measured).
+- Frame size, format: the width and the height of a frame are one byte each. The largest frame in `HFRA-0.ANI` is 128 pixels wide and the tallest is 121 pixels (measured).
+- Number of sprites, format: an element names its sprite with an offset of 2 bytes into `HSPR-0.TAB`, where each entry is 6 bytes. Thus an element can reach 10922 sprites. The file has 1802 sprites (measured).
+- Number of frames and elements, format: an index is 2 bytes, so 65535 at most. The index 0 means "end of the list". The files have 8948 frames and 10486 elements (measured).
+
+## Limits of the viewer
+
+These limits belong to this project, not to the game.
+
+- The viewer only reads. It cannot change or save a map or a level.
+- The viewer draws the current frame of each entity. It does not play animations.
+- The vertical position of an entity on the tiles (`ENTITY_ANCHOR_Y` = 16 pixels) comes from a visual comparison. An error of 1 or 2 pixels is possible.
+- The depth order of an entity against the tiles is an approximation. A wide sprite, such as a car, can lose pixels where it reaches two rows forward.
+- The viewer does not draw a weapon that has an owner, and it does not draw effects. In `GAME01.DAT` all 6 weapons have an owner, so no weapon is on the screen. No weapon on the ground was checked by eye.
+- The viewer does not draw an entity whose frame has no size. In `GAME02.DAT` this is 1 of 350 entities.
+- The viewer uses only the fields that it needs from `GAMExx.DAT`. It does not read the scenarios, the objectives, the table of entities on each tile or the links between entities.
+- The viewer uses `HSPR-0.DAT` only. The game also has `HSPR-1.DAT`, which the viewer does not load.
+- The viewer does not know which palette a level uses. The user selects the palette.
+- The viewer does not read `COL01.DAT`, so it does not know where a pedestrian can walk.
+- The zoom has 7 fixed steps: 12.5%, 25%, 50%, 100%, 200%, 400% and 800%.
+- The server listens on `127.0.0.1` only and answers only `GET` and `HEAD` requests.
+- The modules that need a browser have no unit test. They were checked in headless Chrome. No test ran in Firefox or Safari.
+- The RNC decompressor has unit tests for its checksum and for a stream without compressed data only. Its main path is checked through the real game files, which decompress to the expected sizes.
+
+## What a level editor must respect
+
+To write a level file that the game can load, the editor must respect these rules. The first three rules come from the format. The last two are not verified.
+
+1. Keep the file size at 116010 bytes and each array at its offset.
+2. Do not use more slots than an array has: 256 pedestrians, 64 vehicles, 400 objects, 512 weapons.
+3. Keep each position inside the map: columns 0 to 127 and rows 0 to 95 for the maps of the game.
+4. Keep the table of 128 x 128 entries and the links between entities correct. The game probably uses them to find and draw the entities of a tile.
+5. Keep the unknown parts of the file as they are. Their meaning is not known, and a change can break the level.

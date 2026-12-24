@@ -1,0 +1,130 @@
+# Input files of the level viewer
+
+## Where the facts come from
+
+This document describes the game files that the level viewer and the exporters read. All the files come from the `DATA` folder of the original game. The numbers in this document come from three sources. The first source is the code in `parsers/`. The second source is the libsyndicate documentation. The third source is a measurement of the files of the Good Old Games version of the game. Where a fact comes only from the libsyndicate documentation and this project does not use it, the text says "not verified".
+
+All the multi-byte numbers are little endian (the least significant byte is first), unless the text says a different order. An offset is a position in a file, in bytes, from the start of the file.
+
+## Summary of the files
+
+| File | Content | Parser | Used by the viewer |
+| --- | --- | --- | --- |
+| `MAPxx.DAT` | Tile numbers of one map | `parsers/map-parser.js` | Yes |
+| `HBLK01.DAT` | Images of the 256 tiles | `parsers/tile-parser.js` | Yes |
+| `HPALxx.DAT` | Color palette | `parsers/palette-parser.js` | Yes |
+| `GAMExx.DAT` | Entities and rules of one level | `parsers/game-parser.js` | Yes, in part |
+| `HSPR-0.TAB` | Position and size of each sprite | `parsers/sprite-parser.js` | Yes |
+| `HSPR-0.DAT` | Pixels of each sprite | `entities/sprite.js` | Yes |
+| `HFRA-0.ANI` | Animation frames | `parsers/ani-parser.js` | Yes |
+| `HELE-0.ANI` | Sprite parts of each frame | `parsers/ani-parser.js` | Yes |
+| `HSTA-0.ANI` | First frame of each animation | `parsers/ani-parser.js` | No, only the animation exporter |
+| `COL01.DAT` | Type of each tile | None | No |
+| `MISSxx.DAT` | Texts of a mission | None | No |
+
+## RNC compression
+
+Most of the original files are compressed with RNC (the compression format of the Pro-Pack tool from Rob Northen Computing). A compressed file starts with the bytes `52 4E 43 01` (the text "RNC" and the number 1). The header is 18 bytes. It holds the size after decompression (offset 4), the compressed size (offset 8), and two checksums (offsets 12 and 14). These header numbers are big endian.
+
+`parsers/rnc-decompressor.js` decompresses a file and makes sure that the two checksums are correct. The viewer decompresses a file when it loads it. The exporters for maps, tiles and palettes do not. For these exporters, decompress the files first with `node tools/rnc-decompress.js data/<filename>`. The game also accepts decompressed files.
+
+## MAPxx.DAT: the map
+
+A map is a grid of columns. Each column is a stack of tile numbers, one for each altitude level.
+
+| Offset | Size | Content |
+| --- | --- | --- |
+| 0 | 4 | Number of columns on the x axis |
+| 4 | 4 | Number of columns on the z axis |
+| 8 | 4 | Number of altitude levels (y axis) |
+| 12 | 4 for each column | Offset of the stack of each column, without the 12 bytes of the header |
+| after the table | 1 for each level | Tile numbers of each stack, from the lowest level to the highest |
+
+The table has one entry for each column, row after row: the entry of column `x`, `z` is at index `x + z * xSize`. The parser adds 12 to each entry to get the position in the file. A tile number is an index into `HBLK01.DAT`. Each of the 59 maps of the game has 128 x 96 columns and 12 levels.
+
+## HBLK01.DAT: the tile images
+
+The file holds 256 tiles. A tile is an image of 64 x 48 pixels, made of 6 subtiles of 32 x 16 pixels: two columns and three rows. The subtiles 0, 1 and 2 are the left column from top to bottom, and the subtiles 3, 4 and 5 are the right column.
+
+The file starts with a table of 1536 offsets of 4 bytes (6 for each tile), which is 6144 bytes. Each offset gives the position of one subtile in the file. An offset below 6144 means that the subtile is empty. Tiles can share a subtile: the file stores 986 different subtiles.
+
+A subtile is 16 rows of 20 bytes. A row is 5 groups of 4 bytes. The first group holds the transparency bits. The next 4 groups hold the 4 bits of the color number, from the lowest bit to the highest. In each group, the first byte holds the 8 leftmost pixels, and the highest bit of a byte is the leftmost pixel. A transparency bit of 1 means that the pixel is transparent. The color number (0 to 15) is an index into the palette.
+
+## HPALxx.DAT: the palette
+
+A palette file is 768 bytes: 256 colors with one byte for red, one for green and one for blue. Each value is from 0 to 63. The parser multiplies it by 4 to get the range 0 to 252. The tiles and the in-game sprites use only the first 16 colors. The game has 5 palette files (`HPAL01.DAT` to `HPAL05.DAT`). The rule that connects a level to its palette is not known in this project, so the viewer lets the user select the palette.
+
+## GAMExx.DAT: the level
+
+A level file is always 116010 bytes after decompression. It is a memory image of the level: fixed arrays at fixed offsets. An array slot that is not in use has the type 0.
+
+| Offset | Content | Slots | Bytes for each slot |
+| --- | --- | --- | --- |
+| 0 | Header, meaning not known | 1 | 6 |
+| 6 | Table of 128 x 128 entries: the entity on each tile | 16384 | 2 |
+| 32776 | Pedestrians | 256 | 92 |
+| 56328 | Vehicles | 64 | 42 |
+| 59016 | Objects (doors, windows, trees) | 400 | 30 |
+| 71016 | Weapons | 512 | 36 |
+| 89448 | Effects (flames, shots) | 256 | 30 |
+| 97128 | Scenarios (paths and scripts of pedestrians) | 2048 | 8 |
+| 113512 | Not known | 1 | 448 |
+| 113960 | Map information | 1 | 14 |
+| 113974 | Objectives | 10 | 14 |
+| 114114 | Not known | 1 | 1896 |
+
+The viewer reads the pedestrians, the vehicles, the objects, the weapons and the map number. The other parts are not verified.
+
+The pedestrians, vehicles, objects and weapons start with the same fields:
+
+| Offset in the slot | Size | Content |
+| --- | --- | --- |
+| 0 | 2 | Link to the next entity on the same tile |
+| 2 | 2 | Link to the previous entity |
+| 4 | 2 | `tileI`: position on the x axis, 256 units for each tile |
+| 6 | 2 | `tileJ`: position on the z axis, 256 units for each tile |
+| 8 | 2 | `tileK`: altitude, 128 units for each level |
+| 10 | 4 | Not known |
+| 14 | 2 | Base animation, an index into `HSTA-0.ANI` |
+| 16 | 2 | Current frame, an index into `HFRA-0.ANI` |
+| 18 | 2 | Current animation, an index into `HSTA-0.ANI` |
+| 20 | 2 | Health, or ammunition for a weapon |
+| 22 | 2 | Link, meaning depends on the kind |
+| 24 | 1 | Type: 1 pedestrian, 2 vehicle, 3 effect, 4 weapon, 5 object, 0 not in use |
+| 25 | 1 | Subtype or status |
+| 26 | 2 | Orientation: 0 to 255 for a full turn |
+
+A link is an offset in the file minus 32774. The value 0 means "no link". A weapon has one more field that the viewer uses: at offset 32 of the slot, the link to the pedestrian that owns the weapon. The viewer does not draw a weapon that has an owner.
+
+Some subtypes from the libsyndicate documentation, not verified: for an object, 12 is a door, 18 an open window, 19 a closed window and 22 a tree. For a weapon, 1 is the persuadertron, 2 the pistol, 4 the shotgun, 5 the uzi and 6 the minigun.
+
+The map information at offset 113960 starts with the map number (2 bytes). The level uses the file `MAP` + the number with two digits + `.DAT`. The level number and the map number can be different: `GAME50.DAT` uses `MAP54.DAT`. The next four numbers of 2 bytes are the minimum and maximum of x and y of an area. Their exact use is not verified.
+
+## The sprite files
+
+An entity is drawn from four files that point to each other in a chain:
+
+```
+GAMExx.DAT entity -> current frame (HFRA-0.ANI) -> list of elements (HELE-0.ANI) -> sprite (HSPR-0.TAB) -> pixels (HSPR-0.DAT)
+```
+
+`HFRA-0.ANI` is a list of frames of 8 bytes. A frame holds the index of its first element (2 bytes), its width and height (1 byte each), flags (2 bytes) and the index of the next frame of the animation (2 bytes). The file has 8948 frames.
+
+`HELE-0.ANI` is a list of elements of 10 bytes. An element is one sprite part of a frame, for example a head or a leg. It holds the offset of the sprite in `HSPR-0.TAB` (2 bytes, divide it by 6 to get the sprite index), the horizontal and vertical position relative to the anchor point of the entity (2 bytes each, signed), a flag for a horizontal flip (2 bytes) and the index of the next element (2 bytes). The index 0 ends the list. The file has 10486 elements.
+
+`HSPR-0.TAB` is a list of entries of 6 bytes: the offset of the pixels in `HSPR-0.DAT` (4 bytes), the width and the height (1 byte each). The file has 1802 sprites.
+
+`HSPR-0.DAT` holds the pixels. The first 2 bytes are 0 for this file. Each row of a sprite is a sequence of blocks of 8 pixels. A block is 5 bytes: one byte for transparency and one byte for each of the 4 bits of the color number. The bit order is the same as in a subtile. A width that is not a multiple of 8 uses a full last block.
+
+`HSTA-0.ANI` is a list of numbers of 2 bytes: the index of the first frame of each animation. The file has 1970 animations. The viewer does not load it, because it draws only the current frame of each entity.
+
+## Files that the viewer does not read
+
+`COL01.DAT` is 256 bytes: one type for each tile, for example ground, wall, roof or road. The libsyndicate documentation says that the game uses it to decide where a pedestrian can walk. An editor will need this file.
+
+`MISSxx.DAT` holds the texts of a mission. `HSPR-1.DAT`, `HPOINTER.DAT`, `MFNT-0.DAT`, `MSPR-0.DAT` and `MSELECT.PAL` hold other sprites, the mouse pointers, the menu font, the menu sprites and the menu palette. `exporters/sprite-exporter.js` reads them.
+
+## References
+
+- The libsyndicate documentation: `temp/libsyndicate-doc/index.html` in this repository (not in git), from https://icculus.org/libsyndicate/
+- The FreeSynd file format documentation: https://freesynd.sourceforge.io/ff.php

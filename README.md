@@ -132,6 +132,12 @@ It reads the three animation descriptor files (`HSTA-0.ANI`, `HFRA-0.ANI`, `HELE
 ![Example sprite animation 1](doc/sprite_anim_01.gif) ![Example sprite animation 2](doc/sprite_anim_02.gif) ![Example sprite animation 3](doc/sprite_anim_03.gif)
 
 
+## Documentation
+
+- [Architecture of the level viewer](doc/architecture.md): the layers of the code, the data flow and the drawing method.
+- [Input files](doc/input-files.md): the format of each game file that the tools read.
+- [Limits](doc/limits.md): the limits of the maps, the levels and the graphics of the game, and the limits of the viewer.
+
 ## Testing
 
 ```bash
