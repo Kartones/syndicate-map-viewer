@@ -9,9 +9,18 @@ Make a map viewer for **Syndicate**, one of the best games ever made.
 - This repository and the tools have been used only from a Linux system, with the [Good Old Games version](https://www.gog.com/game/syndicate) of Syndicate, which comes with all files in uppercase. I run  the game via [DOSBOX](https://www.dosbox.com/), but there's no real need of that to use the tools.
 - Readable over optimized code (YMMV, as in the end there are a lot of bit operations).
 
+## Requirements
+
+- [Node.js](https://nodejs.org/) 26. The file `.nvmrc` pins the exact version (26.15.1).
+- [pnpm](https://pnpm.io/) 12. The `packageManager` field in `package.json` pins the exact version (12.30.1).
+- The runtime dependencies are in `package.json`: `jimp` writes the `png` files and `gifenc` writes the `gif` files.
+
+pnpm stops the installation if the Node.js version is older than 26, because `pnpm-workspace.yaml` sets `engineStrict`.
+
 ## Setup
 
-- run `yarn install`
+- If you use [nvm](https://github.com/nvm-sh/nvm), run `nvm install` and then `nvm use` in the repository folder. nvm reads the version from `.nvmrc`.
+- Run `pnpm install`
 - From your game installation (`\SYNDICAT\DATA` subfolder inside it), copy the relevant files to this repository's `data` subfolder:
   - `HBLK01.DAT`
   - `HPAL01.DAT` to `HPAL05.DAT` (or the amount of palette files you wish to use for maps)
@@ -91,7 +100,7 @@ This tool composes multi-part sprites (head, body, legs, etc.) into full entity 
 - One `frame-NNN.png` per frame
 - One `anim.gif` animated GIF (0.25s per frame, loops forever)
 
-It reads the three animation descriptor files (`HSTA-0.ANI`, `HFRA-0.ANI`, `HELE-0.ANI`) which may be RNC-compressed — the tool decompresses them transparently. Requires `HSPR-0.DAT` and `HSPR-0.TAB` to be present and already decompressed.
+It reads the three animation descriptor files (`HSTA-0.ANI`, `HFRA-0.ANI`, `HELE-0.ANI`) which may be RNC-compressed, the tool decompresses them transparently. Requires `HSPR-0.DAT` and `HSPR-0.TAB` to be present and already decompressed.
 
 ![Example sprite animation 1](doc/sprite_anim_01.gif) ![Example sprite animation 2](doc/sprite_anim_02.gif) ![Example sprite animation 3](doc/sprite_anim_03.gif)
 
@@ -99,7 +108,7 @@ It reads the three animation descriptor files (`HSTA-0.ANI`, `HFRA-0.ANI`, `HELE
 ## Testing
 
 ```bash
-yarn test
+pnpm test
 ```
 
 Runs the unit tests (`node --test **/*.test.js`) covering the readers and entities.
