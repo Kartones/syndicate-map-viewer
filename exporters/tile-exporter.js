@@ -1,6 +1,6 @@
-import { readdirSync } from "fs";
+import { mkdirSync, readdirSync } from "fs";
 
-import { DATA_FOLDER } from "../constants.js";
+import { DATA_FOLDER, TILES_OUTPUT_FOLDER } from "../constants.js";
 import { saveTile } from "../entities/tile.js";
 import { readTiles } from "../readers/tile-reader.js";
 import { readPalette } from "../readers/palette-reader.js";
@@ -12,6 +12,8 @@ let palettes = readdirSync(DATA_FOLDER)
   .map((fileName) => readPalette(fileName));
 
 const tiles = readTiles();
+
+mkdirSync(TILES_OUTPUT_FOLDER, { recursive: true });
 
 Promise.all(
   tiles.map(

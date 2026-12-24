@@ -44,7 +44,7 @@ Non-exhaustive list of files that need decompressing before use: `HSPR-0.DAT`, `
 node exporters/tile-exporter.js
 ```
 
-This tool extracts all tiles from `HBLK01.DAT` file (put it into `data` folder and de-RNC it) into `png` files under the `tiles` subfolder. It extracts one version of each tile per palette.
+This tool extracts all tiles from `HBLK01.DAT` file (put it into `data` folder and de-RNC it) into `png` files under `output/tiles`. It extracts one version of each tile per palette.
 
 ![Sample Tile Reader tiles](doc/tile-reader-screenshot.png)
 
@@ -56,7 +56,7 @@ node exporters/map-exporter.js
 
 **WIP**
 
-This tool exports a `MAPxx.DAT` map file into a `png` file under the `maps` subfolder.
+This tool exports a `MAPxx.DAT` map file into a `png` file under `output/maps`.
 
 ![MAP03 with HPAL01](doc/map-only-tiles-01.jpg)
 ![MAP03 with HPAL02](doc/map-only-tiles-02.jpg)
@@ -69,7 +69,7 @@ node exporters/sprite-exporter.js
 
 **WIP**
 
-This tool extracts all sprites from any `.DAT`/`.TAB` file pairs found in the `data` folder into `png` files under `sprites/<sprite-set-name>/`. Supported sprite sets:
+This tool extracts all sprites from any `.DAT`/`.TAB` file pairs found in the `data` folder into `png` files under `output/sprites/<sprite-set-name>/`. Supported sprite sets:
 
 - `HSPR-*.DAT` / `HPOINTER.DAT`: in-game sprites, rendered with the first available `HPAL*.DAT` palette (16-color)
 - `MFNT-0.DAT`: menu fonts, rendered with `MSELECT.PAL` (256-color)
@@ -87,7 +87,7 @@ node exporters/animation-exporter.js
 
 **WIP**
 
-This tool composes multi-part sprites (head, body, legs, etc.) into full entity animations and exports them under `animations/<anim-NNNN>/`:
+This tool composes multi-part sprites (head, body, legs, etc.) into full entity animations and exports them under `output/animations/<anim-NNNN>/`:
 - One `frame-NNN.png` per frame
 - One `anim.gif` animated GIF (0.25s per frame, loops forever)
 
