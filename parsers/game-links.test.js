@@ -1,7 +1,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { entityOffset, entityRefAt, findReferences, readEntityList, validateLevelLinks } from "./game-links.js";
+import {
+  countSlots,
+  entityOffset,
+  entityRefAt,
+  findFreeSlot,
+  findReferences,
+  readEntityList,
+  validateLevelLinks,
+} from "./game-links.js";
 import {
   buildEmptyLevel,
   objectAt,
@@ -182,5 +190,56 @@ describe("findReferences", () => {
     writeUint16(bytes, 113974 + 2 * 14 + 2, 56370 - 32774);
 
     assert.deepEqual(findReferences(bytes, 56370), ["scenario 5", "objective 2"]);
+  });
+});
+
+describe("countSlots", () => {
+  it("counts the slots in use and all the slots of the array of a kind", () => {
+    assert.deepEqual(countSlots(buildLevel(), "pedestrian"), { used: 1, total: 256 });
+    assert.deepEqual(countSlots(buildLevel(), "vehicle"), { used: 1, total: 64 });
+    assert.deepEqual(countSlots(buildLevel(), "object"), { used: 1, total: 400 });
+    assert.deepEqual(countSlots(buildEmptyLevel(), "weapon"), { used: 0, total: 512 });
+  });
+});
+
+describe("findFreeSlot", () => {
+  it("returns the lowest slot of the kind whose bytes are all 0", () => {
+    assert.deepEqual(findFreeSlot(buildLevel(), "pedestrian"), { kind: "pedestrian", index: 1 });
+    assert.deepEqual(findFreeSlot(buildLevel(), "vehicle"), { kind: "vehicle", index: 0 });
+    assert.deepEqual(findFreeSlot(buildLevel(), "object"), { kind: "object", index: 0 });
+  });
+
+  it("uses a hole before the last used slot", () => {
+    const bytes = buildLevel();
+    bytes[pedestrianAt(1) + 24] = PED;
+    bytes[pedestrianAt(3) + 24] = PED;
+
+    assert.deepEqual(findFreeSlot(bytes, "pedestrian"), { kind: "pedestrian", index: 2 });
+  });
+
+  it("does not use a slot with type 0 that has a byte that is not 0", () => {
+    const bytes = buildLevel();
+    bytes[vehicleAt(0) + 41] = 9;
+
+    assert.deepEqual(findFreeSlot(bytes, "vehicle"), { kind: "vehicle", index: 2 });
+  });
+
+  it("does not use a slot that a table entry or a next link names", () => {
+    const bytes = buildLevel();
+    writeUint16(bytes, tableEntryAt(50, 100), pedestrianAt(1) - 32774);
+    writeUint16(bytes, weaponAt(4), pedestrianAt(2) - 32774);
+
+    assert.deepEqual(findFreeSlot(bytes, "pedestrian"), { kind: "pedestrian", index: 3 });
+  });
+
+  it("returns null when each slot of the kind is in use", () => {
+    const bytes = buildEmptyLevel();
+
+    for (let slot = 0; slot < 64; slot++) {
+      bytes[vehicleAt(slot) + 24] = VEHICLE;
+    }
+
+    assert.equal(findFreeSlot(bytes, "vehicle"), null);
+    assert.deepEqual(findFreeSlot(bytes, "object"), { kind: "object", index: 0 });
   });
 });

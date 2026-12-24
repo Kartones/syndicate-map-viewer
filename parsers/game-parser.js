@@ -21,6 +21,7 @@ const CURRENT_ANIM_OFFSET = 18;
 const TYPE_OFFSET = 24;
 const SUBTYPE_OFFSET = 25;
 const ORIENTATION_OFFSET = 26;
+const PEDESTRIAN_GROUP_OFFSET = 28;
 const WEAPON_OWNER_OFFSET = 32;
 
 const UNUSED_TYPE = 0;
@@ -44,6 +45,11 @@ const parseHeader = (view, base, index, kind) => ({
   currentAnim: readUint16(view, base + CURRENT_ANIM_OFFSET),
   subtype: view.getUint8(base + SUBTYPE_OFFSET),
   orientation: readUint16(view, base + ORIENTATION_OFFSET),
+});
+
+// The libsyndicate documentation names the values 1 pedestrian, 2 agent, 4 police, 8 guard. Not verified.
+const parsePedestrianExtra = (view, base) => ({
+  group: view.getUint8(base + PEDESTRIAN_GROUP_OFFSET),
 });
 
 const parseWeaponExtra = (view, base) => ({
@@ -81,7 +87,7 @@ export const parseGame = (bytes) => {
 
   return {
     mapNumber: readUint16(view, MAPINFOS_OFFSET + MAP_NUMBER_OFFSET),
-    pedestrians: parseEntities(view, GAME_LAYOUT.pedestrians, KIND_PEDESTRIAN),
+    pedestrians: parseEntities(view, GAME_LAYOUT.pedestrians, KIND_PEDESTRIAN, parsePedestrianExtra),
     vehicles: parseEntities(view, GAME_LAYOUT.vehicles, KIND_VEHICLE),
     objects: parseEntities(view, GAME_LAYOUT.objects, KIND_OBJECT),
     weapons: parseEntities(view, GAME_LAYOUT.weapons, KIND_WEAPON, parseWeaponExtra),

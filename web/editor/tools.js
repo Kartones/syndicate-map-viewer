@@ -8,12 +8,12 @@ export const TOOL_EYEDROPPER = "eyedropper";
 export const TOOL_ENTITIES = "entities";
 
 export const TOOLS = Object.freeze([
-  Object.freeze({ id: TOOL_INSPECT, label: "Inspect", key: "i", hint: "Show what is under the pointer. Drag to pan." }),
-  Object.freeze({ id: TOOL_PAINT, label: "Paint", key: "p", hint: "Replace the tile under the pointer with the selected tile" }),
-  Object.freeze({ id: TOOL_STACK, label: "Stack", key: "s", hint: "Put the selected tile one level above the tile under the pointer" }),
-  Object.freeze({ id: TOOL_ERASE, label: "Erase", key: "e", hint: "Replace the tile under the pointer with the empty tile" }),
-  Object.freeze({ id: TOOL_EYEDROPPER, label: "Eyedropper", key: "d", hint: "Select the tile under the pointer" }),
-  Object.freeze({ id: TOOL_ENTITIES, label: "Entities", key: "n", hint: "Select an entity of the level. Drag to move it." }),
+  Object.freeze({ id: TOOL_INSPECT, label: "Inspect", key: "i" }),
+  Object.freeze({ id: TOOL_PAINT, label: "Paint", key: "p" }),
+  Object.freeze({ id: TOOL_STACK, label: "Stack", key: "s" }),
+  Object.freeze({ id: TOOL_ERASE, label: "Erase", key: "e" }),
+  Object.freeze({ id: TOOL_EYEDROPPER, label: "Eyedropper", key: "d" }),
+  Object.freeze({ id: TOOL_ENTITIES, label: "Entities", key: "n" }),
 ]);
 
 const DRAG_TOOLS = [TOOL_PAINT, TOOL_ERASE];

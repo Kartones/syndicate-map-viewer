@@ -58,34 +58,90 @@ pnpm viewer
 
 This command starts a local web server and prints its address (`http://127.0.0.1:8080/` by default). Open that address in a browser. To use a different port, set the `PORT` environment variable, for example `PORT=8137 pnpm viewer`.
 
-The page is a viewer and an editor for the tiles of a map and the entities of a level. It draws a map with [three.js](https://threejs.org/). It never changes a file in `data`. The Save command writes to `output/edited/`.
+The page is a viewer and an editor for the tiles of a map and the entities of a level. An entity is a pedestrian, a vehicle or an object (a door, a window, a tree) that the level file puts on the map. The page draws the level with [three.js](https://threejs.org/).
 
-- Level: select a `GAMExx.DAT` file. The viewer loads the map that the level uses and draws the pedestrians, the vehicles and the objects (doors, windows, trees) of the level. Weapons that a pedestrian carries are not drawn.
-- Map: select a `MAPxx.DAT` file to see only its tiles.
-- Palette: select the `HPALxx.DAT` file that gives the colors.
-- Zoom: use the mouse wheel, the `-`, `+` and `Fit` buttons, or the `-`, `+` and `0` keys. The zoom steps go from 12.5% to 800%.
-- Pan: with the Inspect tool, drag the map. With an edit tool, hold the space key and drag, or drag with the middle or the right button.
-- Tools: Inspect (`I`), Paint (`P`), Stack (`S`), Erase (`E`) and Eyedropper (`D`). Paint replaces the tile under the pointer with the selected tile. Stack puts the selected tile one level above the tile under the pointer. Erase writes the transparent tile 0. Eyedropper selects the tile under the pointer. Paint and Erase continue along a drag, and one drag is one undo step.
-- Entities tool (`N`): click an entity of the level to select it. Drag it to move it at its altitude. With a selection, the arrow keys move it 32 units along a tile axis (one whole tile with `Shift`), `PageUp` and `PageDown` change its altitude by one level, `Delete` or `Backspace` deletes it, and `Escape` clears the selection.
-- Tile palette: the panel on the right shows the 256 tiles. Click a tile to select it.
-- Undo: `Ctrl` or `Cmd` + `Z`. Redo: `Ctrl` or `Cmd` + `Shift` + `Z`, or `Ctrl` + `Y`. Save: `Ctrl` or `Cmd` + `S`.
-- Level slice: the `[` and `]` keys or the `-` and `+` buttons next to the level label set the highest altitude level that the page draws. Use it to see and edit the tiles inside a building.
-- Entities: the Pedestrians, Vehicles and Objects checkboxes hide or show those entities.
-- Status bar: it shows the tile or the entity under the pointer. The tile type comes from `COL01.DAT`. Without that file the bar shows no type.
+The editor never changes a file in `data`. The Save command writes to `output/edited/`. No saved file was tested in the game.
 
-The status bar shows if the editor can move or delete the selected entity, and the reason when it cannot. The editor refuses an edit that breaks a link of the level file. For example, it does not delete a vehicle that a scenario entry (a point of a path or a script) names.
+![The level editor with the help panel open](doc/level-editor-screenshot.png)
 
-Save writes the files that have changes: the map to `output/edited/MAPxx.DAT` and the level to `output/edited/GAMExx.DAT`. With no change, it writes a copy of each loaded file. After a save, the Map and Level selectors have a second entry for the file, for example `MAP01.DAT (edited)` and `GAME01.DAT (edited)`. A level uses the original of its map, unless the Map selector shows the edited copy of that map.
+#### Files that the editor needs
 
-The editor cannot add an entity. No edited file was tested in the game.
+Put these files in the `data` folder: `HBLK01.DAT`, `HSPR-0.DAT`, `HSPR-0.TAB`, `HFRA-0.ANI`, `HELE-0.ANI`, `COL01.DAT` (optional), and the map, palette and level files that you wish to see. The editor decompresses RNC-compressed files when it loads them.
 
-The viewer needs these files in the `data` folder: `HBLK01.DAT`, `HSPR-0.DAT`, `HSPR-0.TAB`, `HFRA-0.ANI`, `HELE-0.ANI`, `COL01.DAT` (optional), and the map, palette and level files that you wish to see. The viewer decompresses RNC-compressed files when it loads them.
+#### What to open
+
+- Level: select a `GAMExx.DAT` file. The editor loads the map that the level uses and draws the entities of the level. The level number and the map number can be different. For example, `GAME50.DAT` uses `MAP54.DAT`.
+- Map: select a `MAPxx.DAT` file to see and edit only its tiles. If you select a map that is not the map of the level, the editor closes the level.
+- Palette: select the `HPALxx.DAT` file that gives the colors. The palette that a level uses in the game is not known, so you select it.
 
 The address accepts parameters that set the first view, for example `http://127.0.0.1:8080/?game=GAME02.DAT&palette=HPAL01.DAT&zoom=2`.
 
-The vertical position of the sprites on the tiles comes from visual comparison, not from documentation. An error of 1 or 2 pixels is possible.
+#### How to move the view
 
-![GAME02 in the level viewer](doc/level-viewer-screenshot.png)
+- Zoom: use the mouse wheel, the `-`, `+` and `Fit` buttons, or the `-`, `+` and `0` keys. The zoom has 7 steps from 12.5% to 800%.
+- Pan: with the Inspect tool, drag the map. With an edit tool, hold the space key and drag, or drag with the middle or the right button.
+- Level slice: the `[` and `]` keys, or the `-` and `+` buttons next to the level label, set the highest altitude level that the editor draws. The editor hides the tiles and the entities above that level. Use the level slice to edit the inside of a building.
+- Entities: the Pedestrians, Vehicles and Objects checkboxes hide or show those entities. You cannot select a hidden entity.
+
+#### How to edit tiles
+
+The panel on the right shows the 256 tiles. Click a tile to select it. Then use one of these tools:
+
+- Inspect (`I`): shows what is under the pointer. It changes nothing.
+- Paint (`P`): replaces the tile under the pointer with the selected tile. Drag to paint more tiles.
+- Stack (`S`): puts the selected tile one level above the tile under the pointer. It does nothing on the highest level.
+- Erase (`E`): replaces the tile under the pointer with tile 0. Drag to erase more tiles.
+- Eyedropper (`D`): selects the tile number of the tile under the pointer.
+
+A click goes through the transparent part of a tile and hits the tile behind it. The status bar shows the column, the row, the level, the tile number and the tile type of the tile under the pointer. The tile type comes from `COL01.DAT`.
+
+Limits of tile editing:
+
+- The game has 256 tiles and all the numbers are in use. You cannot add a new tile image.
+- Five tiles are fully transparent (0 to 4). It is not known which one the game uses as empty space. Erase writes tile 0. To write a different one, select it and use Paint.
+- The size of a map is fixed: 128 columns, 96 rows and 12 levels for each map of the game.
+
+#### How to edit entities
+
+Select the Entities tool (`N`) and click an entity of the level. The selection bar shows its kind, its slot, its position, its frame, the group of a pedestrian, and the slot use of its kind, for example `pedestrians 15/256`.
+
+- Move: drag the entity. It moves at its altitude. The arrow keys move it 32 units along a tile axis, and one whole tile with `Shift`. One tile is 256 units.
+- Change the altitude: `PageUp` and `PageDown` move the entity one level up or down.
+- Clone: the Clone button, the `C` key, or `Ctrl` or `Cmd` + `D`, puts a copy on a tile next to the entity and selects the copy.
+- Delete: the Delete button, or the `Delete` or `Backspace` key.
+- Clear the selection: `Escape`.
+
+A clone is the only way to add an entity. The copy keeps each byte of its source, because the meaning of many bytes of an entity is not known. Thus the copy has the same kind, look, health and group as its source. The copy has no weapon, no vehicle and no script (the path and the orders of a pedestrian or a vehicle), so it stands still.
+
+The level file connects its entities with links. The editor refuses an edit that breaks a link, and the button of an action that is not possible is disabled. The hint of the button and the status bar give the reason. The editor refuses these edits:
+
+- Delete an entity that something in the level names. Examples are a pedestrian that owns a weapon, a pedestrian that is the target of an objective, and a vehicle that a script names.
+- Move or clone a pedestrian that is inside a vehicle, and a vehicle that carries a pedestrian.
+- Move or clone an entity to a position outside the map.
+- Clone when the level has no free slot for the kind. A level holds 256 pedestrians, 64 vehicles and 400 objects. `GAME50.DAT` has no free pedestrian slot.
+- Edit an entity whose links in the original file are not consistent. Ten of the 60 level files have such entities.
+
+Limits of entity editing:
+
+- A move does not change the script of a pedestrian or a vehicle. The entity keeps its old path points.
+- The editor does not change the fields of an entity, such as its direction or its health.
+- The editor does not show or edit weapons, scripts and objectives.
+
+#### Undo and save
+
+- Undo: `Ctrl` or `Cmd` + `Z`. Redo: `Ctrl` or `Cmd` + `Shift` + `Z`, or `Ctrl` + `Y`. Tile changes and entity changes are in one history of 200 steps. One drag is one step.
+- Save: the Save button, or `Ctrl` or `Cmd` + `S`. Save writes the files that have changes: the map to `output/edited/MAPxx.DAT` and the level to `output/edited/GAMExx.DAT`. With no change, it writes a copy of each loaded file.
+- The text "Unsaved changes" shows when the map or the level is different from the last saved state. The browser asks before it closes a page with changes that are not saved.
+
+After a save, the Map and Level selectors have a second entry for the file, for example `MAP01.DAT (edited)` and `GAME01.DAT (edited)`. A level uses the original of its map, unless the Map selector shows the edited copy of that map.
+
+To use an edited file in the game, copy it from `output/edited/` to the `DATA` folder of the game. Keep a copy of the original file first. The game accepts files that are not compressed.
+
+#### Hints and help
+
+Each control has a hint: put the pointer on the control and wait. The `?` button opens a help panel with the tools, the keys and the limits. `Escape` closes the panel.
+
+![GAME02 in the level editor](doc/level-viewer-screenshot.png)
 
 ### tile-exporter.js
 

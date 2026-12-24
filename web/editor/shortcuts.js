@@ -10,6 +10,7 @@ export const ACTION_LEVEL_UP = "level-up";
 export const ACTION_ENTITY_NUDGE = "entity-nudge";
 export const ACTION_ENTITY_RAISE = "entity-raise";
 export const ACTION_ENTITY_DELETE = "entity-delete";
+export const ACTION_ENTITY_CLONE = "entity-clone";
 export const ACTION_SELECTION_CLEAR = "selection-clear";
 
 // Entity units: 256 for one tile, 128 for one altitude level
@@ -31,6 +32,7 @@ const PLAIN_ACTIONS = new Map([
   ["delete", { type: ACTION_ENTITY_DELETE }],
   ["backspace", { type: ACTION_ENTITY_DELETE }],
   ["escape", { type: ACTION_SELECTION_CLEAR }],
+  ["c", { type: ACTION_ENTITY_CLONE }],
   ...TOOLS.map(({ id, key }) => [key, { type: ACTION_TOOL, tool: id }]),
   ["[", { type: ACTION_LEVEL_DOWN }],
   ["]", { type: ACTION_LEVEL_UP }],
@@ -40,6 +42,7 @@ const COMMAND_ACTIONS = new Map([
   ["z", { type: ACTION_UNDO }],
   ["y", { type: ACTION_REDO }],
   ["s", { type: ACTION_SAVE }],
+  ["d", { type: ACTION_ENTITY_CLONE }],
 ]);
 
 const SHIFT_COMMAND_ACTIONS = new Map([["z", { type: ACTION_REDO }]]);

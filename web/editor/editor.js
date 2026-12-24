@@ -2,12 +2,25 @@ import { serializeMap } from "../../parsers/map-writer.js";
 import { filterEntities, formatLevelSlice, stepMaxLevel } from "../display-options.js";
 import { listLevelEntities } from "../level-entities.js";
 import { findEmptyTiles } from "../tile-atlas.js";
-import { describeLock, dragOffset, findEntity, offsetPosition, planDelete, planMove } from "./entity-tools.js";
+import { checkDelete } from "../../parsers/game-edit.js";
+import { NO_SELECTION_REASON } from "../hints.js";
+import {
+  checkCloneNear,
+  describeLock,
+  dragOffset,
+  findEntity,
+  formatSlotUsage,
+  offsetPosition,
+  planClone,
+  planDelete,
+  planMove,
+} from "./entity-tools.js";
 import { canRedo, canUndo, commit, createHistory, isDirty, markSaved, redo, undo } from "./history.js";
 import { formatEntityInfo, formatHoverInfo, formatTileLabel } from "./hover-info.js";
 import { HIT_ENTITY, HIT_TILE, buildTileOpacity, pickAt, pickEntity, pickTile } from "./picking.js";
 import { planSave } from "./save-plan.js";
 import {
+  ACTION_ENTITY_CLONE,
   ACTION_ENTITY_DELETE,
   ACTION_ENTITY_NUDGE,
   ACTION_ENTITY_RAISE,
@@ -132,12 +145,31 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveFi
     viewer.setHighlight(scene === null ? null : highlightFor(tool, pickMap(), pickedTile, selectedTile));
   };
 
+  const describeSelection = (entity) => {
+    const { level } = currentState();
+    const info = formatEntityInfo(entity, describeEntityLock(entity));
+
+    return `Selected: ${info} | ${formatSlotUsage(level, entity.kind)}`;
+  };
+
+  // The reasons why the selected entity cannot be cloned or deleted, for the buttons. null: the action is possible.
+  const listActionReasons = (entity) => {
+    if (entity === null) {
+      return { cloneReason: NO_SELECTION_REASON, deleteReason: NO_SELECTION_REASON };
+    }
+
+    const { level } = currentState();
+
+    return { cloneReason: checkCloneNear(level, scene.map, entity), deleteReason: checkDelete(level, entity) };
+  };
+
   const refreshSelection = () => {
     const entity = findEntity(visibleEntities, selection);
 
     selection = entity;
     viewer.setSelectedEntity(entity);
-    ui.setSelectionInfo(entity === null ? NO_TEXT : `Selected: ${formatEntityInfo(entity, describeEntityLock(entity))}`);
+    ui.setSelectionInfo(entity === null ? NO_TEXT : describeSelection(entity));
+    ui.setEntityActions(listActionReasons(entity));
     ui.setNotice(notice);
   };
 
@@ -342,6 +374,26 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveFi
 
   const deleteSelection = () => editSelection((level, entity) => planDelete(level, entity), "delete");
 
+  /*
+    Puts a copy of the selected entity on a tile next to it and selects the copy, so that the user can drag it at once
+  */
+  const cloneSelection = () => {
+    if (selection === null || gesture !== null) {
+      return;
+    }
+
+    const { level, ref, reason } = planClone(history.present.level, scene.map, selection);
+
+    notice = reason === null ? NO_TEXT : `Cannot clone ${selection.kind} ${selection.index}: ${reason}`;
+
+    if (reason !== null) {
+      return refreshSelection();
+    }
+
+    selection = ref;
+    showHistory(commit(history, { ...history.present, level }));
+  };
+
   const writeFiles = async (state, plan) => {
     if (plan.map) {
       await saveFile(scene.mapName, serializeMap(state.map));
@@ -384,6 +436,7 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveFi
     [ACTION_ENTITY_NUDGE]: ({ tileI, tileJ }) => moveSelection({ tileI, tileJ }),
     [ACTION_ENTITY_RAISE]: ({ tileK }) => moveSelection({ tileK }),
     [ACTION_ENTITY_DELETE]: deleteSelection,
+    [ACTION_ENTITY_CLONE]: cloneSelection,
     [ACTION_SELECTION_CLEAR]: () => select(null),
   };
 
@@ -433,6 +486,7 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveFi
   setTool(tool);
   selectTile(selectedTile);
   refreshHistoryUi();
+  ui.setEntityActions(listActionReasons(null));
 
   return {
     setScene,

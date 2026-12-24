@@ -51,6 +51,11 @@ const LINK_FIELDS = Object.freeze({
   weapon: [[22, "link 22"], [28, "next in inventory"], [30, "previous in inventory"], [32, "owner"]],
 });
 
+// The offsets of the link fields of each kind
+export const LINK_FIELD_OFFSETS = Object.freeze(
+  Object.fromEntries(Object.entries(LINK_FIELDS).map(([kind, fields]) => [kind, fields.map(([fieldOffset]) => fieldOffset)]))
+);
+
 export const VIOLATION_BAD_LINK = "bad-link";
 export const VIOLATION_HEAD_PREV = "head-prev";
 export const VIOLATION_BROKEN_PREV = "broken-prev";
@@ -124,6 +129,34 @@ export const tileOfEntity = (bytes, offset) =>
   tileOf(readUint16(bytes, offset + TILE_I_OFFSET), readUint16(bytes, offset + TILE_J_OFFSET));
 
 const isSameTile = (a, b) => a.column === b.column && a.row === b.row;
+
+const listRefs = ({ kind, count }) => Array.from({ length: count }, (_, index) => ({ kind, index }));
+
+/*
+  The number of slots in use and of all the slots of the array of a kind: { used, total }
+*/
+export const countSlots = (bytes, kind) => {
+  const array = arrayOfKind(kind);
+  const used = listRefs(array).filter((ref) => isUsed(bytes, entityOffset(ref))).length;
+
+  return { used, total: array.count };
+};
+
+const isAllZero = (bytes, offset, size) => bytes.subarray(offset, offset + size).every((byte) => byte === 0);
+
+/*
+  The lowest slot of a kind that is free, as { kind, index }, or null. A free slot is all 0, like each slot that is
+  not in use in the game files. The used slots of the game files have holes, so a hole is a normal place for an entity.
+  Some game files have a stale table entry that names a slot that is all 0: an entity in that slot would be in the
+  list of that tile too, so such a slot is not free.
+*/
+export const findFreeSlot = (bytes, kind) => {
+  const array = arrayOfKind(kind);
+  const isFree = (ref) =>
+    isAllZero(bytes, entityOffset(ref), array.entrySize) && countListLinksTo(bytes, entityOffset(ref)) === 0;
+
+  return listRefs(array).find(isFree) ?? null;
+};
 
 /*
   Walks the list of a tile. Calls visit(offset, previousOffset) for each entity, and stops at a link that does not

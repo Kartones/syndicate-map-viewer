@@ -6,6 +6,8 @@ import { TILES_FILE_NAME, TILE_TYPES_FILE_NAME } from "./constants.js";
 import { fetchDataFile, fetchEditedFile, fetchFileList, saveEditedFile } from "./data-loader.js";
 import { createEditor } from "./editor/editor.js";
 import { createEditorUi } from "./editor/editor-ui.js";
+import { createHelpPanel } from "./help-panel.js";
+import { applyControlHints } from "./hints-ui.js";
 import { createTilePalette } from "./editor/tile-palette.js";
 import { createLatestOnly } from "./latest-only.js";
 import { editedSource, parseSource } from "./file-source.js";
@@ -135,6 +137,8 @@ const createEditorParts = (tiles, tileTypes) => {
 };
 
 const start = async () => {
+  applyControlHints();
+  createHelpPanel();
   app.toolbar = createToolbar({
     onMapChange: () => changeScene(clearLevelOfOtherMap),
     onPaletteChange: () => showPalette().catch(showError),

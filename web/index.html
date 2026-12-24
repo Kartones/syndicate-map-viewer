@@ -17,30 +17,37 @@
         <label>Map <select id="map-select"></select></label>
         <label>Palette <select id="palette-select"></select></label>
         <span id="zoom-controls" class="group">
-          <button id="zoom-out" type="button" title="Zoom out (-)">&minus;</button>
+          <button id="zoom-out" type="button">&minus;</button>
           <span id="zoom-label"></span>
-          <button id="zoom-in" type="button" title="Zoom in (+)">+</button>
-          <button id="zoom-fit" type="button" title="Fit the map (0)">Fit</button>
+          <button id="zoom-in" type="button">+</button>
+          <button id="zoom-fit" type="button">Fit</button>
         </span>
+        <button id="help-button" type="button">?</button>
         <span id="status"></span>
       </div>
       <div id="editor-bar" class="bar">
         <span id="tool-buttons" class="group"></span>
         <span class="group">
-          <button id="undo" type="button" title="Undo (Ctrl/Cmd + Z)">Undo</button>
-          <button id="redo" type="button" title="Redo (Ctrl/Cmd + Shift + Z, Ctrl + Y)">Redo</button>
-          <button id="save" type="button" title="Save a copy to output/edited (Ctrl/Cmd + S)">Save</button>
-          <span id="save-status"></span>
-        </span>
-        <span id="level-slice" class="group">
-          <button id="level-down" type="button" title="Show one level less ([)">&minus;</button>
-          <span id="level-label"></span>
-          <button id="level-up" type="button" title="Show one level more (])">+</button>
+          <button id="entity-clone" type="button">Clone</button>
+          <button id="entity-delete" type="button">Delete</button>
         </span>
         <span class="group">
-          <label><input type="checkbox" data-entity-kind="pedestrian" checked /> Pedestrians</label>
-          <label><input type="checkbox" data-entity-kind="vehicle" checked /> Vehicles</label>
-          <label><input type="checkbox" data-entity-kind="object" checked /> Objects</label>
+          <button id="undo" type="button">Undo</button>
+          <button id="redo" type="button">Redo</button>
+          <button id="save" type="button">Save</button>
+          <span id="save-status"></span>
+        </span>
+      </div>
+      <div id="view-bar" class="bar">
+        <span id="level-slice" class="group">
+          <button id="level-down" type="button">&minus;</button>
+          <span id="level-label"></span>
+          <button id="level-up" type="button">+</button>
+        </span>
+        <span class="group">
+          <label><input id="show-pedestrian" type="checkbox" data-entity-kind="pedestrian" checked /> Pedestrians</label>
+          <label><input id="show-vehicle" type="checkbox" data-entity-kind="vehicle" checked /> Vehicles</label>
+          <label><input id="show-object" type="checkbox" data-entity-kind="object" checked /> Objects</label>
         </span>
       </div>
     </div>
@@ -49,6 +56,10 @@
       <div id="tile-palette-scroll">
         <canvas id="tile-palette-canvas"></canvas>
       </div>
+    </aside>
+    <aside id="help-panel" class="bar" hidden>
+      <div id="help-content"></div>
+      <button id="help-close" type="button">Close</button>
     </aside>
     <div id="status-bars">
       <div id="edit-notice" class="bar"></div>

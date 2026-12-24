@@ -69,6 +69,13 @@ describe("editorActionForKey", () => {
     assert.deepEqual(press("Escape"), { type: "selection-clear" });
   });
 
+  it("clones the selected entity with C and with Ctrl or Cmd + D, which does not select the eyedropper", () => {
+    assert.deepEqual(press("c"), { type: "entity-clone" });
+    assert.deepEqual(press("d", { ctrlKey: true }), { type: "entity-clone" });
+    assert.deepEqual(press("d", { metaKey: true }), { type: "entity-clone" });
+    assert.equal(press("c", { metaKey: true }), null);
+  });
+
   it("does not use the entity keys with Ctrl or Cmd", () => {
     assert.equal(press("ArrowLeft", { metaKey: true }), null);
     assert.equal(press("Backspace", { ctrlKey: true }), null);

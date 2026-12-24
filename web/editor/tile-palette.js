@@ -1,10 +1,12 @@
 import { NUM_TILES } from "../../constants.js";
+import { CONTROL_HINTS } from "../hints.js";
 import { tileAtlasRect } from "../tile-atlas.js";
 import { PALETTE_GRID_SIZE, paletteCellRect, paletteTileAt } from "./palette-grid.js";
 
 const BACKGROUND_COLOR = "#1b1f2a";
 const SELECTION_COLOR = "#ff40d9";
 const SELECTION_LINE_WIDTH = 2;
+const PALETTE_HINT = CONTROL_HINTS["tile-palette-canvas"].hint;
 
 const canvas = document.querySelector("#tile-palette-canvas");
 const selectedLabel = document.querySelector("#selected-tile-label");
@@ -81,7 +83,7 @@ export const createTilePalette = ({ onSelect }) => {
   canvas.addEventListener("pointermove", (event) => {
     const tileNumber = tileAtEvent(event);
 
-    canvas.title = tileNumber === null ? "" : `Tile ${tileNumber}`;
+    canvas.title = tileNumber === null ? PALETTE_HINT : `Tile ${tileNumber}. ${PALETTE_HINT}`;
   });
 
   const setAtlas = (atlas) => {

@@ -131,3 +131,34 @@ body:not([data-tool="inspect"]) #viewport {
 #edit-notice:empty {
   display: none;
 }
+
+#help-panel {
+  position: fixed;
+  top: 124px;
+  left: 8px;
+  max-width: 620px;
+  max-height: calc(100vh - 230px);
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.9);
+}
+
+#help-panel[hidden] {
+  display: none;
+}
+
+#help-content h2 {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  color: #ff9cec;
+}
+
+#help-content ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+#help-content li {
+  margin: 2px 0;
+}

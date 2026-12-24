@@ -1,4 +1,8 @@
+import { TOOL_HINTS, cloneHint, deleteHint, redoHint, saveHint, undoHint } from "../hints.js";
+import { setHint } from "../hints-ui.js";
 import {
+  ACTION_ENTITY_CLONE,
+  ACTION_ENTITY_DELETE,
   ACTION_LEVEL_DOWN,
   ACTION_LEVEL_UP,
   ACTION_REDO,
@@ -20,12 +24,16 @@ const ACTION_BUTTONS = [
   ["#save", ACTION_SAVE],
   ["#level-down", ACTION_LEVEL_DOWN],
   ["#level-up", ACTION_LEVEL_UP],
+  ["#entity-clone", ACTION_ENTITY_CLONE],
+  ["#entity-delete", ACTION_ENTITY_DELETE],
 ];
 
 const toolButtons = document.querySelector("#tool-buttons");
 const undoButton = document.querySelector("#undo");
 const redoButton = document.querySelector("#redo");
 const saveButton = document.querySelector("#save");
+const cloneButton = document.querySelector("#entity-clone");
+const deleteButton = document.querySelector("#entity-delete");
 const saveStatus = document.querySelector("#save-status");
 const levelLabel = document.querySelector("#level-label");
 const hoverInfo = document.querySelector("#hover-info");
@@ -33,15 +41,21 @@ const selectionInfo = document.querySelector("#selection-info");
 const editNotice = document.querySelector("#edit-notice");
 const kindToggles = document.querySelectorAll("[data-entity-kind]");
 
-const createToolButton = ({ id, label, key, hint }) => {
+const createToolButton = ({ id, label }) => {
   const button = document.createElement("button");
 
   button.type = "button";
   button.dataset.tool = id;
   button.textContent = label;
-  button.title = `${hint} (${key.toUpperCase()})`;
+  setHint(button, TOOL_HINTS[id]);
 
   return button;
+};
+
+// A button that cannot act is disabled, and its hint then gives the reason
+const setButtonState = (button, isEnabled, hint) => {
+  button.disabled = !isEnabled;
+  setHint(button, hint);
 };
 
 const isCommand = (event) => event.ctrlKey || event.metaKey;
@@ -90,16 +104,23 @@ export const createEditorUi = ({ onAction, onKindToggle }) => {
   };
 
   const setHistoryState = ({ canUndo, canRedo, canSave, isDirty, saveNote }) => {
-    undoButton.disabled = !canUndo;
-    redoButton.disabled = !canRedo;
-    saveButton.disabled = !canSave;
+    setButtonState(undoButton, canUndo, undoHint(canUndo));
+    setButtonState(redoButton, canRedo, redoHint(canRedo));
+    setButtonState(saveButton, canSave, saveHint(canSave));
     saveStatus.textContent = isDirty ? UNSAVED_TEXT : saveNote;
     saveStatus.classList.toggle(DIRTY_CLASS, isDirty);
+  };
+
+  // A reason is null when the action is possible for the selected entity
+  const setEntityActions = ({ cloneReason, deleteReason }) => {
+    setButtonState(cloneButton, cloneReason === null, cloneHint(cloneReason));
+    setButtonState(deleteButton, deleteReason === null, deleteHint(deleteReason));
   };
 
   return {
     setTool,
     setHistoryState,
+    setEntityActions,
     setLevelSlice: (text) => { levelLabel.textContent = text; },
     setHoverInfo: (text) => { hoverInfo.textContent = text; },
     setSelectionInfo: (text) => { selectionInfo.textContent = text; },

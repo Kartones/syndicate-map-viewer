@@ -42,6 +42,15 @@ describe("formatHoverInfo", () => {
     );
   });
 
+  it("shows the group of a pedestrian after its subtype", () => {
+    const entity = { kind: "pedestrian", index: 4, tileI: 1, tileJ: 2, tileK: 3, currentFrame: 5, subtype: 6, group: 2 };
+
+    assert.equal(
+      formatHoverInfo({ kind: "entity", entity }, TILE_TYPES, "can move and be deleted"),
+      "Pedestrian slot 4 | tileI 1, tileJ 2, tileK 3 | frame 5 | subtype 6 | group 2 | can move and be deleted"
+    );
+  });
+
   it("is empty when nothing is under the pointer", () => {
     assert.equal(formatHoverInfo(null, TILE_TYPES), "");
   });

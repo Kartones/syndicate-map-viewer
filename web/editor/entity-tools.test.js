@@ -1,7 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildEmptyLevel, pedestrianAt, placeList, vehicleAt, writeUint16 } from "../../parsers/game-test-support.js";
+import {
+  buildEmptyLevel,
+  objectAt,
+  pedestrianAt,
+  placeList,
+  readUint16,
+  tableEntryAt,
+  vehicleAt,
+  writeUint16,
+} from "../../parsers/game-test-support.js";
 import {
   describeLock,
   dragOffset,
@@ -9,6 +18,9 @@ import {
   formatLock,
   isSameRef,
   offsetPosition,
+  checkCloneNear,
+  formatSlotUsage,
+  planClone,
   planDelete,
   planMove,
 } from "./entity-tools.js";
@@ -122,5 +134,83 @@ describe("planMove and planDelete", () => {
       reason: "the position is outside the map",
     });
     assert.deepEqual(planDelete(bytes, vehicle), { level: bytes, reason: "scenario 0 points to it" });
+  });
+});
+
+describe("planClone and checkCloneNear", () => {
+  const MAP_SIZE = { xSize: 128, ySize: 12, zSize: 96 };
+  // Tile (3, 2): pedestrian 0 -> vehicle 1, at tileI 896, tileJ 640, tileK 128
+  const buildLevel = () => placeList(buildEmptyLevel(), 3, 2, [pedestrianAt(0), vehicleAt(1)], [1, 2]);
+  const pedestrian = { kind: "pedestrian", index: 0, tileI: 896, tileJ: 640, tileK: 128 };
+
+  it("put the copy one tile along tileI, at the same altitude, and name its slot", () => {
+    const bytes = buildLevel();
+
+    const plan = planClone(bytes, MAP_SIZE, pedestrian);
+
+    assert.equal(plan.reason, null);
+    assert.deepEqual(plan.ref, { kind: "pedestrian", index: 1 });
+    assert.deepEqual([4, 6, 8].map((field) => readUint16(plan.level, 32868 + field)), [1152, 640, 128]);
+    assert.equal(checkCloneNear(bytes, MAP_SIZE, pedestrian), null);
+  });
+
+  it("use the next tile along tileJ when the tile along tileI is refused", () => {
+    const bytes = buildLevel();
+    // A first entity with a previous link makes the list of tile (4, 2) wrong
+    placeList(bytes, 4, 2, [objectAt(0)], [5]);
+    writeUint16(bytes, objectAt(0) + 2, 2);
+
+    const plan = planClone(bytes, MAP_SIZE, pedestrian);
+
+    assert.deepEqual([4, 6].map((field) => readUint16(plan.level, 32868 + field)), [896, 896]);
+    assert.equal(readUint16(plan.level, tableEntryAt(3, 3)), 94);
+    assert.equal(checkCloneNear(bytes, MAP_SIZE, pedestrian), null);
+  });
+
+  it("use the tile before along tileI, then along tileJ, at the last column and row of the map", () => {
+    const corner = { xSize: 4, ySize: 12, zSize: 3 };
+    const bytes = buildLevel();
+    const blocked = buildLevel();
+    placeList(blocked, 2, 2, [objectAt(0)], [5]);
+    writeUint16(blocked, objectAt(0) + 2, 2);
+
+    assert.deepEqual([4, 6].map((field) => readUint16(planClone(bytes, corner, pedestrian).level, 32868 + field)), [640, 640]);
+    assert.deepEqual([4, 6].map((field) => readUint16(planClone(blocked, corner, pedestrian).level, 32868 + field)), [896, 384]);
+  });
+
+  it("give the level that came in, no slot and the first reason when no tile next to the source accepts the copy", () => {
+    const bytes = buildLevel();
+    const oneTileMap = { xSize: 4, ySize: 1, zSize: 3 };
+    writeUint16(bytes, 32776 + 36, 23596);
+
+    assert.deepEqual(planClone(bytes, MAP_SIZE, pedestrian), { level: bytes, ref: null, reason: "it is inside vehicle 1" });
+    assert.equal(checkCloneNear(bytes, MAP_SIZE, pedestrian), "it is inside vehicle 1");
+    assert.equal(checkCloneNear(buildLevel(), oneTileMap, pedestrian), "the position is outside the map");
+  });
+});
+
+describe("the reason of a refused clone", () => {
+  it("is the reason of the first tile, also when a later tile has a different reason", () => {
+    // Pedestrian 0 on tile (3, 0). The lists of the tiles (4, 0), (3, 1) and (2, 0) start with a previous link.
+    const bytes = placeList(buildEmptyLevel(), 3, 0, [pedestrianAt(0)], [1]);
+    [[4, 0, 0], [3, 1, 1], [2, 0, 2]].forEach(([column, row, slot]) => {
+      placeList(bytes, column, row, [objectAt(slot)], [5]);
+      writeUint16(bytes, objectAt(slot) + 2, 2);
+    });
+    const pedestrian = { kind: "pedestrian", index: 0, tileI: 896, tileJ: 128, tileK: 128 };
+    const mapSize = { xSize: 128, ySize: 12, zSize: 96 };
+
+    assert.equal(checkCloneNear(bytes, mapSize, pedestrian), "the entity list of the target tile has broken links");
+    assert.equal(planClone(bytes, mapSize, pedestrian).reason, "the entity list of the target tile has broken links");
+  });
+});
+
+describe("formatSlotUsage", () => {
+  it("names the used slots and all the slots of the kind", () => {
+    const bytes = placeList(buildEmptyLevel(), 3, 2, [pedestrianAt(0), pedestrianAt(5), vehicleAt(1)], [1, 1, 2]);
+
+    assert.equal(formatSlotUsage(bytes, "pedestrian"), "pedestrians 2/256");
+    assert.equal(formatSlotUsage(bytes, "vehicle"), "vehicles 1/64");
+    assert.equal(formatSlotUsage(bytes, "object"), "objects 0/400");
   });
 });

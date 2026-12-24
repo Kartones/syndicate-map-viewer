@@ -60,6 +60,19 @@ describe("parseGame", () => {
     assert.deepEqual(summarize(parseGame(bytes).pedestrians), [[255, "pedestrian", 382]]);
   });
 
+  it("reads the group of a pedestrian at byte 28 of its slot, and gives no group to the other kinds", () => {
+    const bytes = buildGameBytes();
+    writeEntity(bytes, PEDESTRIANS, 3, { type: 1 });
+    writeEntity(bytes, VEHICLES, 0, { type: 2 });
+    bytes[32776 + 3 * 92 + 28] = 8;
+    bytes[56328 + 28] = 8;
+
+    const game = parseGame(bytes);
+
+    assert.equal(game.pedestrians[0].group, 8);
+    assert.equal("group" in game.vehicles[0], false);
+  });
+
   it("reads the vehicles from byte 56328 in entries of 42 bytes", () => {
     const bytes = buildGameBytes();
     writeEntity(bytes, VEHICLES, 0, { type: 2, currentFrame: 21 });

@@ -117,9 +117,14 @@ The level in memory is the bytes of the `GAMExx.DAT` file. The editor derives th
 
 - `parsers/game-links.js` reads the lists of entities. The level file has a table with one entry for each tile, and each entry names the first entity on that tile. The entities of one tile form a list through their next and previous links. The module also finds each field in the file that names an entity, and its function `validateLevelLinks` lists the places where the lists break the rules.
 - `parsers/game-edit.js` has `moveEntity` and `deleteEntity`. Each function returns new bytes. A move writes the new position. If the tile changes, the move also takes the entity out of the list of the old tile and puts it first in the list of the new tile. A delete takes the entity out of its list and writes zero to its slot.
-- `checkMove` and `checkDelete` in the same module decide if an edit is safe. `web/editor/entity-tools.js` turns a drag on the screen into a new position and builds the text that explains a refusal.
+- `cloneEntity` in the same module copies each byte of a slot to the lowest free slot of the same array. Then it writes the position, sets the link fields and the script fields of the copy to 0, and puts the copy first in the list of its tile. A free slot is all zero, and no table entry and no next link names it.
+- `checkMove`, `checkDelete` and `checkClone` in the same module decide if an edit is safe. `web/editor/entity-tools.js` turns a drag on the screen into a new position and builds the text that explains a refusal.
 
 A state of the undo history is the map together with the level bytes. One state with a changed level is 116010 bytes, so 200 steps use 23 MB at most.
+
+## Hints and help
+
+`web/hints.js` holds the text of each hint and of the help panel in one place. `web/hints-ui.js` writes the hints to the `title` and `aria-label` attributes of the controls, and `web/help-panel.js` shows the help panel. A test reads `web/index.html` and fails when a button, a selector or a checkbox has no hint.
 
 ## View state and input
 
@@ -133,7 +138,7 @@ The command `pnpm test` runs the tests with the built-in Node.js test runner. Th
 
 These parts do not exist yet:
 
-- A tool to add an entity. A new entity needs fields whose meaning is not known.
+- A tool to change the fields of an entity, and tools for weapons, scripts and objectives.
 - An update of the scenario entries when an entity moves. A pedestrian or a vehicle with a path keeps its old path points.
 - A test of an edited file in the game.
 - The rest of the level data: scenarios (the paths and scripts of pedestrians) and objectives.

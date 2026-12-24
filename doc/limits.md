@@ -59,10 +59,12 @@ Limits of the fields of an entity:
 
 These limits belong to this project, not to the game.
 
-- The editor changes tiles, moves and deletes entities, and saves the map and the level. It cannot add an entity, and it does not change scenarios or objectives.
+- The editor changes tiles, moves and deletes entities, and saves the map and the level. It adds an entity only as a clone of an entity of the level. A clone has no weapon, no vehicle and no script. The editor does not change scenarios or objectives.
 - No edited file was tested in the game.
 - The editor refuses to delete an entity that a link field, a scenario entry or an objective names, and an entity that names a different entity. In `GAME01.DAT`, 31 of the 38 drawn entities can be deleted and all 38 can be moved.
 - The editor refuses to move a pedestrian that is inside a vehicle and a vehicle that carries a pedestrian. It also refuses to move an entity whose list has broken links or that a second list names.
+- The editor refuses a clone of a pedestrian inside a vehicle, of a vehicle that carries a pedestrian and of a carried weapon. It also refuses a clone when the array of the kind has no free slot. Only `GAME50.DAT` has no free pedestrian slot.
+- A clone keeps each byte of its source that the editor does not understand, such as the health and the group. The effect in the game of one more pedestrian of a group is not known.
 - A moved entity must stay inside the columns, the rows and the levels of the map.
 - A move does not change the scenario entries of the entity. A pedestrian or a vehicle with a path keeps its old path points, and the result in the game is not known.
 - A moved entity becomes the first entity in the list of its new tile. The effect of the order in a list on the game is not known.

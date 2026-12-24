@@ -12,14 +12,15 @@ const formatTile = ({ x, y, z, tileNumber }, tileTypes) =>
   [`Tile x ${x}, z ${z}, level ${y}`, `tile ${tileNumber}`, ...tileTypePart(tileNumber, tileTypes)].join(SEPARATOR);
 
 /*
-  The text for an entity of the level. lock is the text of entity-tools.js about what the editor can do with it, or null.
+  The text for an entity of the level. Only a pedestrian has a group (byte 28 of its slot). lock is the text of entity-tools.js about what the editor can do with it, or null.
 */
-export const formatEntityInfo = ({ kind, index, tileI, tileJ, tileK, currentFrame, subtype }, lock = null) =>
+export const formatEntityInfo = ({ kind, index, tileI, tileJ, tileK, currentFrame, subtype, group }, lock = null) =>
   [
     `${capitalize(kind)} slot ${index}`,
     `tileI ${tileI}, tileJ ${tileJ}, tileK ${tileK}`,
     `frame ${currentFrame}`,
     `subtype ${subtype}`,
+    ...(group === undefined ? [] : [`group ${group}`]),
     ...(lock === null ? [] : [lock]),
   ].join(SEPARATOR);
 

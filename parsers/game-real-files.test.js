@@ -4,8 +4,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { DATA_FOLDER } from "../constants.js";
-import { checkDelete, checkMove, deleteEntity, moveEntity } from "./game-edit.js";
-import { entityOffset, readPrev, validateLevelLinks } from "./game-links.js";
+import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "./game-edit.js";
+import { entityOffset, findReferences, readEntityList, readPrev, validateLevelLinks } from "./game-links.js";
 import { parseGame } from "./game-parser.js";
 import { decompressRnc } from "./rnc-decompressor.js";
 
@@ -139,5 +139,50 @@ describe("edits of the level files of the game", { skip }, () => {
       assert.ok(listEntities(deleted).length < listEntities(original).length);
       assertNoNewViolation(moved, describeViolations(original), name);
     });
+  });
+});
+
+// One tile along tileI
+const nextTile = ({ tileI, tileJ, tileK }) => ({ tileI: tileI + 256, tileJ, tileK });
+
+describe("clones in the level files of the game", { skip }, () => {
+  ["GAME01.DAT", "GAME02.DAT", "GAME10.DAT"].filter((name) => gameFiles.includes(name)).forEach((name) => {
+    ["pedestrian", "object"].forEach((kind) => {
+      it(`${name}: a clone of a ${kind} is in the list of its tile, has no reference, adds no violation and deletes cleanly`, () => {
+        const bytes = readLevel(name);
+        const source = listEntities(bytes).find(
+          (entity) => entity.kind === kind && checkClone(bytes, toRef(entity), nextTile(entity), MAP_SIZE) === null
+        );
+        const position = nextTile(source);
+
+        const clone = cloneEntity(bytes, toRef(source), position, MAP_SIZE);
+        const offset = entityOffset(clone.ref);
+        const parsed = listEntities(clone.bytes).find((entity) => entity.kind === kind && entity.index === clone.ref.index);
+
+        assertNoNewViolation(clone.bytes, describeViolations(bytes), name);
+        assert.ok(readEntityList(clone.bytes, position.tileI >> 8, position.tileJ >> 8).includes(offset));
+        assert.deepEqual(findReferences(clone.bytes, offset), []);
+        assert.deepEqual(
+          [parsed.tileI, parsed.tileJ, parsed.tileK, parsed.currentFrame, parsed.subtype],
+          [position.tileI, position.tileJ, position.tileK, source.currentFrame, source.subtype]
+        );
+        assert.equal(listEntities(clone.bytes).length, listEntities(bytes).length + 1);
+        assert.equal(Buffer.compare(deleteEntity(clone.bytes, clone.ref), bytes), 0);
+      });
+    });
+  });
+
+  it("GAME50.DAT: each pedestrian slot is in use, so a clone of a pedestrian is refused and a clone of an object is not", { skip: !gameFiles.includes("GAME50.DAT") }, () => {
+    const bytes = readLevel("GAME50.DAT");
+    const entities = listEntities(bytes);
+    const reasons = entities
+      .filter((entity) => entity.kind === "pedestrian")
+      .map((entity) => checkClone(bytes, toRef(entity), nextTile(entity), MAP_SIZE));
+    const object = entities.find((entity) => entity.kind === "object");
+
+    assert.equal(reasons.length, 256);
+    assert.ok(reasons.every((reason) => reason !== null));
+    assert.ok(reasons.includes("no free pedestrian slot: 256 of 256 in use"));
+    assert.equal(checkClone(bytes, toRef(object), object, MAP_SIZE), null);
   });
 });
