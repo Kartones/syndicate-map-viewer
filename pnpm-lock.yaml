@@ -191,6 +191,9 @@ importers:
       jimp:
         specifier: 2.3.1
         version: 2.3.1
+      three:
+        specifier: 0.188.0
+        version: 0.188.0
 
 packages:
 
@@ -410,6 +413,9 @@ packages:
   strtok3@10.10.1:
     resolution: {integrity: sha512-uuXU2KlNtsS0DzVX2XrWkinJexA8aKUORvf4h1sbejC8YB572RgXo5iwo3hK/io/dEp77eR2101wHZF3Tm2z9A==}
     engines: {node: '>=18'}
+
+  three@0.188.0:
+    resolution: {integrity: sha512-GaivmqgAanchd5Jcw3qV2BY6HwWjkJsYDIuG7MHFNAiVFqrJJjgUtZR+wfCNNIfoWb7pFGcI5nywzfeyvCamYg==}
 
   tinycolor2@1.6.0:
     resolution: {integrity: sha512-XPaBkWQJdsf3pLKJV9p4qN/S+fm2Oj8AIPo1BTUhg5oxkvm9+SVEGFdhyOz7tTdUTfvxMiAs4sp6/eZO2Ew+pw==}
@@ -799,6 +805,8 @@ snapshots:
   strtok3@10.10.1:
     dependencies:
       '@tokenizer/token': 1.0.0
+
+  three@0.188.0: {}
 
   tinycolor2@1.6.0: {}
 

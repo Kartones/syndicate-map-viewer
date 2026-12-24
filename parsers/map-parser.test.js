@@ -1,0 +1,59 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+import { parseMap } from "./map-parser.js";
+
+const dword = (value) => [value & 0xff, (value >> 8) & 0xff, 0, 0];
+
+// x=2, z=2, y=3. Offsets are relative to the end of the 12 byte header,
+// and columns are deliberately stored out of order in the file.
+const buildMapBytes = () =>
+  new Uint8Array([
+    ...dword(2),
+    ...dword(2),
+    ...dword(3),
+    ...dword(25),
+    ...dword(16),
+    ...dword(22),
+    ...dword(19),
+    10, 11, 12,
+    40, 41, 42,
+    30, 31, 32,
+    20, 21, 22,
+  ]);
+
+describe("parseMap", () => {
+  it("reads the sizes in file order x, z, y", () => {
+    const map = parseMap(buildMapBytes());
+
+    assert.deepEqual([map.xSize, map.ySize, map.zSize], [2, 3, 2]);
+  });
+
+  it("resolves each column stack through the offset array, skipping the header", () => {
+    const map = parseMap(buildMapBytes());
+
+    assert.deepEqual(map.tilesData, [
+      [20, 21, 22],
+      [10, 11, 12],
+      [30, 31, 32],
+      [40, 41, 42],
+    ]);
+  });
+
+  it("indexes columns as x + z * xSize on a non square map", () => {
+    const bytes = new Uint8Array([
+      ...dword(3),
+      ...dword(1),
+      ...dword(1),
+      ...dword(14),
+      ...dword(13),
+      ...dword(12),
+      7, 8, 9,
+    ]);
+
+    const map = parseMap(bytes);
+
+    assert.deepEqual([map.xSize, map.ySize, map.zSize], [3, 1, 1]);
+    assert.deepEqual(map.tilesData, [[9], [8], [7]]);
+  });
+});

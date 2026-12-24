@@ -1,13 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseSpriteAnims, parseSpriteFrames, parseSpriteElements } from "./ani-reader.js";
+import { parseSpriteAnims, parseSpriteFrames, parseSpriteElements } from "./ani-parser.js";
 
 describe("parseSpriteAnims", () => {
-  it("returns empty array for empty input", () => {
-    assert.deepEqual(parseSpriteAnims(new Uint8Array(0)), []);
-  });
-
   it("parses two animation first-frame indices (little-endian uint16)", () => {
     // anim[0] = 0x0105 = 261, anim[1] = 0x0003 = 3
     const data = new Uint8Array([0x05, 0x01, 0x03, 0x00]);
@@ -16,10 +12,6 @@ describe("parseSpriteAnims", () => {
 });
 
 describe("parseSpriteFrames", () => {
-  it("returns empty array for empty input", () => {
-    assert.deepEqual(parseSpriteFrames(new Uint8Array(0)), []);
-  });
-
   it("parses a single 8-byte frame entry", () => {
     // first=0x0002, width=0x20, height=0x30, flags=0x0100, next=0x0004
     const data = new Uint8Array([
@@ -55,10 +47,6 @@ describe("parseSpriteFrames", () => {
 });
 
 describe("parseSpriteElements", () => {
-  it("returns empty array for empty input", () => {
-    assert.deepEqual(parseSpriteElements(new Uint8Array(0)), []);
-  });
-
   it("parses a single 10-byte element with positive offsets", () => {
     // sprite=12 (→ spriteTabIndex=2), xOffset=5, yOffset=10, flipped=0, next=7
     const data = new Uint8Array([

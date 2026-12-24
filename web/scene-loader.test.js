@@ -1,0 +1,99 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+import { createSceneLoader } from "./scene-loader.js";
+
+const GAME_FILE_SIZE = 113970;
+const MAP_NUMBER_POSITION = 113960;
+const FIRST_PEDESTRIAN_POSITION = 32776;
+const MAP_NAMES = ["MAP01.DAT", "MAP07.DAT"];
+const UNUSED = {};
+
+// 1x1x1 map with the given tile number
+const buildMapBytes = (tileNumber) => new Uint8Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, tileNumber]);
+
+// A level on the given map with one pedestrian that shows frame 1
+const buildGameBytes = (mapNumber) => {
+  const bytes = new Uint8Array(GAME_FILE_SIZE);
+  bytes[MAP_NUMBER_POSITION] = mapNumber;
+  bytes[FIRST_PEDESTRIAN_POSITION + 24] = 1;
+  bytes[FIRST_PEDESTRIAN_POSITION + 16] = 1;
+
+  return bytes;
+};
+
+const SPRITE_DATA = {
+  frames: [UNUSED, { first: 1, width: 8, height: 1, flags: 0, next: 0 }],
+  elements: [UNUSED, { spriteTabIndex: 0, xOffset: 0, yOffset: 0, flipped: false, next: 0 }],
+  tabEntries: [{ offset: 0, width: 8, height: 1 }],
+  datContents: new Uint8Array([0, 0xff, 0, 0, 0]),
+};
+
+const FILES = {
+  "MAP01.DAT": buildMapBytes(11),
+  "MAP07.DAT": buildMapBytes(77),
+  "GAME05.DAT": buildGameBytes(7),
+  "GAME09.DAT": buildGameBytes(33),
+};
+
+const buildLoader = () => {
+  const calls = { files: [], spriteLoads: 0 };
+  const loadScene = createSceneLoader({
+    fetchDataFile: async (name) => {
+      calls.files.push(name);
+
+      return FILES[name];
+    },
+    loadSpriteData: async () => {
+      calls.spriteLoads++;
+
+      return SPRITE_DATA;
+    },
+  });
+
+  return { calls, loadScene };
+};
+
+describe("createSceneLoader", () => {
+  it("loads the selected map with no entities and no sprite data when there is no level", async () => {
+    const { calls, loadScene } = buildLoader();
+
+    const scene = await loadScene({ level: null, map: "MAP01.DAT" }, MAP_NAMES);
+
+    assert.equal(scene.mapName, "MAP01.DAT");
+    assert.deepEqual(scene.map.tilesData, [[11]]);
+    assert.deepEqual(scene.entities, []);
+    assert.equal(scene.composedFrames.size, 0);
+    assert.deepEqual(calls, { files: ["MAP01.DAT"], spriteLoads: 0 });
+  });
+
+  it("loads the map of the level, not the selected map", async () => {
+    const { calls, loadScene } = buildLoader();
+
+    const scene = await loadScene({ level: "GAME05.DAT", map: "MAP01.DAT" }, MAP_NAMES);
+
+    assert.equal(scene.mapName, "MAP07.DAT");
+    assert.deepEqual(scene.map.tilesData, [[77]]);
+    assert.deepEqual(calls.files, ["GAME05.DAT", "MAP07.DAT"]);
+  });
+
+  it("returns the placed entities of the level with their composed frames", async () => {
+    const { calls, loadScene } = buildLoader();
+
+    const scene = await loadScene({ level: "GAME05.DAT", map: "MAP01.DAT" }, MAP_NAMES);
+
+    assert.deepEqual(scene.entities.map(({ kind, currentFrame }) => [kind, currentFrame]), [["pedestrian", 1]]);
+    assert.deepEqual([...scene.composedFrames.keys()], [1]);
+    assert.equal(calls.spriteLoads, 1);
+  });
+
+  it("rejects a level whose map is not in the file list, naming the level and the map", async () => {
+    const { calls, loadScene } = buildLoader();
+
+    await assert.rejects(
+      loadScene({ level: "GAME09.DAT", map: "MAP01.DAT" }, MAP_NAMES),
+      /GAME09\.DAT.*MAP33\.DAT/
+    );
+    assert.deepEqual(calls, { files: ["GAME09.DAT"], spriteLoads: 0 });
+  });
+});

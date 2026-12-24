@@ -1,9 +1,39 @@
 import { mkdirSync, readdirSync } from "fs";
+import { join } from "path";
 
-import { DATA_FOLDER, TILES_OUTPUT_FOLDER } from "../constants.js";
-import { saveTile } from "../entities/tile.js";
+import { Jimp } from "jimp";
+
+import {
+  DATA_FOLDER,
+  TILES_OUTPUT_FOLDER,
+  TILE_WIDTH,
+  TILE_HEIGHT,
+} from "../constants.js";
 import { readTiles } from "../readers/tile-reader.js";
 import { readPalette } from "../readers/palette-reader.js";
+
+const saveTile = async (filenameSuffix, tilePixels, palette) => {
+  const image = new Jimp({
+    width: TILE_WIDTH,
+    height: TILE_HEIGHT,
+    color: 0x00000000,
+  });
+
+  let x = 0;
+  let y = 0;
+  tilePixels.forEach((pixel) => {
+    if (!pixel.transparent) {
+      image.setPixelColor(palette[pixel.color], x, y);
+    }
+    x++;
+    if (x === TILE_WIDTH) {
+      x = 0;
+      y++;
+    }
+  });
+
+  await image.write(join(TILES_OUTPUT_FOLDER, `tile${filenameSuffix}.png`));
+};
 
 let palettes = readdirSync(DATA_FOLDER)
   .filter(

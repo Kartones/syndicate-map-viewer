@@ -13,7 +13,7 @@ Make a map viewer for **Syndicate**, one of the best games ever made.
 
 - [Node.js](https://nodejs.org/) 26. The file `.nvmrc` pins the exact version (26.15.1).
 - [pnpm](https://pnpm.io/) 12. The `packageManager` field in `package.json` pins the exact version (12.30.1).
-- The runtime dependencies are in `package.json`: `jimp` writes the `png` files and `gifenc` writes the `gif` files.
+- The runtime dependencies are in `package.json`: `jimp` writes the `png` files, `gifenc` writes the `gif` files and `three` draws the level viewer in the browser.
 
 pnpm stops the installation if the Node.js version is older than 26, because `pnpm-workspace.yaml` sets `engineStrict`.
 
@@ -31,6 +31,7 @@ pnpm stops the installation if the Node.js version is older than 26, because `pn
   - `MSPR-0.DAT` and `MSPR-0.TAB` for menu sprites
   - `MSELECT.PAL` for the menu palette
   - `HSTA-0.ANI`, `HFRA-0.ANI`, `HELE-0.ANI` for sprite animation descriptors
+  - `GAME01.DAT` to `GAME99.DAT` (or the levels you wish to view) for the level viewer
 
 ### Decompressing files
 
@@ -46,6 +47,32 @@ Non-exhaustive list of files that need decompressing before use: `HSPR-0.DAT`, `
 
 
 ## Usage
+
+### Level viewer
+
+```bash
+pnpm viewer
+```
+
+**WIP**
+
+This command starts a local web server and prints its address (`http://127.0.0.1:8080/` by default). Open that address in a browser. To use a different port, set the `PORT` environment variable, for example `PORT=8137 pnpm viewer`.
+
+The viewer is the first step of a level editor. It draws a map with [three.js](https://threejs.org/) and does not change any file.
+
+- Level: select a `GAMExx.DAT` file. The viewer loads the map that the level uses and draws the pedestrians, the vehicles and the objects (doors, windows, trees) of the level. Weapons that a pedestrian carries are not drawn.
+- Map: select a `MAPxx.DAT` file to see only its tiles.
+- Palette: select the `HPALxx.DAT` file that gives the colors.
+- Zoom: use the mouse wheel, the `-`, `+` and `Fit` buttons, or the `-`, `+` and `0` keys. The zoom steps go from 12.5% to 800%.
+- Pan: drag the map with the mouse.
+
+The viewer needs these files in the `data` folder: `HBLK01.DAT`, `HSPR-0.DAT`, `HSPR-0.TAB`, `HFRA-0.ANI`, `HELE-0.ANI`, and the map, palette and level files that you wish to see. The viewer decompresses RNC-compressed files when it loads them.
+
+The address accepts parameters that set the first view, for example `http://127.0.0.1:8080/?game=GAME02.DAT&palette=HPAL01.DAT&zoom=2`.
+
+The vertical position of the sprites on the tiles comes from visual comparison, not from documentation. An error of 1 or 2 pixels is possible.
+
+![GAME02 in the level viewer](doc/level-viewer-screenshot.png)
 
 ### tile-exporter.js
 
@@ -111,7 +138,7 @@ It reads the three animation descriptor files (`HSTA-0.ANI`, `HFRA-0.ANI`, `HELE
 pnpm test
 ```
 
-Runs the unit tests (`node --test **/*.test.js`) covering the readers and entities.
+Runs the unit tests (`node --test **/*.test.js`) covering the parsers, the entities and the logic of the level viewer.
 
 ## References
 

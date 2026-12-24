@@ -1,0 +1,50 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+#viewport {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: grab;
+  touch-action: none;
+  image-rendering: pixelated;
+}
+
+#viewport.panning {
+  cursor: grabbing;
+}
+
+#toolbar {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #ddd;
+  font: 13px/1.2 system-ui, sans-serif;
+}
+
+#zoom-controls {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+#zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+#status {
+  color: #f66;
+}

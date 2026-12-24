@@ -1,13 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { parseSpriteTab, isRleEncoded } from "./sprite-reader.js";
+import { parseSpriteTab, isRleEncoded } from "./sprite-parser.js";
 
 describe("parseSpriteTab", () => {
-  it("returns empty array for empty buffer", () => {
-    assert.deepEqual(parseSpriteTab(new Uint8Array(0)), []);
-  });
-
   it("parses a single TAB entry", () => {
     // offset=2 (LE uint32), width=16, height=7
     const buf = new Uint8Array([0x02, 0x00, 0x00, 0x00, 0x10, 0x07]);

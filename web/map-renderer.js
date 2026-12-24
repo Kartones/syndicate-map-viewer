@@ -1,0 +1,58 @@
+import { OrthographicCamera, Scene, Vector2, WebGLRenderer } from "three";
+
+import { createQuadLayer } from "./quad-layer.js";
+import { snapViewToPixels } from "./view-state.js";
+
+const BACKGROUND_COLOR = 0x000000;
+const CAMERA_NEAR = 0.5;
+// Instances use z = depth key in [0, maxDepth]. The camera sits one unit in front of the nearest one.
+const CAMERA_DISTANCE_TO_NEAREST = 1;
+
+const updateCameraFrustum = (camera, renderer, view) => {
+  const bufferSize = renderer.getDrawingBufferSize(new Vector2());
+  const pixelRatio = renderer.getPixelRatio();
+  const snappedView = snapViewToPixels(
+    view,
+    { width: bufferSize.x, height: bufferSize.y },
+    view.zoom * pixelRatio
+  );
+
+  camera.right = bufferSize.x / pixelRatio / 2;
+  camera.left = -camera.right;
+  camera.top = bufferSize.y / pixelRatio / 2;
+  camera.bottom = -camera.top;
+  camera.zoom = view.zoom;
+  camera.position.x = snappedView.x;
+  camera.position.y = snappedView.y;
+};
+
+const updateCameraDepth = (camera, maxDepth) => {
+  camera.near = CAMERA_NEAR;
+  camera.position.z = maxDepth + CAMERA_DISTANCE_TO_NEAREST;
+  camera.far = camera.position.z + CAMERA_DISTANCE_TO_NEAREST;
+};
+
+export const createMapRenderer = (canvas) => {
+  const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false });
+  const camera = new OrthographicCamera();
+  const scene = new Scene();
+  const tiles = createQuadLayer();
+  const entities = createQuadLayer();
+
+  renderer.setClearColor(BACKGROUND_COLOR);
+  scene.add(tiles.mesh, entities.mesh);
+
+  const resize = (width, height, pixelRatio) => {
+    renderer.setPixelRatio(pixelRatio);
+    renderer.setSize(width, height, false);
+  };
+
+  const render = (view) => {
+    updateCameraFrustum(camera, renderer, view);
+    updateCameraDepth(camera, Math.max(tiles.getMaxDepth(), entities.getMaxDepth()));
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+  };
+
+  return { tiles, entities, resize, render };
+};
