@@ -133,7 +133,7 @@ A scenario entry is one step of the script of a pedestrian. The array starts at 
 
 The next step is an offset, not an index: 1445 of the 1448 values that are not 0 are a multiple of 8. To get the index of the entry, divide the value by 8. The pedestrian fields at offsets 38 and 40 use the same unit. For example, pedestrian 8 of `GAME01.DAT` has the values 456 and 440, which are the entries 57 and 55.
 
-The libsyndicate documentation gives the position as `tileI = (value << 7) | 0x40` and `tileK = value << 7`. This agrees with the data: the steps of type 1 in `GAME01.DAT` have positions inside the base of the map and the level 2, which is the ground level of the entities.
+The libsyndicate documentation gives the position as `tileI = (value << 7) | 0x40` and `tileK = value << 7`. The horizontal positions agree with the data: the steps with a position in `GAME01.DAT` have x values from 101 to 160 and z values from 60 to 155 in half tiles, which is inside the map and around its base. The altitude byte is 2 in each step of type 8, and 2 is the ground level of the entities. In the steps of type 1 the byte is 2, 5, 6 or 9, so it is not sure that this byte is only an altitude.
 
 The 60 files use 12 types. The count of each type is: type 1, 1140 entries. Type 8, 300. Type 2, 268. Type 9, 261. Type 5, 79. Type 3, 51. Type 11, 19. Type 7, 17. Type 10, 15. Type 6, 12. Type 16, 6. Type 4, 4. The largest number of entries in one file is 172, in `GAME31.DAT`.
 
