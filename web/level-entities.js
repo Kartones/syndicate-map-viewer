@@ -1,4 +1,5 @@
 import { composeFrame } from "../entities/sprite-frame.js";
+import { parseGame } from "../parsers/game-parser.js";
 
 const NO_OWNER = 0;
 
@@ -13,6 +14,11 @@ export const listPlacedEntities = (game) => [
   ...game.objects,
   ...game.weapons.filter(isOnTheMap),
 ];
+
+/*
+  The placed entities of the bytes of a level file
+*/
+export const listLevelEntities = (levelBytes) => listPlacedEntities(parseGame(levelBytes));
 
 /*
   Returns a Map of frame index -> composed frame, for the frames of the entities that have an image

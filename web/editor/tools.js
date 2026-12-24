@@ -5,6 +5,7 @@ export const TOOL_PAINT = "paint";
 export const TOOL_STACK = "stack";
 export const TOOL_ERASE = "erase";
 export const TOOL_EYEDROPPER = "eyedropper";
+export const TOOL_ENTITIES = "entities";
 
 export const TOOLS = Object.freeze([
   Object.freeze({ id: TOOL_INSPECT, label: "Inspect", key: "i", hint: "Show what is under the pointer. Drag to pan." }),
@@ -12,6 +13,7 @@ export const TOOLS = Object.freeze([
   Object.freeze({ id: TOOL_STACK, label: "Stack", key: "s", hint: "Put the selected tile one level above the tile under the pointer" }),
   Object.freeze({ id: TOOL_ERASE, label: "Erase", key: "e", hint: "Replace the tile under the pointer with the empty tile" }),
   Object.freeze({ id: TOOL_EYEDROPPER, label: "Eyedropper", key: "d", hint: "Select the tile under the pointer" }),
+  Object.freeze({ id: TOOL_ENTITIES, label: "Entities", key: "n", hint: "Select an entity of the level. Drag to move it." }),
 ]);
 
 const DRAG_TOOLS = [TOOL_PAINT, TOOL_ERASE];
@@ -59,7 +61,11 @@ export const applyTool = (tool, map, pickedTile, selectedTile, eraseTile) => {
   The tile image to highlight, { x, y, z, tileNumber }: the picked tile, or for stack the selected tile where it will go
 */
 export const highlightFor = (tool, map, pickedTile, selectedTile) => {
-  if (pickedTile === null || tool !== TOOL_STACK) {
+  if (pickedTile === null || tool === TOOL_ENTITIES) {
+    return null;
+  }
+
+  if (tool !== TOOL_STACK) {
     return pickedTile;
   }
 

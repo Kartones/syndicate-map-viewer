@@ -32,20 +32,23 @@ const isSameTile = (a, b) =>
 
 /*
   Renders on demand: every change asks for one frame, and several changes before that frame share it.
-  A scene is { mapName, map, entities, composedFrames }. The editor replaces the map of the scene with setMap.
-  The quads of a layer are computed again in the frame that follows a change of the map, the display or the highlight.
+  A scene is { mapName, map, entities, composedFrames }. The editor replaces the map and the entities of the scene
+  with setMap and setEntities. The quads of a layer are computed again in the frame that follows a change of the map,
+  the entities, the display, the highlight or the selection.
 */
 export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange }) => {
   const renderer = createMapRenderer(canvas);
   const emptyTiles = findEmptyTiles(tiles);
-  const stale = { tiles: false, entities: false, highlight: false };
+  const stale = { tiles: false, entities: false, highlight: false, selection: false };
 
   let view = { x: 0, y: 0, zoom: 1 };
   let palette = null;
   let scene = null;
   let map = null;
+  let entities = [];
   let display = SHOW_ALL;
   let highlight = null;
+  let selectedEntity = null;
   let pointer = null;
   let editHandlers = NO_EDIT_HANDLERS;
   let isFrameRequested = false;
@@ -55,22 +58,27 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
   const getViewportCentre = () => ({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 });
   const toWorld = (point) => screenToWorld(renderer.getDrawnView(view), point, getViewport());
 
+  const buildInstancesOf = (shownEntities) =>
+    buildEntityInstances(shownEntities, scene.composedFrames, scene.layout.rects, map);
+
   const refreshStaleLayers = () => {
     if (stale.tiles) {
       renderer.tiles.setInstances(buildMapInstances(map, emptyTiles, display.maxLevel));
     }
 
     if (stale.entities) {
-      const entities = filterEntities(scene.entities, display, map);
-
-      renderer.entities.setInstances(buildEntityInstances(entities, scene.composedFrames, scene.layout.rects, map));
+      renderer.entities.setInstances(buildInstancesOf(filterEntities(entities, display, map)));
     }
 
     if (stale.highlight) {
       renderer.highlight.setInstances(buildTileInstance(map, highlight));
     }
 
-    Object.assign(stale, { tiles: false, entities: false, highlight: false });
+    if (stale.selection) {
+      renderer.selection.setInstances(buildInstancesOf(selectedEntity === null ? [] : [selectedEntity]));
+    }
+
+    Object.assign(stale, { tiles: false, entities: false, highlight: false, selection: false });
   };
 
   const renderFrame = () => {
@@ -117,7 +125,10 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
       return;
     }
 
-    renderer.entities.setAtlas(paintSpriteAtlas(scene.layout, scene.composedFrames, palette));
+    const atlas = paintSpriteAtlas(scene.layout, scene.composedFrames, palette);
+
+    renderer.entities.setAtlas(atlas);
+    renderer.selection.setAtlas(atlas);
   };
 
   const setPalette = (newPalette) => {
@@ -137,19 +148,37 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
 
     scene = { ...newScene, layout: layoutSpriteAtlas(newScene.composedFrames), bounds };
     map = newScene.map;
+    entities = newScene.entities;
     highlight = null;
+    selectedEntity = null;
     paintEntityAtlas();
 
     if (isNewMap) {
       setView(createInitialView(viewParams, scene.bounds, getViewport()));
     }
 
-    markStale({ tiles: true, entities: true, highlight: true });
+    markStale({ tiles: true, entities: true, highlight: true, selection: true });
   };
 
   const setMap = (newMap) => {
     map = newMap;
     markStale({ tiles: true, highlight: true });
+  };
+
+  // The entities must use frames of the scene: a move or a delete of an entity of the scene does
+  const setEntities = (newEntities) => {
+    entities = newEntities;
+    markStale({ entities: true });
+  };
+
+  // The entity to draw tinted over everything, or null
+  const setSelectedEntity = (entity) => {
+    if (entity === selectedEntity) {
+      return;
+    }
+
+    selectedEntity = entity;
+    markStale({ selection: true });
   };
 
   const setDisplay = (newDisplay) => {
@@ -217,5 +246,15 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
     editHandlers = handlers;
   };
 
-  return { setPalette, setScene, setMap, setDisplay, setHighlight, setEditHandlers, applyZoomAction };
+  return {
+    setPalette,
+    setScene,
+    setMap,
+    setEntities,
+    setSelectedEntity,
+    setDisplay,
+    setHighlight,
+    setEditHandlers,
+    applyZoomAction,
+  };
 };

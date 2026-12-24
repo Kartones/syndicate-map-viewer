@@ -8,7 +8,7 @@ import { createEditor } from "./editor/editor.js";
 import { createEditorUi } from "./editor/editor-ui.js";
 import { createTilePalette } from "./editor/tile-palette.js";
 import { createLatestOnly } from "./latest-only.js";
-import { editedMapSource, parseMapSource } from "./map-source.js";
+import { editedSource, parseSource } from "./file-source.js";
 import { createSceneLoader } from "./scene-loader.js";
 import { loadSpriteData } from "./sprite-data.js";
 import { createToolbar } from "./toolbar.js";
@@ -16,7 +16,8 @@ import { parseViewParams } from "./view-state.js";
 import { createViewer } from "./viewer.js";
 
 const NO_STATUS = "";
-const DISCARD_QUESTION = "The map has unsaved changes. Discard them?";
+const NO_LEVEL = "";
+const DISCARD_QUESTION = "There are unsaved changes. Discard them?";
 
 const canvas = document.querySelector("#viewport");
 const runLatestPalette = createLatestOnly();
@@ -82,7 +83,7 @@ const changeScene = (prepareSelection) => {
 
 // The level stays when the new map is the original or the edited copy of the map of the level
 const clearLevelOfOtherMap = () => {
-  const { name } = parseMapSource(app.toolbar.getSelection().map);
+  const { name } = parseSource(app.toolbar.getSelection().map);
 
   if (name !== app.editor.getMapName()) {
     app.toolbar.clearLevel();
@@ -90,11 +91,15 @@ const clearLevelOfOtherMap = () => {
 };
 
 /*
-  The edited copy is now on the disk, and the editor holds the same map: show the copy as the selected map
+  The edited copies are now on the disk, and the editor holds the same data: show each written copy as the
+  selected map or level. A name is null for a file that the save did not write.
 */
-const handleSaved = async (mapName) => {
+const handleSaved = async ({ mapName, levelName }) => {
+  const { map, level } = app.toolbar.getSelection();
+
   app.files = await fetchFileList();
-  app.toolbar.setMapOptions(app.files, editedMapSource(mapName));
+  app.toolbar.setMapOptions(app.files, mapName === null ? map : editedSource(mapName));
+  app.toolbar.setLevelOptions(app.files, levelName === null ? level ?? NO_LEVEL : editedSource(levelName));
   app.toolbar.showStatus(NO_STATUS);
   app.shownSelection = app.toolbar.getSelection();
 };
@@ -123,8 +128,8 @@ const createEditorParts = (tiles, tileTypes) => {
     tilePalette,
     tiles,
     tileTypes,
-    saveMap: saveEditedFile,
-    onSaved: (mapName) => handleSaved(mapName).catch(showError),
+    saveFile: saveEditedFile,
+    onSaved: (names) => handleSaved(names).catch(showError),
     onError: showError,
   });
 };

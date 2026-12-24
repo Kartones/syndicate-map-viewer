@@ -2,7 +2,7 @@
 
 ## Purpose and scope
 
-The level viewer is a web page that draws a Syndicate level in the browser. It is also an editor for the tiles of a map. It reads the game files and never changes them. It writes only to the folder `output/edited/`.
+The level viewer is a web page that draws a Syndicate level in the browser. It is also an editor for the tiles of a map and for the entities of a level. It reads the game files and never changes them. It writes only to the folder `output/edited/`.
 
 The viewer draws two kinds of content. The first kind is the map, which is a grid of tiles (small pre-drawn images of ground, walls and roofs). The second kind is the entities of a level (the pedestrians, vehicles and objects that the level file places on the map).
 
@@ -37,7 +37,7 @@ The server has three parts:
 - `tools/static-paths.js` decides which file a URL path can read. It holds an allow-list: `/`, `/web/`, `/parsers/`, `/entities/`, `/utils/`, `/constants.js`, `/node_modules/three/build/` and `/data/`. It refuses a path that goes up a folder (`..`) and a path segment that starts with a dot.
 - `tools/edited-files.js` writes the body of a `PUT` request to `output/edited/<name>` and reads such a file for `GET /edited/<name>`.
 
-The save request is the only request that writes to the disk, so it has strict rules. The name must be `MAP` + two digits + `.DAT`. The body must have the content type `application/octet-stream` and must not be larger than 196620 bytes, which is the size of a map where no two columns share a stack. The `Host` header must be `127.0.0.1` or `localhost` with the port of the server, and an `Origin` header must be that same address. These two rules stop a web page from a different site that tries to write to the local disk. The server writes a temporary file and then renames it, so a failed write does not leave half a file.
+The save request is the only request that writes to the disk, so it has strict rules. The name must be `MAP` or `GAME` + two digits + `.DAT`. A level body must have exactly 116010 bytes. The body must have the content type `application/octet-stream` and must not be larger than 196620 bytes, which is the size of a map where no two columns share a stack. The `Host` header must be `127.0.0.1` or `localhost` with the port of the server, and an `Origin` header must be that same address. These two rules stop a web page from a different site that tries to write to the local disk. The server writes a temporary file and then renames it, so a failed write does not leave half a file.
 
 ## Data flow in the browser
 
@@ -111,6 +111,16 @@ After an edit, the viewer computes the tile quads again in the next frame. The m
 
 `parsers/map-writer.js` turns the map into the bytes of a `MAPxx.DAT` file. Its output is equal, byte for byte, to the original file for each of the 59 maps of the game. A test makes sure of this when the map files are in the `data` folder.
 
+## Editing a level
+
+The level in memory is the bytes of the `GAMExx.DAT` file. The editor derives the entities from these bytes after each edit. For this reason a save with no edit writes the original bytes, and each part of the file that the editor does not understand stays as it is.
+
+- `parsers/game-links.js` reads the lists of entities. The level file has a table with one entry for each tile, and each entry names the first entity on that tile. The entities of one tile form a list through their next and previous links. The module also finds each field in the file that names an entity, and its function `validateLevelLinks` lists the places where the lists break the rules.
+- `parsers/game-edit.js` has `moveEntity` and `deleteEntity`. Each function returns new bytes. A move writes the new position. If the tile changes, the move also takes the entity out of the list of the old tile and puts it first in the list of the new tile. A delete takes the entity out of its list and writes zero to its slot.
+- `checkMove` and `checkDelete` in the same module decide if an edit is safe. `web/editor/entity-tools.js` turns a drag on the screen into a new position and builds the text that explains a refusal.
+
+A state of the undo history is the map together with the level bytes. One state with a changed level is 116010 bytes, so 200 steps use 23 MB at most.
+
 ## View state and input
 
 `web/view-state.js` holds the pure logic of the view: the zoom steps (12.5% to 800%), the zoom around a point, the zoom that fits the map in the window, the URL parameters and the keyboard keys. `web/controls.js` connects the mouse and the keyboard to this logic. The viewer draws a new image only after a change. It does not run a permanent animation loop.
@@ -123,6 +133,7 @@ The command `pnpm test` runs the tests with the built-in Node.js test runner. Th
 
 These parts do not exist yet:
 
-- A writer for `GAMExx.DAT`. The parser reads only the fields that the viewer needs.
-- Tools to move, delete and add an entity. The picking code finds an entity already.
+- A tool to add an entity. A new entity needs fields whose meaning is not known.
+- An update of the scenario entries when an entity moves. A pedestrian or a vehicle with a path keeps its old path points.
+- A test of an edited file in the game.
 - The rest of the level data: scenarios (the paths and scripts of pedestrians) and objectives.

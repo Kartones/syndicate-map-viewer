@@ -3,7 +3,7 @@ import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { EDITED_OUTPUT_FOLDER } from "../constants.js";
-import { resolveEditedFileName } from "./static-paths.js";
+import { isEditedGameFileName, resolveEditedFileName } from "./static-paths.js";
 
 export const EDITED_API_PREFIX = "/api/edited/";
 
@@ -11,12 +11,15 @@ const SAVE_CONTENT_TYPE = "application/octet-stream";
 const LOCAL_HOST_NAMES = ["127.0.0.1", "localhost"];
 const ORIGIN_SCHEME = "http://";
 
-// The largest map of the game sizes, with no shared stack: header + 128 x 96 offsets of 4 bytes + 128 x 96 stacks of 12 levels
+// The larger of the two file formats: the largest map of the game sizes, with no shared stack: header + 128 x 96 offsets of 4 bytes + 128 x 96 stacks of 12 levels
 const MAX_SAVE_BYTES = 12 + 128 * 96 * 4 + 128 * 96 * 12;
+// A level file is a memory image with a fixed size
+const GAME_FILE_BYTES = 116010;
 const MAX_DISCARDED_BYTES = 8 * 1024 * 1024;
 const NO_BYTES = 0;
 
 const STATUS_OK = 200;
+const STATUS_BAD_REQUEST = 400;
 const STATUS_FORBIDDEN = 403;
 const STATUS_NOT_FOUND = 404;
 const STATUS_TOO_LARGE = 413;
@@ -111,6 +114,10 @@ export const saveEditedFile = async (request, urlPath, rootFolder) => {
 
   if (body === null) {
     return reject(STATUS_TOO_LARGE, "Body too large");
+  }
+
+  if (isEditedGameFileName(name) && body.length !== GAME_FILE_BYTES) {
+    return reject(STATUS_BAD_REQUEST, `Expected a level file of ${GAME_FILE_BYTES} bytes`);
   }
 
   await writeAtomically(join(rootFolder, EDITED_OUTPUT_FOLDER), name, body);

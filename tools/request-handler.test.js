@@ -87,6 +87,7 @@ describe("createRequestHandler", () => {
       palettes: ["HPAL01.DAT"],
       games: ["GAME01.DAT"],
       editedMaps: [],
+      editedGames: [],
     });
   });
 });
@@ -198,7 +199,8 @@ describe("createRequestHandler: edited files", () => {
     const before = await listEditedFolder();
     const names = [
       "MAP1.DAT",
-      "GAME01.DAT",
+      "GAME1.DAT",
+      "HBLK01.DAT",
       "MAP05.DAT.bak",
       "map05.dat",
       "../MAP05.DAT",
@@ -309,6 +311,31 @@ describe("createRequestHandler: edited files", () => {
     assert.deepEqual(statuses, [405, 405, 405, 405, 405]);
     assert.equal(await readFile(join(rootFolder, "web", "main.js"), "utf8"), MAIN_SOURCE);
     assert.deepEqual(new Uint8Array(await readFile(join(rootFolder, "data", "MAP01.DAT"))), MAP_BYTES);
+  });
+
+  it("writes a level of 116010 bytes, serves it and lists it as an edited level", async () => {
+    const level = new Uint8Array(116010).fill(7);
+
+    const saved = await send({ path: "/api/edited/GAME17.DAT", body: level });
+    const read = await send({ method: "GET", path: "/edited/GAME17.DAT", body: NO_BODY });
+    const files = await (await fetch(`http://${HOST}:${port}/api/files`)).json();
+
+    assert.equal(saved.status, 200);
+    assert.equal(Buffer.compare(read.body, level), 0);
+    assert.deepEqual(files.editedGames, ["GAME17.DAT"]);
+    assert.ok(!files.editedMaps.includes("GAME17.DAT"));
+  });
+
+  it("rejects a level body that does not have 116010 bytes, and writes nothing", async () => {
+    const sizes = [0, 4, 116009, 116011, 196620];
+    const statuses = await Promise.all(
+      sizes.map(async (size) => (await send({ path: "/api/edited/GAME18.DAT", body: new Uint8Array(size) })).status)
+    );
+    const tooLarge = await send({ path: "/api/edited/GAME18.DAT", body: new Uint8Array(196621) });
+
+    assert.deepEqual(statuses, [400, 400, 400, 400, 400]);
+    assert.equal(tooLarge.status, 413);
+    assert.ok(!(await listEditedFolder()).includes("GAME18.DAT"));
   });
 
   it("refuses the other methods on the save path", async () => {

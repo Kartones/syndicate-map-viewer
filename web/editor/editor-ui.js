@@ -29,6 +29,8 @@ const saveButton = document.querySelector("#save");
 const saveStatus = document.querySelector("#save-status");
 const levelLabel = document.querySelector("#level-label");
 const hoverInfo = document.querySelector("#hover-info");
+const selectionInfo = document.querySelector("#selection-info");
+const editNotice = document.querySelector("#edit-notice");
 const kindToggles = document.querySelectorAll("[data-entity-kind]");
 
 const createToolButton = ({ id, label, key, hint }) => {
@@ -100,5 +102,7 @@ export const createEditorUi = ({ onAction, onKindToggle }) => {
     setHistoryState,
     setLevelSlice: (text) => { levelLabel.textContent = text; },
     setHoverInfo: (text) => { hoverInfo.textContent = text; },
+    setSelectionInfo: (text) => { selectionInfo.textContent = text; },
+    setNotice: (text) => { editNotice.textContent = text; },
   };
 };

@@ -1,7 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { getContentType, groupDataFiles, resolveEditedFileName, resolveRequestPath } from "./static-paths.js";
+import {
+  getContentType,
+  groupDataFiles,
+  isEditedGameFileName,
+  resolveEditedFileName,
+  resolveRequestPath,
+} from "./static-paths.js";
 
 describe("resolveRequestPath", () => {
   it("maps the root to the viewer page", () => {
@@ -110,6 +116,7 @@ describe("groupDataFiles", () => {
       palettes: ["HPAL01.DAT", "HPAL02.DAT"],
       games: ["GAME01.DAT", "GAME10.DAT"],
       editedMaps: [],
+      editedGames: [],
     });
   });
 
@@ -117,6 +124,12 @@ describe("groupDataFiles", () => {
     const editedFileNames = ["MAP10.DAT", ".MAP02.DAT.123.tmp", "MAP02.DAT", "GAME01.DAT", "MAP02.DAT.bak", "notes.txt"];
 
     assert.deepEqual(groupDataFiles([], editedFileNames).editedMaps, ["MAP02.DAT", "MAP10.DAT"]);
+  });
+
+  it("lists the edited levels, sorted, and no other file of the edited folder", () => {
+    const editedFileNames = ["GAME10.DAT", "MAP02.DAT", "GAME02.DAT", "GAME1.DAT", "GAME02.DAT.bak", ".GAME03.DAT.1.tmp"];
+
+    assert.deepEqual(groupDataFiles([], editedFileNames).editedGames, ["GAME02.DAT", "GAME10.DAT"]);
   });
 });
 
@@ -126,6 +139,11 @@ describe("resolveEditedFileName", () => {
     assert.equal(resolveEditedFileName("/edited/MAP94.DAT", "/edited/"), "MAP94.DAT");
   });
 
+  it("returns the file name for a level name with two digits", () => {
+    assert.equal(resolveEditedFileName("/api/edited/GAME01.DAT", "/api/edited/"), "GAME01.DAT");
+    assert.equal(resolveEditedFileName("/edited/GAME99.DAT", "/edited/"), "GAME99.DAT");
+  });
+
   it("rejects a path that does not start with the prefix", () => {
     assert.equal(resolveEditedFileName("/edited/MAP01.DAT", "/api/edited/"), null);
     assert.equal(resolveEditedFileName("/api/editedMAP01.DAT", "/api/edited/"), null);
@@ -133,7 +151,7 @@ describe("resolveEditedFileName", () => {
     assert.equal(resolveEditedFileName("/data/MAP01.DAT", "/edited/"), null);
   });
 
-  it("rejects each name that is not exactly a map file name", () => {
+  it("rejects each name that is not exactly a map or level file name", () => {
     const names = [
       "",
       "MAP1.DAT",
@@ -144,7 +162,12 @@ describe("resolveEditedFileName", () => {
       "MAP01.DAT/",
       "MAP01.DAT%0A",
       "%20MAP01.DAT",
-      "GAME01.DAT",
+      "GAME1.DAT",
+      "GAME001.DAT",
+      "game01.dat",
+      "GAME01.DAT.bak",
+      "XGAME01.DAT",
+      "GAMEMAP01.DAT",
       "HBLK01.DAT",
       "COL01.DAT",
       ".MAP01.DAT",
@@ -182,5 +205,13 @@ describe("resolveEditedFileName", () => {
 
   it("rejects malformed percent encoding", () => {
     assert.equal(resolveEditedFileName("/api/edited/MAP01.DAT%E0%A4%A", "/api/edited/"), null);
+  });
+});
+
+describe("isEditedGameFileName", () => {
+  it("is true only for a level file name with two digits", () => {
+    const names = ["GAME01.DAT", "GAME99.DAT", "MAP01.DAT", "GAME1.DAT", "GAME01.DAT.bak", "XGAME01.DAT"];
+
+    assert.deepEqual(names.map(isEditedGameFileName), [true, true, false, false, false, false]);
   });
 });

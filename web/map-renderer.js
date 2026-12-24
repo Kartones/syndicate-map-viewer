@@ -43,10 +43,12 @@ export const createMapRenderer = (canvas) => {
   const tiles = createQuadLayer();
   const entities = createQuadLayer();
   const highlight = createQuadLayer(createHighlightMaterial());
+  const selection = createQuadLayer(createHighlightMaterial());
 
   highlight.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
+  selection.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
   renderer.setClearColor(BACKGROUND_COLOR);
-  scene.add(tiles.mesh, entities.mesh, highlight.mesh);
+  scene.add(tiles.mesh, entities.mesh, highlight.mesh, selection.mesh);
 
   const resize = (width, height, pixelRatio) => {
     renderer.setPixelRatio(pixelRatio);
@@ -63,5 +65,5 @@ export const createMapRenderer = (canvas) => {
   // The view that render() uses: the centre moves less than one pixel so that the source pixels stay crisp
   const getDrawnView = (view) => snapView(renderer, view);
 
-  return { tiles, entities, highlight, resize, render, getDrawnView };
+  return { tiles, entities, highlight, selection, resize, render, getDrawnView };
 };

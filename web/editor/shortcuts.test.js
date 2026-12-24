@@ -8,6 +8,7 @@ const press = (key, modifiers = {}) => editorActionForKey({ ...NO_MODIFIERS, key
 
 describe("editorActionForKey", () => {
   it("selects a tool with its letter, in lower or upper case", () => {
+    assert.deepEqual(press("n"), { type: "tool", tool: "entities" });
     assert.deepEqual(["i", "p", "s", "e", "d", "P"].map((key) => press(key)), [
       { type: "tool", tool: "inspect" },
       { type: "tool", tool: "paint" },
@@ -43,5 +44,33 @@ describe("editorActionForKey", () => {
     assert.equal(press("p", { altKey: true }), null);
     assert.equal(press("z", { ctrlKey: true, altKey: true }), null);
     assert.equal(press("[", { metaKey: true }), null);
+  });
+
+  it("nudges the selected entity with the arrow keys, 32 units along a tile axis", () => {
+    assert.deepEqual(press("ArrowRight"), { type: "entity-nudge", tileI: 32, tileJ: 0 });
+    assert.deepEqual(press("ArrowLeft"), { type: "entity-nudge", tileI: -32, tileJ: 0 });
+    assert.deepEqual(press("ArrowDown"), { type: "entity-nudge", tileI: 0, tileJ: 32 });
+    assert.deepEqual(press("ArrowUp"), { type: "entity-nudge", tileI: 0, tileJ: -32 });
+  });
+
+  it("nudges by one whole tile with Shift", () => {
+    assert.deepEqual(press("ArrowRight", { shiftKey: true }), { type: "entity-nudge", tileI: 256, tileJ: 0 });
+    assert.deepEqual(press("ArrowUp", { shiftKey: true }), { type: "entity-nudge", tileI: 0, tileJ: -256 });
+  });
+
+  it("changes the altitude of the selected entity by one level with PageUp and PageDown", () => {
+    assert.deepEqual(press("PageUp"), { type: "entity-raise", tileK: 128 });
+    assert.deepEqual(press("PageDown"), { type: "entity-raise", tileK: -128 });
+  });
+
+  it("deletes the selected entity with Delete or Backspace and clears the selection with Escape", () => {
+    assert.deepEqual(press("Delete"), { type: "entity-delete" });
+    assert.deepEqual(press("Backspace"), { type: "entity-delete" });
+    assert.deepEqual(press("Escape"), { type: "selection-clear" });
+  });
+
+  it("does not use the entity keys with Ctrl or Cmd", () => {
+    assert.equal(press("ArrowLeft", { metaKey: true }), null);
+    assert.equal(press("Backspace", { ctrlKey: true }), null);
   });
 });

@@ -1,19 +1,27 @@
 import { serializeMap } from "../../parsers/map-writer.js";
 import { filterEntities, formatLevelSlice, stepMaxLevel } from "../display-options.js";
+import { listLevelEntities } from "../level-entities.js";
 import { findEmptyTiles } from "../tile-atlas.js";
+import { describeLock, dragOffset, findEntity, offsetPosition, planDelete, planMove } from "./entity-tools.js";
 import { canRedo, canUndo, commit, createHistory, isDirty, markSaved, redo, undo } from "./history.js";
-import { formatHoverInfo, formatTileLabel } from "./hover-info.js";
-import { HIT_TILE, buildTileOpacity, pickAt, pickTile } from "./picking.js";
+import { formatEntityInfo, formatHoverInfo, formatTileLabel } from "./hover-info.js";
+import { HIT_ENTITY, HIT_TILE, buildTileOpacity, pickAt, pickEntity, pickTile } from "./picking.js";
+import { planSave } from "./save-plan.js";
 import {
+  ACTION_ENTITY_DELETE,
+  ACTION_ENTITY_NUDGE,
+  ACTION_ENTITY_RAISE,
   ACTION_LEVEL_DOWN,
   ACTION_LEVEL_UP,
   ACTION_REDO,
   ACTION_SAVE,
+  ACTION_SELECTION_CLEAR,
   ACTION_TOOL,
   ACTION_UNDO,
 } from "./shortcuts.js";
 import { strokePoints } from "./stroke.js";
 import {
+  TOOL_ENTITIES,
   TOOL_EYEDROPPER,
   TOOL_INSPECT,
   TOOL_STACK,
@@ -29,31 +37,55 @@ const STROKE_SPACING = 8;
 const LEVEL_DOWN = -1;
 const LEVEL_UP = 1;
 const SAVE_FOLDER = "output/edited";
+const NO_TEXT = "";
+const NO_ENTITIES = Object.freeze([]);
 
 const firstVisibleTile = (tiles, emptyTiles) => tiles.keys().find((tileNumber) => !emptyTiles.has(tileNumber)) ?? 0;
 
 /*
-  The state and the rules of the tile editor. It draws through the viewer and shows its state through ui and
-  tilePalette. saveMap(name, bytes) writes the edited copy, onSaved(name) and onError(error) report the result.
-  A gesture is one press of the pointer with a tool, with its drag: it picks on the map as it was at its start
-  (gesture.source), so that a drag does not dig through the tiles that it changes, and it is one undo step.
+  The state and the rules of the editor. It draws through the viewer and shows its state through ui and tilePalette.
+  saveFile(name, bytes) writes an edited copy, onSaved({ mapName, levelName }) names the files that a save wrote
+  (null for a file that it did not write) and onError(error) reports a failure.
+  A state of the history is { map, level }: the map entity and the bytes of the level file, or null without a level.
+  A gesture is one press of the pointer with a tool, with its drag. It works from the state at its start
+  (gesture.source): a tile drag picks there, so that it does not dig through the tiles that it changes, and an
+  entity drag moves the entity from its first position. A gesture is one undo step.
 */
-export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMap, onSaved, onError }) => {
+export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveFile, onSaved, onError }) => {
   const emptyTiles = findEmptyTiles(tiles);
   const tileOpacity = buildTileOpacity(tiles);
   const eraseTile = findEraseTile(emptyTiles);
+  const entitiesByLevel = new WeakMap();
 
   let scene = null;
   let history = null;
   let gesture = null;
+  let shown = { map: null, level: null };
   let tool = TOOL_INSPECT;
   let selectedTile = firstVisibleTile(tiles, emptyTiles);
+  let selection = null;
   let display = { maxLevel: Infinity, hiddenKinds: new Set() };
-  let visibleEntities = [];
+  let visibleEntities = NO_ENTITIES;
   let hoverPoint = null;
-  let saveNote = "";
+  let saveNote = NO_TEXT;
+  let notice = NO_TEXT;
 
-  const pickMap = () => gesture?.source ?? history.present;
+  const currentState = () => gesture?.state ?? history.present;
+  const pickMap = () => (gesture?.source ?? history.present).map;
+
+  const entitiesOf = (level) => {
+    if (level === null) {
+      return NO_ENTITIES;
+    }
+
+    if (!entitiesByLevel.has(level)) {
+      entitiesByLevel.set(level, listLevelEntities(level));
+    }
+
+    return entitiesByLevel.get(level);
+  };
+
+  const describeEntityLock = (entity) => describeLock(currentState().level, scene.map, entity);
 
   const buildPickScene = () => ({
     map: pickMap(),
@@ -63,7 +95,22 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
     maxLevel: display.maxLevel,
   });
 
-  // Inspect shows the nearer of a tile and an entity. An edit tool acts on tiles, so an entity does not hide a tile from it.
+  const pickEntityAt = (worldPoint) =>
+    pickEntity(visibleEntities, scene.composedFrames, scene.map, worldPoint)?.entity ?? null;
+
+  const pickTileHit = (worldPoint) => {
+    const tile = pickTile(pickMap(), tileOpacity, worldPoint, display.maxLevel);
+
+    return tile === null ? null : { kind: HIT_TILE, tile };
+  };
+
+  const pickEntityHit = (worldPoint) => {
+    const entity = pickEntityAt(worldPoint);
+
+    return entity === null ? null : { kind: HIT_ENTITY, entity };
+  };
+
+  // Inspect shows the nearer of a tile and an entity. A tile tool acts on tiles and the entities tool on entities.
   const pickUnderPointer = () => {
     if (scene === null || hoverPoint === null) {
       return null;
@@ -73,17 +120,25 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
       return pickAt(buildPickScene(), hoverPoint);
     }
 
-    const tile = pickTile(pickMap(), tileOpacity, hoverPoint, display.maxLevel);
-
-    return tile === null ? null : { kind: HIT_TILE, tile };
+    return tool === TOOL_ENTITIES ? pickEntityHit(hoverPoint) : pickTileHit(hoverPoint);
   };
 
   const refreshHover = () => {
     const hit = pickUnderPointer();
     const pickedTile = hit?.kind === HIT_TILE ? hit.tile : null;
+    const lock = hit?.kind === HIT_ENTITY ? describeEntityLock(hit.entity) : null;
 
-    ui.setHoverInfo(formatHoverInfo(hit, tileTypes));
+    ui.setHoverInfo(formatHoverInfo(hit, tileTypes, lock));
     viewer.setHighlight(scene === null ? null : highlightFor(tool, pickMap(), pickedTile, selectedTile));
+  };
+
+  const refreshSelection = () => {
+    const entity = findEntity(visibleEntities, selection);
+
+    selection = entity;
+    viewer.setSelectedEntity(entity);
+    ui.setSelectionInfo(entity === null ? NO_TEXT : `Selected: ${formatEntityInfo(entity, describeEntityLock(entity))}`);
+    ui.setNotice(notice);
   };
 
   const refreshHistoryUi = () => {
@@ -96,20 +151,44 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
     });
   };
 
-  const applyDisplay = (newDisplay) => {
-    display = newDisplay;
-    visibleEntities = filterEntities(scene.entities, display, scene.map);
-    viewer.setDisplay(display);
-    ui.setLevelSlice(formatLevelSlice(display.maxLevel, scene.map));
+  /*
+    Draws the current state: only the part (tiles, entities) that changed since the last call
+  */
+  const showState = () => {
+    const state = currentState();
+
+    if (state.map !== shown.map) {
+      viewer.setMap(state.map);
+    }
+
+    if (state.level !== shown.level) {
+      viewer.setEntities(entitiesOf(state.level));
+    }
+
+    shown = state;
+    visibleEntities = filterEntities(entitiesOf(state.level), display, scene.map);
+    refreshSelection();
     refreshHover();
   };
 
-  const showHistoryMap = (newHistory) => {
+  const applyDisplay = (newDisplay) => {
+    display = newDisplay;
+    viewer.setDisplay(display);
+    ui.setLevelSlice(formatLevelSlice(display.maxLevel, scene.map));
+    showState();
+  };
+
+  const showHistory = (newHistory) => {
     history = newHistory;
-    saveNote = "";
-    viewer.setMap(history.present);
+    saveNote = NO_TEXT;
+    showState();
     refreshHistoryUi();
-    refreshHover();
+  };
+
+  const select = (entity) => {
+    selection = entity;
+    notice = NO_TEXT;
+    refreshSelection();
   };
 
   const selectTile = (tileNumber) => {
@@ -126,7 +205,7 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
 
   // A tile that the stack tool puts above the level slice would not be visible
   const showStackTarget = (pickedTile) => {
-    const target = tool === TOOL_STACK ? highlightFor(tool, gesture.map, pickedTile, selectedTile) : null;
+    const target = tool === TOOL_STACK ? highlightFor(tool, gesture.state.map, pickedTile, selectedTile) : null;
 
     if (target !== null && target.y > display.maxLevel) {
       applyDisplay({ ...display, maxLevel: target.y });
@@ -134,24 +213,49 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
   };
 
   const applyToolAt = (worldPoint) => {
-    const pickedTile = pickTile(gesture.source, tileOpacity, worldPoint, display.maxLevel);
-    const map = applyTool(tool, gesture.map, pickedTile, selectedTile, eraseTile);
+    const pickedTile = pickTile(gesture.source.map, tileOpacity, worldPoint, display.maxLevel);
+    const map = applyTool(tool, gesture.state.map, pickedTile, selectedTile, eraseTile);
 
-    if (map === gesture.map) {
+    if (map === gesture.state.map) {
       return;
     }
 
-    gesture.map = map;
-    viewer.setMap(map);
+    gesture.state = { ...gesture.state, map };
+    showState();
     showStackTarget(pickedTile);
   };
 
   const pickSelectedTile = (worldPoint) => {
-    const pickedTile = pickTile(history.present, tileOpacity, worldPoint, display.maxLevel);
+    const pickedTile = pickTile(history.present.map, tileOpacity, worldPoint, display.maxLevel);
 
     if (pickedTile !== null) {
       selectTile(pickedTile.tileNumber);
     }
+  };
+
+  const startEntityGesture = (worldPoint) => {
+    const entity = pickEntityAt(worldPoint);
+
+    select(entity);
+
+    if (entity !== null) {
+      gesture = { source: history.present, state: history.present, entity, startPoint: worldPoint };
+    }
+  };
+
+  // The entity moves from its position at the start of the drag, on the plane of its altitude
+  const dragEntity = (worldPoint) => {
+    const { source, entity, startPoint } = gesture;
+    const offset = dragOffset({ x: worldPoint.x - startPoint.x, y: worldPoint.y - startPoint.y });
+    const { level, reason } = planMove(source.level, scene.map, entity, offsetPosition(entity, offset));
+
+    notice = reason === null ? NO_TEXT : `Cannot move it there: ${reason}`;
+
+    if (reason === null) {
+      gesture.state = level === source.level ? source : { ...source, level };
+    }
+
+    showState();
   };
 
   const handleEditStart = (worldPoint) => {
@@ -159,15 +263,23 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
       return;
     }
 
+    if (tool === TOOL_ENTITIES) {
+      return startEntityGesture(worldPoint);
+    }
+
     if (tool === TOOL_EYEDROPPER) {
       return pickSelectedTile(worldPoint);
     }
 
-    gesture = { source: history.present, map: history.present, lastPoint: worldPoint };
+    gesture = { source: history.present, state: history.present, lastPoint: worldPoint };
     applyToolAt(worldPoint);
   };
 
   const handleEditMove = (worldPoint) => {
+    if (gesture?.entity !== undefined) {
+      return dragEntity(worldPoint);
+    }
+
     if (gesture === null || !isDragTool(tool)) {
       return;
     }
@@ -181,10 +293,10 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
       return;
     }
 
-    const { map } = gesture;
+    const { state } = gesture;
 
     gesture = null;
-    showHistoryMap(commit(history, map));
+    showHistory(commit(history, state));
   };
 
   const handleHover = (worldPoint) => {
@@ -194,7 +306,8 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
 
   const stepHistory = (step) => {
     if (history !== null && gesture === null) {
-      showHistoryMap(step(history));
+      notice = NO_TEXT;
+      showHistory(step(history));
     }
   };
 
@@ -204,24 +317,61 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
     }
   };
 
+  /*
+    An edit of the selected entity from the keyboard: plan(level, entity) returns { level, reason }.
+    A refused edit changes nothing and shows the reason.
+  */
+  const editSelection = (plan, verb) => {
+    if (selection === null || gesture !== null) {
+      return;
+    }
+
+    const { level, reason } = plan(history.present.level, selection);
+
+    notice = reason === null ? NO_TEXT : `Cannot ${verb} ${selection.kind} ${selection.index}: ${reason}`;
+
+    if (reason !== null || level === history.present.level) {
+      return refreshSelection();
+    }
+
+    showHistory(commit(history, { ...history.present, level }));
+  };
+
+  const moveSelection = (offset) =>
+    editSelection((level, entity) => planMove(level, scene.map, entity, offsetPosition(entity, offset)), "move");
+
+  const deleteSelection = () => editSelection((level, entity) => planDelete(level, entity), "delete");
+
+  const writeFiles = async (state, plan) => {
+    if (plan.map) {
+      await saveFile(scene.mapName, serializeMap(state.map));
+    }
+
+    if (plan.level) {
+      await saveFile(scene.levelName, state.level);
+    }
+  };
+
   const save = async () => {
     if (history === null) {
       return;
     }
 
     const savedScene = scene;
-    const map = history.present;
+    const state = history.present;
+    const plan = planSave(history);
+    const names = { mapName: plan.map ? scene.mapName : null, levelName: plan.level ? scene.levelName : null };
 
-    await saveMap(scene.mapName, serializeMap(map));
+    await writeFiles(state, plan);
 
     if (scene !== savedScene) {
       return;
     }
 
-    history = markSaved(history, map);
-    saveNote = `Saved ${SAVE_FOLDER}/${scene.mapName}`;
+    history = markSaved(history, state);
+    saveNote = `Saved ${[names.mapName, names.levelName].filter((name) => name !== null).join(" and ")} to ${SAVE_FOLDER}`;
     refreshHistoryUi();
-    onSaved(scene.mapName);
+    onSaved(names);
   };
 
   const actionHandlers = {
@@ -231,6 +381,10 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
     [ACTION_SAVE]: () => save().catch(onError),
     [ACTION_LEVEL_DOWN]: () => stepLevel(LEVEL_DOWN),
     [ACTION_LEVEL_UP]: () => stepLevel(LEVEL_UP),
+    [ACTION_ENTITY_NUDGE]: ({ tileI, tileJ }) => moveSelection({ tileI, tileJ }),
+    [ACTION_ENTITY_RAISE]: ({ tileK }) => moveSelection({ tileK }),
+    [ACTION_ENTITY_DELETE]: deleteSelection,
+    [ACTION_SELECTION_CLEAR]: () => select(null),
   };
 
   const handleAction = (action) => actionHandlers[action.type](action);
@@ -260,8 +414,11 @@ export const createEditor = ({ viewer, ui, tilePalette, tiles, tileTypes, saveMa
 
     scene = newScene;
     gesture = null;
-    saveNote = "";
-    history = createHistory(newScene.map);
+    selection = null;
+    saveNote = NO_TEXT;
+    notice = NO_TEXT;
+    history = createHistory({ map: newScene.map, level: newScene.level });
+    shown = history.present;
     applyDisplay({ ...display, maxLevel: keepsSlice ? Math.min(display.maxLevel, highestLevel) : highestLevel });
     refreshHistoryUi();
   };

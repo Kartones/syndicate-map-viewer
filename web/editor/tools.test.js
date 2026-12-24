@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { Map as TileMap } from "../../entities/map.js";
 import {
+  TOOL_ENTITIES,
   TOOL_ERASE,
   TOOL_EYEDROPPER,
   TOOL_INSPECT,
@@ -67,8 +68,21 @@ describe("highlightFor", () => {
     assert.equal(highlightFor(TOOL_STACK, buildMap(), pickedAt(2, 12), SELECTED_TILE), null);
   });
 
+  it("shows no tile for the entities tool, which does not act on tiles", () => {
+    assert.equal(highlightFor(TOOL_ENTITIES, buildMap(), pickedAt(1, 11), SELECTED_TILE), null);
+  });
+
   it("shows nothing without a picked tile", () => {
     assert.equal(highlightFor(TOOL_PAINT, buildMap(), null, SELECTED_TILE), null);
+  });
+});
+
+describe("the entities tool", () => {
+  it("does not change the map, uses the click and does not paint along a drag", () => {
+    const map = buildMap();
+
+    assert.equal(applyTool(TOOL_ENTITIES, map, pickedAt(0, 10), SELECTED_TILE, ERASE_TILE), map);
+    assert.deepEqual([isEditTool(TOOL_ENTITIES), isDragTool(TOOL_ENTITIES)], [true, false]);
   });
 });
 

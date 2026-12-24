@@ -33,6 +33,15 @@ describe("formatHoverInfo", () => {
     );
   });
 
+  it("adds what the editor can do with the entity when the caller gives it", () => {
+    const entity = { kind: "object", index: 4, tileI: 1, tileJ: 2, tileK: 3, currentFrame: 5, subtype: 22 };
+
+    assert.equal(
+      formatHoverInfo({ kind: "entity", entity }, TILE_TYPES, "delete locked: scenario 3 points to it"),
+      "Object slot 4 | tileI 1, tileJ 2, tileK 3 | frame 5 | subtype 22 | delete locked: scenario 3 points to it"
+    );
+  });
+
   it("is empty when nothing is under the pointer", () => {
     assert.equal(formatHoverInfo(null, TILE_TYPES), "");
   });

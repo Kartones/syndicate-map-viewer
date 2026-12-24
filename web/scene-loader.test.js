@@ -36,9 +36,20 @@ const FILES = {
   "GAME09.DAT": buildGameBytes(33),
 };
 
+// The edited copy of GAME05 has its pedestrian in slot 1
+const buildEditedGameBytes = () => {
+  const bytes = new Uint8Array(GAME_FILE_SIZE);
+  bytes[MAP_NUMBER_POSITION] = 7;
+  bytes[FIRST_PEDESTRIAN_POSITION + 92 + 24] = 1;
+  bytes[FIRST_PEDESTRIAN_POSITION + 92 + 16] = 1;
+
+  return bytes;
+};
+
 const EDITED_FILES = {
   "MAP01.DAT": buildMapBytes(111),
   "MAP07.DAT": buildMapBytes(177),
+  "GAME05.DAT": buildEditedGameBytes(),
 };
 
 const buildLoader = () => {
@@ -139,5 +150,44 @@ describe("createSceneLoader", () => {
     assert.deepEqual(scene.map.tilesData, [[177]]);
     assert.deepEqual(scene.entities.length, 1);
     assert.deepEqual(calls.files, ["GAME05.DAT", "edited/MAP07.DAT"]);
+  });
+
+  it("names the level file and its source, and gives the bytes of the level", async () => {
+    const { loadScene } = buildLoader();
+
+    const scene = await loadScene({ level: "GAME05.DAT", map: "MAP01.DAT" }, MAP_NAMES);
+
+    assert.equal(scene.levelName, "GAME05.DAT");
+    assert.equal(scene.levelSource, "GAME05.DAT");
+    assert.equal(scene.level, FILES["GAME05.DAT"]);
+  });
+
+  it("has no level name and no level bytes without a level", async () => {
+    const { loadScene } = buildLoader();
+
+    const scene = await loadScene({ level: null, map: "MAP01.DAT" }, MAP_NAMES);
+
+    assert.deepEqual([scene.levelName, scene.levelSource, scene.level], [null, null, null]);
+  });
+
+  it("loads the edited copy of a level, with the original of its map", async () => {
+    const { calls, loadScene } = buildLoader();
+
+    const scene = await loadScene({ level: "edited/GAME05.DAT", map: "MAP01.DAT" }, MAP_NAMES);
+
+    assert.equal(scene.levelName, "GAME05.DAT");
+    assert.equal(scene.levelSource, "edited/GAME05.DAT");
+    assert.deepEqual(scene.entities.map(({ kind, index }) => [kind, index]), [["pedestrian", 1]]);
+    assert.equal(scene.mapSource, "MAP07.DAT");
+    assert.deepEqual(calls.files, ["edited/GAME05.DAT", "MAP07.DAT"]);
+  });
+
+  it("loads the edited copy of a level with the edited copy of its map when that map is selected", async () => {
+    const { calls, loadScene } = buildLoader();
+
+    const scene = await loadScene({ level: "edited/GAME05.DAT", map: "edited/MAP07.DAT" }, MAP_NAMES);
+
+    assert.deepEqual(scene.map.tilesData, [[177]]);
+    assert.deepEqual(calls.files, ["edited/GAME05.DAT", "edited/MAP07.DAT"]);
   });
 });

@@ -25,9 +25,10 @@ const MAP_FILE_PATTERN = /^MAP\d+\.DAT$/;
 const PALETTE_FILE_PATTERN = /^HPAL\d+\.DAT$/;
 const GAME_FILE_PATTERN = /^GAME\d+\.DAT$/;
 
-// The only names that the editor can save and read back. Step 2 of the editor adds the level files here.
+// The only names that the editor can save and read back
 const EDITED_MAP_FILE_PATTERN = /^MAP\d{2}\.DAT$/;
-const EDITABLE_FILE_PATTERNS = Object.freeze([EDITED_MAP_FILE_PATTERN]);
+const EDITED_GAME_FILE_PATTERN = /^GAME\d{2}\.DAT$/;
+const EDITABLE_FILE_PATTERNS = Object.freeze([EDITED_MAP_FILE_PATTERN, EDITED_GAME_FILE_PATTERN]);
 
 const decodePath = (urlPath) => {
   try {
@@ -89,6 +90,8 @@ export const resolveEditedFileName = (urlPath, prefix) => {
   return isEditable ? name : null;
 };
 
+export const isEditedGameFileName = (name) => EDITED_GAME_FILE_PATTERN.test(name);
+
 export const getContentType = (filePath) =>
   CONTENT_TYPES[extname(filePath).toLowerCase()] ?? DEFAULT_CONTENT_TYPE;
 
@@ -100,4 +103,5 @@ export const groupDataFiles = (fileNames, editedFileNames = []) => ({
   palettes: selectFiles(fileNames, PALETTE_FILE_PATTERN),
   games: selectFiles(fileNames, GAME_FILE_PATTERN),
   editedMaps: selectFiles(editedFileNames, EDITED_MAP_FILE_PATTERN),
+  editedGames: selectFiles(editedFileNames, EDITED_GAME_FILE_PATTERN),
 });

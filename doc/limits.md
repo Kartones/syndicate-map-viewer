@@ -32,7 +32,7 @@ A level file (`GAMExx.DAT`) has a fixed size of 116010 bytes. Each kind of entit
 - Objects, such as doors, windows and trees: 400 slots (format). The largest use is 305, in `GAME43.DAT` (measured).
 - Weapons: 512 slots (format). The largest use is 102, in `GAME99.DAT` (measured). A weapon that a pedestrian carries also uses a slot.
 - Effects, such as flames and shots: 256 slots (format). No level file uses a slot (measured). The game fills this array while it runs (not verified).
-- Scenario entries, the points of the paths and scripts of pedestrians: 2048 slots of 8 bytes (format, not verified by this project). The largest use is 172, in `GAME31.DAT` (measured with the rule "an entry that is not all zero").
+- Scenario entries, the points of the paths and scripts of pedestrians: 2048 slots of 8 bytes (format, not verified by this project). The largest use is 172, in `GAME31.DAT` (measured with the rule "the type byte of the entry is not zero").
 - Objectives: 10 slots (format, not verified by this project). The largest use is 5, in `GAME17.DAT` (measured).
 
 Limits of the fields of an entity:
@@ -59,8 +59,13 @@ Limits of the fields of an entity:
 
 These limits belong to this project, not to the game.
 
-- The editor changes tiles only. It cannot change an entity or save a level.
-- No edited map was tested in the game.
+- The editor changes tiles, moves and deletes entities, and saves the map and the level. It cannot add an entity, and it does not change scenarios or objectives.
+- No edited file was tested in the game.
+- The editor refuses to delete an entity that a link field, a scenario entry or an objective names, and an entity that names a different entity. In `GAME01.DAT`, 31 of the 38 drawn entities can be deleted and all 38 can be moved.
+- The editor refuses to move a pedestrian that is inside a vehicle and a vehicle that carries a pedestrian. It also refuses to move an entity whose list has broken links or that a second list names.
+- A moved entity must stay inside the columns, the rows and the levels of the map.
+- A move does not change the scenario entries of the entity. A pedestrian or a vehicle with a path keeps its old path points, and the result in the game is not known.
+- A moved entity becomes the first entity in the list of its new tile. The effect of the order in a list on the game is not known.
 - The undo history keeps 200 steps.
 - The viewer draws the current frame of each entity. It does not play animations.
 - The vertical position of an entity on the tiles (`ENTITY_ANCHOR_Y` = 16 pixels) comes from a visual comparison. An error of 1 or 2 pixels is possible.
@@ -83,5 +88,5 @@ To write a level file that the game can load, the editor must respect these rule
 1. Keep the file size at 116010 bytes and each array at its offset.
 2. Do not use more slots than an array has: 256 pedestrians, 64 vehicles, 400 objects, 512 weapons.
 3. Keep each position inside the map: columns 0 to 127 and rows 0 to 95 for the maps of the game.
-4. Keep the table of 128 x 128 entries and the links between entities correct. The game probably uses them to find and draw the entities of a tile.
+4. Keep the table of 128 x 128 entries and the links between entities correct. Each entity in use in the 60 level files is in the list of a tile, so the game probably uses the lists to find and draw the entities.
 5. Keep the unknown parts of the file as they are. Their meaning is not known, and a change can break the level.

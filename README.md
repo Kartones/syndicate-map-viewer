@@ -48,7 +48,7 @@ Non-exhaustive list of files that need decompressing before use: `HSPR-0.DAT`, `
 
 ## Usage
 
-### Level viewer and tile editor
+### Level editor
 
 ```bash
 pnpm viewer
@@ -58,7 +58,7 @@ pnpm viewer
 
 This command starts a local web server and prints its address (`http://127.0.0.1:8080/` by default). Open that address in a browser. To use a different port, set the `PORT` environment variable, for example `PORT=8137 pnpm viewer`.
 
-The page is a viewer and a tile editor. It draws a map with [three.js](https://threejs.org/). It never changes a file in `data`. The Save command writes a copy to `output/edited/`.
+The page is a viewer and an editor for the tiles of a map and the entities of a level. It draws a map with [three.js](https://threejs.org/). It never changes a file in `data`. The Save command writes to `output/edited/`.
 
 - Level: select a `GAMExx.DAT` file. The viewer loads the map that the level uses and draws the pedestrians, the vehicles and the objects (doors, windows, trees) of the level. Weapons that a pedestrian carries are not drawn.
 - Map: select a `MAPxx.DAT` file to see only its tiles.
@@ -66,15 +66,18 @@ The page is a viewer and a tile editor. It draws a map with [three.js](https://t
 - Zoom: use the mouse wheel, the `-`, `+` and `Fit` buttons, or the `-`, `+` and `0` keys. The zoom steps go from 12.5% to 800%.
 - Pan: with the Inspect tool, drag the map. With an edit tool, hold the space key and drag, or drag with the middle or the right button.
 - Tools: Inspect (`I`), Paint (`P`), Stack (`S`), Erase (`E`) and Eyedropper (`D`). Paint replaces the tile under the pointer with the selected tile. Stack puts the selected tile one level above the tile under the pointer. Erase writes the transparent tile 0. Eyedropper selects the tile under the pointer. Paint and Erase continue along a drag, and one drag is one undo step.
+- Entities tool (`N`): click an entity of the level to select it. Drag it to move it at its altitude. With a selection, the arrow keys move it 32 units along a tile axis (one whole tile with `Shift`), `PageUp` and `PageDown` change its altitude by one level, `Delete` or `Backspace` deletes it, and `Escape` clears the selection.
 - Tile palette: the panel on the right shows the 256 tiles. Click a tile to select it.
 - Undo: `Ctrl` or `Cmd` + `Z`. Redo: `Ctrl` or `Cmd` + `Shift` + `Z`, or `Ctrl` + `Y`. Save: `Ctrl` or `Cmd` + `S`.
 - Level slice: the `[` and `]` keys or the `-` and `+` buttons next to the level label set the highest altitude level that the page draws. Use it to see and edit the tiles inside a building.
 - Entities: the Pedestrians, Vehicles and Objects checkboxes hide or show those entities.
 - Status bar: it shows the tile or the entity under the pointer. The tile type comes from `COL01.DAT`. Without that file the bar shows no type.
 
-After a save, the Map selector has a second entry for the map, for example `MAP01.DAT (edited)`. A level uses the original of its map. To see a level on the edited copy, select the level and then select the edited entry of its map.
+The status bar shows if the editor can move or delete the selected entity, and the reason when it cannot. The editor refuses an edit that breaks a link of the level file. For example, it does not delete a vehicle that a scenario entry (a point of a path or a script) names.
 
-The editor cannot change the entities of a level yet. No edited map was tested in the game.
+Save writes the files that have changes: the map to `output/edited/MAPxx.DAT` and the level to `output/edited/GAMExx.DAT`. With no change, it writes a copy of each loaded file. After a save, the Map and Level selectors have a second entry for the file, for example `MAP01.DAT (edited)` and `GAME01.DAT (edited)`. A level uses the original of its map, unless the Map selector shows the edited copy of that map.
+
+The editor cannot add an entity. No edited file was tested in the game.
 
 The viewer needs these files in the `data` folder: `HBLK01.DAT`, `HSPR-0.DAT`, `HSPR-0.TAB`, `HFRA-0.ANI`, `HELE-0.ANI`, `COL01.DAT` (optional), and the map, palette and level files that you wish to see. The viewer decompresses RNC-compressed files when it loads them.
 

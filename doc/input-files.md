@@ -75,7 +75,13 @@ A level file is always 116010 bytes after decompression. It is a memory image of
 | 113974 | Objectives | 10 | 14 |
 | 114114 | Not known | 1 | 1896 |
 
-The viewer reads the pedestrians, the vehicles, the objects, the weapons and the map number. The other parts are not verified.
+The viewer reads the pedestrians, the vehicles, the objects, the weapons and the map number. The editor also reads and writes the table of entities and the links. The other parts are not verified.
+
+The table at offset 6 has one link for each tile, at index `row * 128 + column`. The column is `tileI` divided by 256 and the row is `tileJ` divided by 256, without the remainder. The link names the first entity on the tile. The entities of one tile form a list through their next and previous links. In the 60 level files, each of the 16653 entities in use is in such a list. The longest list has 33 entities.
+
+A slot that is not in use is all zero. This is true for each of the 57267 such slots in the 60 files.
+
+Ten of the 60 files have table entries that break these rules: `GAME03.DAT`, `GAME04.DAT`, `GAME05.DAT`, `GAME06.DAT`, `GAME10.DAT`, `GAME11.DAT`, `GAME12.DAT`, `GAME30.DAT`, `GAME93.DAT` and `GAME95.DAT`. In these files, 66 entries name a slot that is all zero, 89 entities are in the list of a tile that is not their tile, and 23 entities are also in a second list. The cause is not known.
 
 The pedestrians, vehicles, objects and weapons start with the same fields:
 
@@ -97,6 +103,8 @@ The pedestrians, vehicles, objects and weapons start with the same fields:
 | 26 | 2 | Orientation: 0 to 255 for a full turn |
 
 A link is an offset in the file minus 32774. The value 0 means "no link". A weapon has one more field that the viewer uses: at offset 32 of the slot, the link to the pedestrian that owns the weapon. The viewer does not draw a weapon that has an owner.
+
+More fields hold a link to an entity. These offsets come from a measurement of the 60 files: each value is 0 or the exact start of a slot. For a pedestrian: 22, 34, 36 (its vehicle), 42, 44, 58 (its first weapon) and 68 (its current weapon). For a vehicle: 22, 28 (its passenger) and 32. For a weapon: 22, 28 and 30 (the list of weapons of one owner) and 32 (the owner). A scenario entry and an objective have a link at offset 2. A pedestrian inside a vehicle and the vehicle name each other and have the same position. This is true for each of the 112 such pedestrians in the 60 files.
 
 Some subtypes from the libsyndicate documentation, not verified: for an object, 12 is a door, 18 an open window, 19 a closed window and 22 a tree. For a weapon, 1 is the persuadertron, 2 the pistol, 4 the shotgun, 5 the uzi and 6 the minigun.
 
