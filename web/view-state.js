@@ -15,6 +15,28 @@ const ZOOM_ACTIONS_BY_KEY = new Map([
   ["0", ZOOM_ACTION_FIT],
 ]);
 
+export const GESTURE_PAN = "pan";
+export const GESTURE_EDIT = "edit";
+
+const MAIN_BUTTON = 0;
+const PAN_BUTTONS = [1, 2];
+
+/*
+  What a pointer press starts: a pan, an edit with the active tool, or nothing (null).
+  The space key and the middle and right buttons pan also when an edit tool is active.
+*/
+export const gestureForPointer = ({ button, isSpaceDown, isEditToolActive }) => {
+  if (PAN_BUTTONS.includes(button)) {
+    return GESTURE_PAN;
+  }
+
+  if (button !== MAIN_BUTTON) {
+    return null;
+  }
+
+  return isEditToolActive && !isSpaceDown ? GESTURE_EDIT : GESTURE_PAN;
+};
+
 export const zoomActionForKey = (key) => ZOOM_ACTIONS_BY_KEY.get(key) ?? null;
 
 export const formatZoom = (zoom) => `${zoom * PERCENT}%`;
@@ -73,6 +95,14 @@ export const panView = (view, deltaX, deltaY) => ({
   x: view.x - deltaX / view.zoom,
   y: view.y + deltaY / view.zoom,
   zoom: view.zoom,
+});
+
+/*
+  pointer in CSS pixels from the top left of the viewport. The world has one unit for each source pixel and y pointing up.
+*/
+export const screenToWorld = (view, pointer, viewport) => ({
+  x: view.x + (pointer.x - viewport.width / 2) / view.zoom,
+  y: view.y - (pointer.y - viewport.height / 2) / view.zoom,
 });
 
 export const zoomAtPoint = (view, zoom, pointer, viewport) => {

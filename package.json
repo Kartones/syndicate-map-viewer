@@ -11,7 +11,7 @@
     "node": ">=26"
   },
   "scripts": {
-    "test": "node --test **/*.test.js",
+    "test": "node --test \"**/*.test.js\"",
     "viewer": "node tools/serve.js"
   },
   "dependencies": {

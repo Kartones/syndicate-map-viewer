@@ -1,0 +1,34 @@
+import { tileTypeName } from "../../parsers/col-parser.js";
+import { HIT_ENTITY } from "./picking.js";
+
+const SEPARATOR = " | ";
+const NOTHING = "";
+
+const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
+
+const tileTypePart = (tileNumber, tileTypes) => (tileTypes === null ? [] : [tileTypeName(tileTypes[tileNumber])]);
+
+const formatTile = ({ x, y, z, tileNumber }, tileTypes) =>
+  [`Tile x ${x}, z ${z}, level ${y}`, `tile ${tileNumber}`, ...tileTypePart(tileNumber, tileTypes)].join(SEPARATOR);
+
+const formatEntity = ({ kind, index, tileI, tileJ, tileK, currentFrame, subtype }) =>
+  [
+    `${capitalize(kind)} slot ${index}`,
+    `tileI ${tileI}, tileJ ${tileJ}, tileK ${tileK}`,
+    `frame ${currentFrame}`,
+    `subtype ${subtype}`,
+  ].join(SEPARATOR);
+
+/*
+  hit is a result of pickAt. tileTypes is the parsed COL01.DAT, or null when the file is missing.
+*/
+export const formatHoverInfo = (hit, tileTypes) => {
+  if (hit === null) {
+    return NOTHING;
+  }
+
+  return hit.kind === HIT_ENTITY ? formatEntity(hit.entity) : formatTile(hit.tile, tileTypes);
+};
+
+export const formatTileLabel = (tileNumber, tileTypes) =>
+  [`Tile ${tileNumber}`, ...tileTypePart(tileNumber, tileTypes)].join(SEPARATOR);

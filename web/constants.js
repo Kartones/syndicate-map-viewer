@@ -1,6 +1,7 @@
 import { SUBTILE_HEIGHT, SUBTILE_WIDTH } from "../constants.js";
 
 export const TILES_FILE_NAME = "HBLK01.DAT";
+export const TILE_TYPES_FILE_NAME = "COL01.DAT";
 export const SPRITE_DAT_FILE_NAME = "HSPR-0.DAT";
 export const SPRITE_TAB_FILE_NAME = "HSPR-0.TAB";
 export const SPRITE_FRAMES_FILE_NAME = "HFRA-0.ANI";

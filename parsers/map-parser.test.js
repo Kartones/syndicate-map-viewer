@@ -56,4 +56,13 @@ describe("parseMap", () => {
     assert.deepEqual([map.xSize, map.ySize, map.zSize], [3, 1, 1]);
     assert.deepEqual(map.tilesData, [[9], [8], [7]]);
   });
+
+  it("gives each column its own stack array when two columns share one stored stack", () => {
+    const bytes = new Uint8Array([...dword(2), ...dword(1), ...dword(2), ...dword(8), ...dword(8), 5, 6]);
+
+    const map = parseMap(bytes);
+
+    assert.deepEqual(map.tilesData, [[5, 6], [5, 6]]);
+    assert.notEqual(map.tilesData[0], map.tilesData[1]);
+  });
 });

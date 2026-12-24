@@ -1,0 +1,49 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+import { filterEntities, formatLevelSlice, stepMaxLevel } from "./display-options.js";
+
+const MAP = { ySize: 12 };
+const ENTITIES = [
+  { kind: "pedestrian", index: 0, tileK: 0 },
+  { kind: "pedestrian", index: 1, tileK: 383 },
+  { kind: "vehicle", index: 0, tileK: 384 },
+  { kind: "object", index: 0, tileK: 128 },
+  { kind: "weapon", index: 0, tileK: 256 },
+  { kind: "object", index: 1, tileK: 3968 },
+];
+const describeEntity = ({ kind, index }) => `${kind} ${index}`;
+const filter = (maxLevel, hiddenKinds) =>
+  filterEntities(ENTITIES, { maxLevel, hiddenKinds: new Set(hiddenKinds) }, MAP).map(describeEntity);
+
+describe("filterEntities", () => {
+  it("keeps each entity when all the levels and all the kinds are shown, also above the levels of the map", () => {
+    assert.equal(filter(11, []).length, 6);
+  });
+
+  it("drops the entities whose level (tileK / 128, rounded down) is above the highest shown level", () => {
+    assert.deepEqual(filter(2, []), ["pedestrian 0", "pedestrian 1", "object 0", "weapon 0"]);
+    assert.deepEqual(filter(0, []), ["pedestrian 0"]);
+  });
+
+  it("drops the hidden kinds", () => {
+    assert.deepEqual(filter(11, ["pedestrian", "object"]), ["vehicle 0", "weapon 0"]);
+    assert.deepEqual(filter(2, ["vehicle"]), ["pedestrian 0", "pedestrian 1", "object 0", "weapon 0"]);
+  });
+});
+
+describe("stepMaxLevel", () => {
+  it("moves one level and stays between level 0 and the highest level of the map", () => {
+    assert.equal(stepMaxLevel(5, -1, MAP), 4);
+    assert.equal(stepMaxLevel(5, 1, MAP), 6);
+    assert.equal(stepMaxLevel(0, -1, MAP), 0);
+    assert.equal(stepMaxLevel(11, 1, MAP), 11);
+  });
+});
+
+describe("formatLevelSlice", () => {
+  it("names the shown levels", () => {
+    assert.equal(formatLevelSlice(11, MAP), "Levels 0..11 (all)");
+    assert.equal(formatLevelSlice(3, MAP), "Levels 0..3");
+  });
+});

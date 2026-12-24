@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { getContentType, groupDataFiles, resolveRequestPath } from "./static-paths.js";
+import { getContentType, groupDataFiles, resolveEditedFileName, resolveRequestPath } from "./static-paths.js";
 
 describe("resolveRequestPath", () => {
   it("maps the root to the viewer page", () => {
@@ -109,6 +109,78 @@ describe("groupDataFiles", () => {
       maps: ["MAP02.DAT", "MAP10.DAT"],
       palettes: ["HPAL01.DAT", "HPAL02.DAT"],
       games: ["GAME01.DAT", "GAME10.DAT"],
+      editedMaps: [],
     });
+  });
+
+  it("lists the edited maps, sorted, and no other file of the edited folder", () => {
+    const editedFileNames = ["MAP10.DAT", ".MAP02.DAT.123.tmp", "MAP02.DAT", "GAME01.DAT", "MAP02.DAT.bak", "notes.txt"];
+
+    assert.deepEqual(groupDataFiles([], editedFileNames).editedMaps, ["MAP02.DAT", "MAP10.DAT"]);
+  });
+});
+
+describe("resolveEditedFileName", () => {
+  it("returns the file name after the prefix for a map name with two digits", () => {
+    assert.equal(resolveEditedFileName("/api/edited/MAP01.DAT", "/api/edited/"), "MAP01.DAT");
+    assert.equal(resolveEditedFileName("/edited/MAP94.DAT", "/edited/"), "MAP94.DAT");
+  });
+
+  it("rejects a path that does not start with the prefix", () => {
+    assert.equal(resolveEditedFileName("/edited/MAP01.DAT", "/api/edited/"), null);
+    assert.equal(resolveEditedFileName("/api/editedMAP01.DAT", "/api/edited/"), null);
+    assert.equal(resolveEditedFileName("/xxx/edited/MAP01.DAT", "/api/edited/"), null);
+    assert.equal(resolveEditedFileName("/data/MAP01.DAT", "/edited/"), null);
+  });
+
+  it("rejects each name that is not exactly a map file name", () => {
+    const names = [
+      "",
+      "MAP1.DAT",
+      "MAP001.DAT",
+      "MAPXX.DAT",
+      "map01.dat",
+      "MAP01.DAT.bak",
+      "MAP01.DAT/",
+      "MAP01.DAT%0A",
+      "%20MAP01.DAT",
+      "GAME01.DAT",
+      "HBLK01.DAT",
+      "COL01.DAT",
+      ".MAP01.DAT",
+      "MAP01",
+    ];
+
+    names.forEach((name) => {
+      assert.equal(resolveEditedFileName(`/api/edited/${name}`, "/api/edited/"), null, name);
+    });
+  });
+
+  it("rejects path separators and traversal, plain or encoded", () => {
+    const names = [
+      "../MAP01.DAT",
+      "../data/MAP01.DAT",
+      "sub/MAP01.DAT",
+      "..%2FMAP01.DAT",
+      "%2e%2e%2fdata%2fMAP01.DAT",
+      "..%5CMAP01.DAT",
+      "sub%2FMAP01.DAT",
+      "/MAP01.DAT",
+      "%2FMAP01.DAT",
+      "MAP01.DAT%00",
+    ];
+
+    names.forEach((name) => {
+      assert.equal(resolveEditedFileName(`/api/edited/${name}`, "/api/edited/"), null, name);
+    });
+  });
+
+  it("decodes the name exactly once", () => {
+    assert.equal(resolveEditedFileName("/api/edited/MAP%301.DAT", "/api/edited/"), "MAP01.DAT");
+    assert.equal(resolveEditedFileName("/api/edited/MAP%25301.DAT", "/api/edited/"), null);
+  });
+
+  it("rejects malformed percent encoding", () => {
+    assert.equal(resolveEditedFileName("/api/edited/MAP01.DAT%E0%A4%A", "/api/edited/"), null);
   });
 });

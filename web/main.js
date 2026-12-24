@@ -1,9 +1,14 @@
 import { NUM_COLORS_INGAME } from "../constants.js";
+import { parseTileTypes } from "../parsers/col-parser.js";
 import { parsePalette } from "../parsers/palette-parser.js";
 import { parseTiles } from "../parsers/tile-parser.js";
-import { TILES_FILE_NAME } from "./constants.js";
-import { fetchDataFile, fetchFileList } from "./data-loader.js";
+import { TILES_FILE_NAME, TILE_TYPES_FILE_NAME } from "./constants.js";
+import { fetchDataFile, fetchEditedFile, fetchFileList, saveEditedFile } from "./data-loader.js";
+import { createEditor } from "./editor/editor.js";
+import { createEditorUi } from "./editor/editor-ui.js";
+import { createTilePalette } from "./editor/tile-palette.js";
 import { createLatestOnly } from "./latest-only.js";
+import { editedMapSource, parseMapSource } from "./map-source.js";
 import { createSceneLoader } from "./scene-loader.js";
 import { loadSpriteData } from "./sprite-data.js";
 import { createToolbar } from "./toolbar.js";
@@ -11,13 +16,14 @@ import { parseViewParams } from "./view-state.js";
 import { createViewer } from "./viewer.js";
 
 const NO_STATUS = "";
+const DISCARD_QUESTION = "The map has unsaved changes. Discard them?";
 
 const canvas = document.querySelector("#viewport");
 const runLatestPalette = createLatestOnly();
 const runLatestScene = createLatestOnly();
-const loadScene = createSceneLoader({ fetchDataFile, loadSpriteData });
+const loadScene = createSceneLoader({ fetchDataFile, fetchEditedFile, loadSpriteData });
 
-const app = { files: null, viewer: null, toolbar: null };
+const app = { files: null, viewer: null, toolbar: null, editor: null, shownSelection: null };
 
 const showError = (error) => {
   console.error(error);
@@ -26,6 +32,15 @@ const showError = (error) => {
 
 const loadPalette = async (paletteName) =>
   parsePalette(await fetchDataFile(paletteName), NUM_COLORS_INGAME);
+
+// The editor works without the tile types: the hover information then has no type name
+const loadTileTypes = async () => {
+  try {
+    return parseTileTypes(await fetchDataFile(TILE_TYPES_FILE_NAME));
+  } catch {
+    return null;
+  }
+};
 
 const showPalette = async () => {
   const { palette } = app.toolbar.getSelection();
@@ -43,32 +58,96 @@ const showScene = async (viewParams) => {
     return;
   }
 
-  app.toolbar.setMap(outcome.value.mapName);
+  app.toolbar.setMap(outcome.value.mapSource);
   app.toolbar.showStatus(NO_STATUS);
   app.viewer.setScene(outcome.value, viewParams);
+  app.editor.setScene(outcome.value);
+  app.shownSelection = app.toolbar.getSelection();
 };
 
-const handleMapChange = () => {
-  app.toolbar.clearLevel();
+const canLeaveScene = () => !app.editor.isDirty() || window.confirm(DISCARD_QUESTION);
+
+/*
+  A change of the Map or Level selector loads a different scene. With unsaved changes the user must confirm it,
+  and a refusal puts the selectors back.
+*/
+const changeScene = (prepareSelection) => {
+  if (!canLeaveScene()) {
+    return app.toolbar.setSelection(app.shownSelection);
+  }
+
+  prepareSelection();
   showScene().catch(showError);
+};
+
+// The level stays when the new map is the original or the edited copy of the map of the level
+const clearLevelOfOtherMap = () => {
+  const { name } = parseMapSource(app.toolbar.getSelection().map);
+
+  if (name !== app.editor.getMapName()) {
+    app.toolbar.clearLevel();
+  }
+};
+
+/*
+  The edited copy is now on the disk, and the editor holds the same map: show the copy as the selected map
+*/
+const handleSaved = async (mapName) => {
+  app.files = await fetchFileList();
+  app.toolbar.setMapOptions(app.files, editedMapSource(mapName));
+  app.toolbar.showStatus(NO_STATUS);
+  app.shownSelection = app.toolbar.getSelection();
+};
+
+const warnAboutUnsavedChanges = (event) => {
+  if (app.editor?.isDirty()) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+};
+
+const createEditorParts = (tiles, tileTypes) => {
+  const tilePalette = createTilePalette({ onSelect: (tileNumber) => app.editor.selectTile(tileNumber) });
+  const ui = createEditorUi({
+    onAction: (action) => app.editor.handleAction(action),
+    onKindToggle: (kind, isShown) => app.editor.setKindShown(kind, isShown),
+  });
+
+  app.viewer = createViewer(canvas, tiles, {
+    onViewChange: (view) => app.toolbar.setZoom(view.zoom),
+    onTileAtlasChange: (atlas) => tilePalette.setAtlas(atlas),
+  });
+  app.editor = createEditor({
+    viewer: app.viewer,
+    ui,
+    tilePalette,
+    tiles,
+    tileTypes,
+    saveMap: saveEditedFile,
+    onSaved: (mapName) => handleSaved(mapName).catch(showError),
+    onError: showError,
+  });
 };
 
 const start = async () => {
   app.toolbar = createToolbar({
-    onMapChange: handleMapChange,
+    onMapChange: () => changeScene(clearLevelOfOtherMap),
     onPaletteChange: () => showPalette().catch(showError),
-    onLevelChange: () => showScene().catch(showError),
+    onLevelChange: () => changeScene(() => {}),
     onZoomAction: (action) => app.viewer?.applyZoomAction(action),
   });
 
   const params = parseViewParams(window.location.search);
-  const [files, tilesBytes] = await Promise.all([fetchFileList(), fetchDataFile(TILES_FILE_NAME)]);
+  const [files, tilesBytes, tileTypes] = await Promise.all([
+    fetchFileList(),
+    fetchDataFile(TILES_FILE_NAME),
+    loadTileTypes(),
+  ]);
 
   app.files = files;
   app.toolbar.setFiles(files, params);
-  app.viewer = createViewer(canvas, parseTiles(tilesBytes), {
-    onViewChange: (view) => app.toolbar.setZoom(view.zoom),
-  });
+  createEditorParts(parseTiles(tilesBytes), tileTypes);
+  window.addEventListener("beforeunload", warnAboutUnsavedChanges);
 
   await Promise.all([showPalette(), showScene(params)]);
 };

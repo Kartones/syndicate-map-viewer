@@ -6,8 +6,7 @@ import { createAtlasTexture, createQuadMaterial } from "./quad-material.js";
 /*
   A set of instanced quads that sample one atlas. Tiles and entities are one layer each.
 */
-export const createQuadLayer = () => {
-  const material = createQuadMaterial();
+export const createQuadLayer = (material = createQuadMaterial()) => {
   const mesh = new Mesh(new BufferGeometry(), material);
   let maxDepth = 0;
 

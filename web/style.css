@@ -13,16 +13,18 @@ body {
   cursor: grab;
   touch-action: none;
   image-rendering: pixelated;
+  outline: none;
+}
+
+body:not([data-tool="inspect"]) #viewport {
+  cursor: crosshair;
 }
 
 #viewport.panning {
   cursor: grabbing;
 }
 
-#toolbar {
-  position: fixed;
-  top: 8px;
-  left: 8px;
+.bar {
   display: flex;
   gap: 12px;
   align-items: center;
@@ -33,7 +35,17 @@ body {
   font: 13px/1.2 system-ui, sans-serif;
 }
 
-#zoom-controls {
+#bars {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.group {
   display: flex;
   gap: 4px;
   align-items: center;
@@ -47,4 +59,54 @@ body {
 
 #status {
   color: #f66;
+}
+
+#tool-buttons button.selected {
+  background: #ff40d9;
+  border-color: #ff40d9;
+  color: #000;
+}
+
+#save-status {
+  min-width: 110px;
+  color: #8c8;
+}
+
+#save-status.dirty {
+  color: #fc6;
+}
+
+#level-label {
+  min-width: 120px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+#tile-palette {
+  position: fixed;
+  top: 8px;
+  right: 8px;
+  bottom: 44px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+#tile-palette-scroll {
+  overflow-y: auto;
+  min-height: 0;
+}
+
+#tile-palette-canvas {
+  display: block;
+  cursor: pointer;
+}
+
+#hover-info {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  min-width: 320px;
+  min-height: 16px;
+  font-variant-numeric: tabular-nums;
 }

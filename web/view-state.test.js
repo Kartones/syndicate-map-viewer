@@ -5,8 +5,10 @@ import {
   createInitialView,
   fitZoom,
   formatZoom,
+  gestureForPointer,
   panView,
   parseViewParams,
+  screenToWorld,
   snapViewToPixels,
   stepZoom,
   zoomActionForKey,
@@ -184,5 +186,39 @@ describe("snapViewToPixels", () => {
     const snapped = snapViewToPixels({ x: 10.3, y: -20.6, zoom: 4 }, buffer, 4);
 
     assert.deepEqual(snapViewToPixels(snapped, buffer, 4), snapped);
+  });
+});
+
+describe("screenToWorld", () => {
+  it("gives the centre of the view for the centre of the viewport", () => {
+    assert.deepEqual(screenToWorld({ x: 1000, y: -500, zoom: 2 }, { x: 400, y: 300 }, VIEWPORT), { x: 1000, y: -500 });
+  });
+
+  it("divides the distance to the centre by the zoom, with the world y pointing up", () => {
+    assert.deepEqual(screenToWorld({ x: 1000, y: -500, zoom: 2 }, { x: 500, y: 320 }, VIEWPORT), { x: 1050, y: -510 });
+    assert.deepEqual(screenToWorld({ x: 0, y: 0, zoom: 0.5 }, { x: 0, y: 0 }, VIEWPORT), { x: -800, y: 600 });
+  });
+});
+
+describe("gestureForPointer", () => {
+  const press = (button, isSpaceDown, isEditToolActive) => gestureForPointer({ button, isSpaceDown, isEditToolActive });
+
+  it("pans with the main button when no edit tool is active", () => {
+    assert.equal(press(0, false, false), "pan");
+  });
+
+  it("edits with the main button when an edit tool is active", () => {
+    assert.equal(press(0, false, true), "edit");
+  });
+
+  it("pans with the space key down or with the middle or right button, also when an edit tool is active", () => {
+    assert.equal(press(0, true, true), "pan");
+    assert.equal(press(1, false, true), "pan");
+    assert.equal(press(2, false, true), "pan");
+  });
+
+  it("ignores the other buttons", () => {
+    assert.equal(press(3, false, false), null);
+    assert.equal(press(4, false, true), null);
   });
 });

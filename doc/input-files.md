@@ -19,7 +19,7 @@ All the multi-byte numbers are little endian (the least significant byte is firs
 | `HFRA-0.ANI` | Animation frames | `parsers/ani-parser.js` | Yes |
 | `HELE-0.ANI` | Sprite parts of each frame | `parsers/ani-parser.js` | Yes |
 | `HSTA-0.ANI` | First frame of each animation | `parsers/ani-parser.js` | No, only the animation exporter |
-| `COL01.DAT` | Type of each tile | None | No |
+| `COL01.DAT` | Type of each tile | `parsers/col-parser.js` | Yes, optional |
 | `MISSxx.DAT` | Texts of a mission | None | No |
 
 ## RNC compression
@@ -41,6 +41,8 @@ A map is a grid of columns. Each column is a stack of tile numbers, one for each
 | after the table | 1 for each level | Tile numbers of each stack, from the lowest level to the highest |
 
 The table has one entry for each column, row after row: the entry of column `x`, `z` is at index `x + z * xSize`. The parser adds 12 to each entry to get the position in the file. A tile number is an index into `HBLK01.DAT`. Each of the 59 maps of the game has 128 x 96 columns and 12 levels.
+
+Columns with an equal stack share one stored stack: their table entries hold the same offset. The file stores each different stack one time, in the order of the first column that uses it, with no padding. For this reason the map files are only 49176 to 81240 bytes. The number of different stacks in a map is from 1 (`MAP15.DAT`) to 2673 (`MAP06.DAT`). `parsers/map-writer.js` writes this layout, and its output is equal to the original file for each of the 59 maps.
 
 ## HBLK01.DAT: the tile images
 
@@ -118,9 +120,13 @@ GAMExx.DAT entity -> current frame (HFRA-0.ANI) -> list of elements (HELE-0.ANI)
 
 `HSTA-0.ANI` is a list of numbers of 2 bytes: the index of the first frame of each animation. The file has 1970 animations. The viewer does not load it, because it draws only the current frame of each entity.
 
-## Files that the viewer does not read
+## COL01.DAT: the tile types
 
-`COL01.DAT` is 256 bytes: one type for each tile, for example ground, wall, roof or road. The libsyndicate documentation says that the game uses it to decide where a pedestrian can walk. An editor will need this file.
+`COL01.DAT` is 256 bytes: one type for each tile. The libsyndicate documentation says that the game uses the type to decide where a pedestrian can walk. The editor shows the type in the status bar and does not use it for a rule.
+
+The type numbers, with the names from libsyndicate, are: 0 None, 1 SlopeSN, 2 SlopeNS, 3 SlopeEW, 4 SlopeWE, 5 Ground, 6 RoadSideEW, 7 RoadSideWE, 8 RoadSideSN, 9 RoadSideNS, 10 Wall, 11 RoadCurve, 12 HandrailLight, 13 Roof, 14 RoadPedCross and 15 RoadMark. The file also uses the value 16, which has no name.
+
+## Files that the viewer does not read
 
 `MISSxx.DAT` holds the texts of a mission. `HSPR-1.DAT`, `HPOINTER.DAT`, `MFNT-0.DAT`, `MSPR-0.DAT` and `MSELECT.PAL` hold other sprites, the mouse pointers, the menu font, the menu sprites and the menu palette. `exporters/sprite-exporter.js` reads them.
 

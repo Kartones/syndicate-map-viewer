@@ -1,3 +1,4 @@
+import { listMapOptions } from "./map-source.js";
 import { ZOOM_ACTION_FIT, ZOOM_ACTION_IN, ZOOM_ACTION_OUT, formatZoom } from "./view-state.js";
 
 const NO_LEVEL_VALUE = "";
@@ -36,7 +37,7 @@ export const createToolbar = ({ onMapChange, onPaletteChange, onLevelChange, onZ
   const setFiles = (files, preferred) => {
     const levelOptions = [{ label: NO_LEVEL_LABEL, value: NO_LEVEL_VALUE }, ...files.games.map(toOption)];
 
-    fillSelect(mapSelect, files.maps.map(toOption), preferred.map);
+    fillSelect(mapSelect, listMapOptions(files), preferred.map);
     fillSelect(paletteSelect, files.palettes.map(toOption), preferred.palette);
     fillSelect(levelSelect, levelOptions, preferred.game);
   };
@@ -47,9 +48,16 @@ export const createToolbar = ({ onMapChange, onPaletteChange, onLevelChange, onZ
     level: levelSelect.value === NO_LEVEL_VALUE ? null : levelSelect.value,
   });
 
+  const setSelection = ({ map, level }) => {
+    mapSelect.value = map;
+    levelSelect.value = level ?? NO_LEVEL_VALUE;
+  };
+
   return {
     setFiles,
+    setMapOptions: (files, mapSource) => fillSelect(mapSelect, listMapOptions(files), mapSource),
     getSelection,
+    setSelection,
     setMap: (mapName) => { mapSelect.value = mapName; },
     clearLevel: () => { levelSelect.value = NO_LEVEL_VALUE; },
     setZoom: (zoom) => { zoomLabel.textContent = formatZoom(zoom); },

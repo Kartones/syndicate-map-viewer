@@ -1,8 +1,8 @@
-# Architecture of the level viewer
+# Architecture of the level viewer and editor
 
 ## Purpose and scope
 
-The level viewer is a web page that draws a Syndicate level in the browser. It is the first step of a level editor. At this time it only reads the game files. It does not change or write a file.
+The level viewer is a web page that draws a Syndicate level in the browser. It is also an editor for the tiles of a map. It reads the game files and never changes them. It writes only to the folder `output/edited/`.
 
 The viewer draws two kinds of content. The first kind is the map, which is a grid of tiles (small pre-drawn images of ground, walls and roofs). The second kind is the entities of a level (the pedestrians, vehicles and objects that the level file places on the map).
 
@@ -14,9 +14,10 @@ The code has five layers. A layer only imports from the layers below it. No modu
 
 ```
 web/        browser page: three.js, DOM, and the pure logic of the view
+web/editor/ edit tools, picking, undo history
 tools/      local web server (node:http)          exporters/   png and gif writers (jimp, gifenc)
 readers/    read a file from disk with node:fs, then call a parser
-parsers/    bytes in, data out. No node:fs, no DOM, no dependency
+parsers/    bytes in, data out, and data in, bytes out (map-writer.js). No node:fs, no DOM, no dependency
 entities/   data shapes and pixel decoding (tile, subtile, sprite, frame)
 constants.js, utils/assert.js
 ```
@@ -32,15 +33,18 @@ The command `pnpm viewer` runs `tools/serve.js`, which listens on `127.0.0.1` on
 The server has three parts:
 
 - `tools/serve.js` starts the listener.
-- `tools/request-handler.js` answers a request. It accepts only `GET` and `HEAD`. It also answers `GET /api/files` with the lists of map, palette and level files in the `data` folder.
+- `tools/request-handler.js` answers a request. It accepts `GET` and `HEAD`, and `PUT /api/edited/<name>` to save an edited map. It also answers `GET /api/files` with the lists of map, palette and level files in the `data` folder.
 - `tools/static-paths.js` decides which file a URL path can read. It holds an allow-list: `/`, `/web/`, `/parsers/`, `/entities/`, `/utils/`, `/constants.js`, `/node_modules/three/build/` and `/data/`. It refuses a path that goes up a folder (`..`) and a path segment that starts with a dot.
+- `tools/edited-files.js` writes the body of a `PUT` request to `output/edited/<name>` and reads such a file for `GET /edited/<name>`.
+
+The save request is the only request that writes to the disk, so it has strict rules. The name must be `MAP` + two digits + `.DAT`. The body must have the content type `application/octet-stream` and must not be larger than 196620 bytes, which is the size of a map where no two columns share a stack. The `Host` header must be `127.0.0.1` or `localhost` with the port of the server, and an `Origin` header must be that same address. These two rules stop a web page from a different site that tries to write to the local disk. The server writes a temporary file and then renames it, so a failed write does not leave half a file.
 
 ## Data flow in the browser
 
 `web/main.js` connects the parts. It runs these steps when the page opens:
 
 1. It asks the server for the file lists (`/api/files`) and fills the Level, Map and Palette selectors (`web/toolbar.js`).
-2. It loads `HBLK01.DAT` and parses the 256 tiles (`parsers/tile-parser.js`).
+2. It loads `HBLK01.DAT` and parses the 256 tiles (`parsers/tile-parser.js`). It also loads the tile types from `COL01.DAT` (`parsers/col-parser.js`) if the file is there.
 3. It loads the selected palette (`parsers/palette-parser.js`).
 4. It loads the scene (`web/scene-loader.js`). Without a level, the scene is the selected map. With a level, the scene loader parses the `GAMExx.DAT` file (`parsers/game-parser.js`), reads the map number from it, loads that map (`parsers/map-parser.js`), loads the sprite files one time (`web/sprite-data.js`), and builds the frame of each entity (`web/level-entities.js`).
 5. It gives the tiles, the palette and the scene to the viewer (`web/viewer.js`).
@@ -90,19 +94,35 @@ A tile uses the key `(x + z) * 1.5 + y`. This key gives the same order as the pa
 
 An entity uses the key `(tileX + tileZ) * 1.5 + level + 0.75`. With this key the entity is in front of the floor below it and of the floor of the next row. It is behind a tile above it in its own column and behind a wall in the next row. This rule is an approximation. A wide sprite, such as a car, can lose pixels where it reaches two rows forward.
 
+## Editing
+
+The map in memory is immutable (the code never changes it in place). `entities/map-edit.js` has the function `setTile`, which returns a new map with one changed column. The other columns are shared with the old map, so an edit is fast and an old map stays valid for undo.
+
+The editor has these parts, all in `web/editor/`:
+
+- `picking.js` finds the tile or the entity under the pointer. It inverts the projection. For each altitude level, at most 3 tiles have the point inside their image. The tile with the largest depth key that has an opaque pixel under the point wins, so a click goes through the transparent part of a tile.
+- `tools.js` holds the tools (Inspect, Paint, Stack, Erase, Eyedropper) as pure functions from a picked tile to an edit.
+- `history.js` holds the undo and redo lists. One gesture, for example one drag that paints many tiles, is one undo step. The history keeps 200 steps and knows if the map is different from the last saved map.
+- `stroke.js` computes the points between two pointer positions, so a fast drag does not leave gaps.
+- `hover-info.js`, `palette-grid.js` and `shortcuts.js` hold the text of the status bar, the layout of the tile palette and the keyboard keys.
+- `editor.js` is the controller that connects the tools, the history and the viewer. `editor-ui.js` and `tile-palette.js` hold the DOM code.
+
+After an edit, the viewer computes the tile quads again in the next frame. The measured time is 1.5 ms for the largest map (26435 quads), in headless Chrome.
+
+`parsers/map-writer.js` turns the map into the bytes of a `MAPxx.DAT` file. Its output is equal, byte for byte, to the original file for each of the 59 maps of the game. A test makes sure of this when the map files are in the `data` folder.
+
 ## View state and input
 
 `web/view-state.js` holds the pure logic of the view: the zoom steps (12.5% to 800%), the zoom around a point, the zoom that fits the map in the window, the URL parameters and the keyboard keys. `web/controls.js` connects the mouse and the keyboard to this logic. The viewer draws a new image only after a change. It does not run a permanent animation loop.
 
 ## Tests
 
-The command `pnpm test` runs the tests with the built-in Node.js test runner. The tests cover the parsers, the entities, the server path rules, the request handler and the pure logic in `web/`. The modules that need a browser (`web/main.js`, `web/viewer.js`, `web/map-renderer.js`, `web/controls.js`, `web/toolbar.js` and the `web/quad-*.js` files) have no unit test. They were checked with a headless Chrome session (a browser without a window) that loaded levels, used the zoom controls and saved screenshots.
+The command `pnpm test` runs the tests with the built-in Node.js test runner. The tests cover the parsers, the entities, the server path rules, the request handler and the pure logic in `web/`. The modules that need a browser (`web/main.js`, `web/viewer.js`, `web/map-renderer.js`, `web/controls.js`, `web/toolbar.js`, the `web/quad-*.js` files, `web/editor/editor.js`, `web/editor/editor-ui.js` and `web/editor/tile-palette.js`) have no unit test. They were checked with a headless Chrome session (a browser without a window) that loaded levels, used the zoom controls and the edit tools, saved a map, opened it again and saved screenshots.
 
 ## What an editor needs next
 
 These parts do not exist yet:
 
 - A writer for `GAMExx.DAT`. The parser reads only the fields that the viewer needs.
-- Selection of an entity or a tile with the mouse. Each quad has a known screen rectangle, so the inverse of the projection can find it.
-- A way to save a file. The server refuses each request that is not `GET` or `HEAD`.
+- Tools to move, delete and add an entity. The picking code finds an entity already.
 - The rest of the level data: scenarios (the paths and scripts of pedestrians) and objectives.

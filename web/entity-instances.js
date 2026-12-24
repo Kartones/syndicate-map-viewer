@@ -32,7 +32,7 @@ const computeDepth = (entity) => {
 /*
   Quad top-left = anchor + frame origin, in whole source pixels, with y pointing up like the tile instances
 */
-const buildOffset = (entity, frame, map) => {
+export const buildEntityOffset = (entity, frame, map) => {
   const anchor = projectAnchor(entity, map);
 
   return [
@@ -44,7 +44,7 @@ const buildOffset = (entity, frame, map) => {
 
 export const buildEntityInstances = (entities, composedFrames, atlasRects, map) => {
   const drawable = entities.filter((entity) => composedFrames.has(entity.currentFrame));
-  const offsets = drawable.flatMap((entity) => buildOffset(entity, composedFrames.get(entity.currentFrame), map));
+  const offsets = drawable.flatMap((entity) => buildEntityOffset(entity, composedFrames.get(entity.currentFrame), map));
   const rects = drawable.flatMap((entity) => {
     const { x, y, width, height } = atlasRects.get(entity.currentFrame);
 

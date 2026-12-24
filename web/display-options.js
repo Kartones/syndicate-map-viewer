@@ -1,0 +1,20 @@
+import { ENTITY_UNITS_PER_LEVEL } from "./constants.js";
+
+const LOWEST_LEVEL = 0;
+
+const highestLevel = (map) => map.ySize - 1;
+
+// Some entities of the game files are above the levels of the map. They belong to the highest level of the slice.
+const entityLevel = (entity, map) => Math.min(Math.floor(entity.tileK / ENTITY_UNITS_PER_LEVEL), highestLevel(map));
+
+/*
+  display is { maxLevel, hiddenKinds }: the highest shown level and a Set of entity kinds that are not shown
+*/
+export const filterEntities = (entities, { maxLevel, hiddenKinds }, map) =>
+  entities.filter((entity) => !hiddenKinds.has(entity.kind) && entityLevel(entity, map) <= maxLevel);
+
+export const stepMaxLevel = (maxLevel, delta, map) =>
+  Math.min(Math.max(maxLevel + delta, LOWEST_LEVEL), highestLevel(map));
+
+export const formatLevelSlice = (maxLevel, map) =>
+  `Levels ${LOWEST_LEVEL}..${maxLevel}${maxLevel === highestLevel(map) ? " (all)" : ""}`;

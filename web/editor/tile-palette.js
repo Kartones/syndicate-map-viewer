@@ -1,0 +1,99 @@
+import { NUM_TILES } from "../../constants.js";
+import { tileAtlasRect } from "../tile-atlas.js";
+import { PALETTE_GRID_SIZE, paletteCellRect, paletteTileAt } from "./palette-grid.js";
+
+const BACKGROUND_COLOR = "#1b1f2a";
+const SELECTION_COLOR = "#ff40d9";
+const SELECTION_LINE_WIDTH = 2;
+
+const canvas = document.querySelector("#tile-palette-canvas");
+const selectedLabel = document.querySelector("#selected-tile-label");
+
+const toAtlasCanvas = (atlas) => {
+  const atlasCanvas = new OffscreenCanvas(atlas.width, atlas.height);
+  const pixels = new Uint8ClampedArray(atlas.data.buffer, atlas.data.byteOffset, atlas.data.length);
+
+  atlasCanvas.getContext("2d").putImageData(new ImageData(pixels, atlas.width, atlas.height), 0, 0);
+
+  return atlasCanvas;
+};
+
+// The canvas can be shown at a different size than its pixel grid
+const toGridPoint = (event) => ({
+  x: (event.offsetX * canvas.width) / canvas.clientWidth,
+  y: (event.offsetY * canvas.height) / canvas.clientHeight,
+});
+
+/*
+  The panel with the 256 tiles in the colours of the tile atlas. onSelect(tileNumber) follows a click on a tile.
+*/
+export const createTilePalette = ({ onSelect }) => {
+  const context = canvas.getContext("2d");
+  let atlasCanvas = null;
+  let selectedTile = null;
+
+  canvas.width = PALETTE_GRID_SIZE.width;
+  canvas.height = PALETTE_GRID_SIZE.height;
+
+  const drawTile = (tileNumber) => {
+    const [sourceX, sourceY, sourceWidth, sourceHeight] = tileAtlasRect(tileNumber);
+    const { x, y, width, height } = paletteCellRect(tileNumber);
+
+    context.drawImage(atlasCanvas, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height);
+  };
+
+  const drawSelection = () => {
+    const { x, y, width, height } = paletteCellRect(selectedTile);
+    const inset = SELECTION_LINE_WIDTH / 2;
+
+    context.strokeStyle = SELECTION_COLOR;
+    context.lineWidth = SELECTION_LINE_WIDTH;
+    context.strokeRect(x + inset, y + inset, width - SELECTION_LINE_WIDTH, height - SELECTION_LINE_WIDTH);
+  };
+
+  const draw = () => {
+    context.fillStyle = BACKGROUND_COLOR;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (atlasCanvas !== null) {
+      Array.from({ length: NUM_TILES }, (_, tileNumber) => drawTile(tileNumber));
+    }
+
+    if (selectedTile !== null) {
+      drawSelection();
+    }
+  };
+
+  const tileAtEvent = (event) => {
+    const { x, y } = toGridPoint(event);
+
+    return paletteTileAt(x, y);
+  };
+
+  canvas.addEventListener("click", (event) => {
+    const tileNumber = tileAtEvent(event);
+
+    if (tileNumber !== null) {
+      onSelect(tileNumber);
+    }
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    const tileNumber = tileAtEvent(event);
+
+    canvas.title = tileNumber === null ? "" : `Tile ${tileNumber}`;
+  });
+
+  const setAtlas = (atlas) => {
+    atlasCanvas = toAtlasCanvas(atlas);
+    draw();
+  };
+
+  const setSelected = (tileNumber, label) => {
+    selectedTile = tileNumber;
+    selectedLabel.textContent = label;
+    draw();
+  };
+
+  return { setAtlas, setSelected };
+};

@@ -25,6 +25,10 @@ const MAP_FILE_PATTERN = /^MAP\d+\.DAT$/;
 const PALETTE_FILE_PATTERN = /^HPAL\d+\.DAT$/;
 const GAME_FILE_PATTERN = /^GAME\d+\.DAT$/;
 
+// The only names that the editor can save and read back. Step 2 of the editor adds the level files here.
+const EDITED_MAP_FILE_PATTERN = /^MAP\d{2}\.DAT$/;
+const EDITABLE_FILE_PATTERNS = Object.freeze([EDITED_MAP_FILE_PATTERN]);
+
 const decodePath = (urlPath) => {
   try {
     return decodeURIComponent(urlPath);
@@ -69,14 +73,31 @@ export const resolveRequestPath = (urlPath) => {
   return path.slice(1);
 };
 
+/*
+  Returns the name of an edited file for a URL path of the form prefix + name, or null when the request must be rejected.
+  The name is decoded one time and must match one of the editable name patterns as a whole,
+  so it cannot hold a path separator, a traversal or a second extension.
+*/
+export const resolveEditedFileName = (urlPath, prefix) => {
+  if (!urlPath.startsWith(prefix)) {
+    return null;
+  }
+
+  const name = decodePath(urlPath.slice(prefix.length));
+  const isEditable = name !== null && EDITABLE_FILE_PATTERNS.some((pattern) => pattern.test(name));
+
+  return isEditable ? name : null;
+};
+
 export const getContentType = (filePath) =>
   CONTENT_TYPES[extname(filePath).toLowerCase()] ?? DEFAULT_CONTENT_TYPE;
 
 const selectFiles = (fileNames, pattern) =>
   fileNames.filter((name) => pattern.test(name)).sort();
 
-export const groupDataFiles = (fileNames) => ({
+export const groupDataFiles = (fileNames, editedFileNames = []) => ({
   maps: selectFiles(fileNames, MAP_FILE_PATTERN),
   palettes: selectFiles(fileNames, PALETTE_FILE_PATTERN),
   games: selectFiles(fileNames, GAME_FILE_PATTERN),
+  editedMaps: selectFiles(editedFileNames, EDITED_MAP_FILE_PATTERN),
 });

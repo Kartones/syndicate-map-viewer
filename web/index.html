@@ -3,26 +3,54 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Syndicate map viewer</title>
+    <title>Syndicate map editor</title>
     <link rel="stylesheet" href="/web/style.css" />
     <script type="importmap">
       { "imports": { "three": "/node_modules/three/build/three.module.js" } }
     </script>
   </head>
   <body>
-    <canvas id="viewport"></canvas>
-    <div id="toolbar">
-      <label>Level <select id="level-select"></select></label>
-      <label>Map <select id="map-select"></select></label>
-      <label>Palette <select id="palette-select"></select></label>
-      <span id="zoom-controls">
-        <button id="zoom-out" type="button" title="Zoom out (-)">&minus;</button>
-        <span id="zoom-label"></span>
-        <button id="zoom-in" type="button" title="Zoom in (+)">+</button>
-        <button id="zoom-fit" type="button" title="Fit the map (0)">Fit</button>
-      </span>
-      <span id="status"></span>
+    <canvas id="viewport" tabindex="0"></canvas>
+    <div id="bars">
+      <div id="toolbar" class="bar">
+        <label>Level <select id="level-select"></select></label>
+        <label>Map <select id="map-select"></select></label>
+        <label>Palette <select id="palette-select"></select></label>
+        <span id="zoom-controls" class="group">
+          <button id="zoom-out" type="button" title="Zoom out (-)">&minus;</button>
+          <span id="zoom-label"></span>
+          <button id="zoom-in" type="button" title="Zoom in (+)">+</button>
+          <button id="zoom-fit" type="button" title="Fit the map (0)">Fit</button>
+        </span>
+        <span id="status"></span>
+      </div>
+      <div id="editor-bar" class="bar">
+        <span id="tool-buttons" class="group"></span>
+        <span class="group">
+          <button id="undo" type="button" title="Undo (Ctrl/Cmd + Z)">Undo</button>
+          <button id="redo" type="button" title="Redo (Ctrl/Cmd + Shift + Z, Ctrl + Y)">Redo</button>
+          <button id="save" type="button" title="Save a copy to output/edited (Ctrl/Cmd + S)">Save</button>
+          <span id="save-status"></span>
+        </span>
+        <span id="level-slice" class="group">
+          <button id="level-down" type="button" title="Show one level less ([)">&minus;</button>
+          <span id="level-label"></span>
+          <button id="level-up" type="button" title="Show one level more (])">+</button>
+        </span>
+        <span class="group">
+          <label><input type="checkbox" data-entity-kind="pedestrian" checked /> Pedestrians</label>
+          <label><input type="checkbox" data-entity-kind="vehicle" checked /> Vehicles</label>
+          <label><input type="checkbox" data-entity-kind="object" checked /> Objects</label>
+        </span>
+      </div>
     </div>
+    <aside id="tile-palette" class="bar">
+      <div id="selected-tile-label"></div>
+      <div id="tile-palette-scroll">
+        <canvas id="tile-palette-canvas"></canvas>
+      </div>
+    </aside>
+    <div id="hover-info" class="bar"></div>
     <script type="module" src="/web/main.js"></script>
   </body>
 </html>

@@ -19,6 +19,7 @@ The file formats are in [input-files.md](input-files.md). The design of the view
 - Map size, not verified: the libsyndicate documentation says that each map is 128 x 128 tiles. The files have 96 rows. The largest entity position in the 60 levels is column 126, row 95, which agrees with 128 x 96. It is not known if the game accepts a map with a different size.
 - Tile types, format: a tile number is one byte, so a map can use 256 different tiles. `HBLK01.DAT` holds exactly 256 tiles, and the maps use numbers up to 255. There is no free tile number for a new tile.
 - Tile images, format and measured: a tile is 64 x 48 pixels with 16 colors and one transparency bit for each pixel. `HBLK01.DAT` stores 986 different subtiles of 32 x 16 pixels for the 1536 subtile positions.
+- Transparent tiles, measured: five tiles are fully transparent: 0, 1, 2, 3 and 4. Their types in `COL01.DAT` are 0, 16, 5, 0 and 0. In the maps of the game, tile 0 is the usual tile at level 0, and tile 3 is the most frequent transparent tile above a visible tile. The Erase tool writes tile 0. It is not known which of these tiles the game treats as empty space.
 - Tile set, measured: the game has one tile file, `HBLK01.DAT`, for all the maps.
 - Number of maps, format: a level names its map with a number of 2 bytes, and the file name has two digits (`MAP01.DAT` to `MAP99.DAT`). The game has 59 map files, and the 60 levels use 53 of them.
 
@@ -54,11 +55,13 @@ Limits of the fields of an entity:
 - Number of sprites, format: an element names its sprite with an offset of 2 bytes into `HSPR-0.TAB`, where each entry is 6 bytes. Thus an element can reach 10922 sprites. The file has 1802 sprites (measured).
 - Number of frames and elements, format: an index is 2 bytes, so 65535 at most. The index 0 means "end of the list". The files have 8948 frames and 10486 elements (measured).
 
-## Limits of the viewer
+## Limits of the viewer and editor
 
 These limits belong to this project, not to the game.
 
-- The viewer only reads. It cannot change or save a map or a level.
+- The editor changes tiles only. It cannot change an entity or save a level.
+- No edited map was tested in the game.
+- The undo history keeps 200 steps.
 - The viewer draws the current frame of each entity. It does not play animations.
 - The vertical position of an entity on the tiles (`ENTITY_ANCHOR_Y` = 16 pixels) comes from a visual comparison. An error of 1 or 2 pixels is possible.
 - The depth order of an entity against the tiles is an approximation. A wide sprite, such as a car, can lose pixels where it reaches two rows forward.
@@ -67,9 +70,9 @@ These limits belong to this project, not to the game.
 - The viewer uses only the fields that it needs from `GAMExx.DAT`. It does not read the scenarios, the objectives, the table of entities on each tile or the links between entities.
 - The viewer uses `HSPR-0.DAT` only. The game also has `HSPR-1.DAT`, which the viewer does not load.
 - The viewer does not know which palette a level uses. The user selects the palette.
-- The viewer does not read `COL01.DAT`, so it does not know where a pedestrian can walk.
+- The editor shows the tile type from `COL01.DAT` and does not use it for a rule. It does not know where a pedestrian can walk.
 - The zoom has 7 fixed steps: 12.5%, 25%, 50%, 100%, 200%, 400% and 800%.
-- The server listens on `127.0.0.1` only and answers only `GET` and `HEAD` requests.
+- The server listens on `127.0.0.1` only. It answers `GET` and `HEAD` requests and the `PUT` request that saves an edited map.
 - The modules that need a browser have no unit test. They were checked in headless Chrome. No test ran in Firefox or Safari.
 - The RNC decompressor has unit tests for its checksum and for a stream without compressed data only. Its main path is checked through the real game files, which decompress to the expected sizes.
 

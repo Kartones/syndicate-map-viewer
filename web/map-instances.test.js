@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Map } from "../entities/map.js";
-import { buildMapInstances, computeInstanceBounds } from "./map-instances.js";
+import { buildMapInstances, buildTileInstance, computeInstanceBounds } from "./map-instances.js";
 
 const EMPTY = 0;
 const EMPTY_TILES = new Set([EMPTY]);
@@ -123,5 +123,36 @@ describe("computeInstanceBounds", () => {
     const instances = buildMapInstances(new Map(1, 1, 1, [[EMPTY]]), EMPTY_TILES);
 
     assert.deepEqual(computeInstanceBounds(instances), { minX: 0, maxX: 0, minY: 0, maxY: 0 });
+  });
+});
+
+describe("buildMapInstances with a level slice", () => {
+  it("skips the tiles above the highest shown level and keeps the depth range of the whole map", () => {
+    const instances = buildMapInstances(buildMap(), EMPTY_TILES, 0);
+
+    assert.equal(instances.count, 3);
+    assert.deepEqual([...instances.rects].filter((_, index) => index % 4 === 0), [5 * 64, 6 * 64, 8 * 64]);
+    assert.equal(instances.maxDepth, 4);
+  });
+
+  it("shows each level when the highest shown level is the top of the map", () => {
+    assert.equal(buildMapInstances(buildMap(), EMPTY_TILES, 1).count, 5);
+  });
+});
+
+describe("buildTileInstance", () => {
+  it("is one quad at the position of the tile, with the atlas cell of the given tile number", () => {
+    const instances = buildTileInstance(buildMap(), { x: 1, y: 1, z: 0, tileNumber: 35 });
+
+    assert.equal(instances.count, 1);
+    assert.deepEqual([...instances.offsets], [96, 0, 2.5]);
+    assert.deepEqual([...instances.rects], [3 * 64, 2 * 48, 64, 48]);
+  });
+
+  it("is empty without a tile", () => {
+    const instances = buildTileInstance(buildMap(), null);
+
+    assert.equal(instances.count, 0);
+    assert.equal(instances.offsets.length, 0);
   });
 });

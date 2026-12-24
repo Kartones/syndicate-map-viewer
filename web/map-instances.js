@@ -20,7 +20,7 @@ const projectTile = (map, x, y, z) => [
   (x + z) * ROW_DEPTH_WEIGHT + y,
 ];
 
-const collectVisibleTiles = (map, emptyTiles) => {
+const collectVisibleTiles = (map, emptyTiles, maxLevel) => {
   const offsets = [];
   const rects = [];
 
@@ -29,7 +29,7 @@ const collectVisibleTiles = (map, emptyTiles) => {
     const z = Math.floor(columnIndex / map.xSize);
 
     column.forEach((tileNumber, y) => {
-      if (emptyTiles.has(tileNumber)) {
+      if (y > maxLevel || emptyTiles.has(tileNumber)) {
         return;
       }
 
@@ -41,14 +41,34 @@ const collectVisibleTiles = (map, emptyTiles) => {
   return { offsets, rects };
 };
 
-export const buildMapInstances = (map, emptyTiles) => {
-  const { offsets, rects } = collectVisibleTiles(map, emptyTiles);
+const computeMaxDepth = (map) => (map.xSize + map.zSize - 2) * ROW_DEPTH_WEIGHT + map.ySize - 1;
+
+/*
+  maxLevel is the highest level to show. The depth range stays the one of the whole map.
+*/
+export const buildMapInstances = (map, emptyTiles, maxLevel = Infinity) => {
+  const { offsets, rects } = collectVisibleTiles(map, emptyTiles, maxLevel);
 
   return {
     count: offsets.length / OFFSET_ITEM_SIZE,
     offsets: new Float32Array(offsets),
     rects: new Float32Array(rects),
-    maxDepth: (map.xSize + map.zSize - 2) * ROW_DEPTH_WEIGHT + map.ySize - 1,
+    maxDepth: computeMaxDepth(map),
+  };
+};
+
+/*
+  One quad for a tile { x, y, z, tileNumber }, or no quad for null. The highlight of the editor uses it.
+*/
+export const buildTileInstance = (map, tile) => {
+  const offsets = tile === null ? [] : projectTile(map, tile.x, tile.y, tile.z);
+  const rects = tile === null ? [] : tileAtlasRect(tile.tileNumber);
+
+  return {
+    count: offsets.length / OFFSET_ITEM_SIZE,
+    offsets: new Float32Array(offsets),
+    rects: new Float32Array(rects),
+    maxDepth: computeMaxDepth(map),
   };
 };
 

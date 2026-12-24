@@ -1,21 +1,25 @@
 import { OrthographicCamera, Scene, Vector2, WebGLRenderer } from "three";
 
 import { createQuadLayer } from "./quad-layer.js";
+import { createHighlightMaterial } from "./quad-material.js";
 import { snapViewToPixels } from "./view-state.js";
 
 const BACKGROUND_COLOR = 0x000000;
 const CAMERA_NEAR = 0.5;
 // Instances use z = depth key in [0, maxDepth]. The camera sits one unit in front of the nearest one.
 const CAMERA_DISTANCE_TO_NEAREST = 1;
+const HIGHLIGHT_RENDER_ORDER = 1;
+
+const snapView = (renderer, view) => {
+  const bufferSize = renderer.getDrawingBufferSize(new Vector2());
+
+  return snapViewToPixels(view, { width: bufferSize.x, height: bufferSize.y }, view.zoom * renderer.getPixelRatio());
+};
 
 const updateCameraFrustum = (camera, renderer, view) => {
   const bufferSize = renderer.getDrawingBufferSize(new Vector2());
   const pixelRatio = renderer.getPixelRatio();
-  const snappedView = snapViewToPixels(
-    view,
-    { width: bufferSize.x, height: bufferSize.y },
-    view.zoom * pixelRatio
-  );
+  const snappedView = snapView(renderer, view);
 
   camera.right = bufferSize.x / pixelRatio / 2;
   camera.left = -camera.right;
@@ -38,9 +42,11 @@ export const createMapRenderer = (canvas) => {
   const scene = new Scene();
   const tiles = createQuadLayer();
   const entities = createQuadLayer();
+  const highlight = createQuadLayer(createHighlightMaterial());
 
+  highlight.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
   renderer.setClearColor(BACKGROUND_COLOR);
-  scene.add(tiles.mesh, entities.mesh);
+  scene.add(tiles.mesh, entities.mesh, highlight.mesh);
 
   const resize = (width, height, pixelRatio) => {
     renderer.setPixelRatio(pixelRatio);
@@ -54,5 +60,8 @@ export const createMapRenderer = (canvas) => {
     renderer.render(scene, camera);
   };
 
-  return { tiles, entities, resize, render };
+  // The view that render() uses: the centre moves less than one pixel so that the source pixels stay crisp
+  const getDrawnView = (view) => snapView(renderer, view);
+
+  return { tiles, entities, highlight, resize, render, getDrawnView };
 };
