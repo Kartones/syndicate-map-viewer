@@ -14,7 +14,7 @@ import {
   isDragTool,
   isEditTool,
 } from "./tools.js";
-import { findEraseTile } from "./tools/tile-tools.js";
+import { findEraseTile, findOpenAirTile } from "./tools/tile-tools.js";
 
 // One column with 3 levels
 const buildMap = () => new TileMap(1, 3, 1, [[10, 11, 12]]);
@@ -45,6 +45,16 @@ describe("applyTool", () => {
     const edited = applyTool(TOOL_ERASE, buildMap(), pickedAt(0, 10), SELECTED_TILE, ERASE_TILE);
 
     assert.deepEqual(edited.tilesData, [[4, 11, 12]]);
+  });
+
+  it("erase writes the open air tile under open air and at the top of the map, and the erase tile under a solid tile", () => {
+    const map = new TileMap(1, 3, 1, [[10, 11, 3]]);
+    const erase = (source, level) => applyTool(TOOL_ERASE, source, { x: 0, y: level, z: 0, tileNumber: source.tilesData[0][level] }, SELECTED_TILE, 0, 3);
+
+    assert.deepEqual(erase(map, 1).tilesData, [[10, 3, 3]]);
+    assert.deepEqual(erase(buildMap(), 2).tilesData, [[10, 11, 3]]);
+    assert.deepEqual(erase(buildMap(), 1).tilesData, [[10, 0, 12]]);
+    assert.deepEqual(erase(map, 0).tilesData, [[0, 11, 3]]);
   });
 
   it("inspect and eyedropper do not change the map, and no tool changes it without a picked tile", () => {
@@ -107,5 +117,16 @@ describe("findEraseTile", () => {
 
   it("returns null when no tile is fully transparent", () => {
     assert.equal(findEraseTile(new Set()), null);
+  });
+});
+
+describe("findOpenAirTile", () => {
+  it("is the tile 3 when the tile set draws nothing for it", () => {
+    assert.equal(findOpenAirTile(new Set([0, 1, 2, 3, 4])), 3);
+  });
+
+  it("is the erase tile when the tile 3 has a picture, and null with no transparent tile", () => {
+    assert.equal(findOpenAirTile(new Set([7, 9])), 7);
+    assert.equal(findOpenAirTile(new Set()), null);
   });
 });

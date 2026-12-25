@@ -85,13 +85,23 @@ export const HEALTH_OFFSET = 20;
 export const TYPE_OFFSET = 24;
 export const SUBTYPE_OFFSET = 25;
 export const ORIENTATION_OFFSET = 26;
-export const PEDESTRIAN_FLAGS_10_OFFSET = 10;
+/*
+  The bytes 10 and 11 of each entity are one word of flags, with the same meaning for each kind. With
+  FLAG_NOT_DRAWN the game does not draw the entity: a driver, a passenger, a carried weapon. With FLAG_NOT_ACTIVE
+  the entity is dead, destroyed or a passenger.
+*/
+export const FLAGS_OFFSET = 10;
+export const FLAG_NOT_DRAWN = 1;
+export const FLAG_NOT_ACTIVE = 8;
+export const PEDESTRIAN_FLAGS_10_OFFSET = FLAGS_OFFSET;
 export const PEDESTRIAN_FLAGS_11_OFFSET = 11;
 export const PEDESTRIAN_GROUP_OFFSET = 28;
 export const PEDESTRIAN_SCRIPT_CURRENT_OFFSET = 38;
 export const PEDESTRIAN_SCRIPT_START_OFFSET = 40;
 export const PEDESTRIAN_FIRST_WEAPON_OFFSET = 58;
 export const PEDESTRIAN_CURRENT_WEAPON_OFFSET = 68;
+// A car of a train names the vehicle in front of it: the game puts the car at the position of that vehicle plus a distance
+export const VEHICLE_FOLLOWS_OFFSET = 32;
 export const WEAPON_NEXT_OFFSET = 28;
 export const WEAPON_PREVIOUS_OFFSET = 30;
 export const WEAPON_OWNER_OFFSET = 32;
@@ -103,6 +113,15 @@ export const PEDESTRIAN_GROUP_AGENT = 2;
 export const PEDESTRIAN_SLOTS_PER_PLAYER = 8;
 export const MAX_PLAYERS = 8;
 export const LAST_PLAYER_SLOT = PEDESTRIAN_SLOTS_PER_PLAYER * MAX_PLAYERS - 1;
+
+/*
+  The game moves an entity outside these columns and rows to the other side of the map (see "Limits from the code"
+  in doc/level-file-research.md), so the border columns and rows of the map are not for entities
+*/
+export const FIRST_ENTITY_COLUMN = 1;
+export const LAST_ENTITY_COLUMN = 126;
+export const FIRST_ENTITY_ROW = 1;
+export const LAST_ENTITY_ROW = 94;
 
 // Entity coordinates: 256 units for one tile, 128 units for one altitude level
 export const UNITS_PER_TILE = 256;
@@ -133,7 +152,7 @@ export const LINK_FIELDS = Object.freeze({
     [PEDESTRIAN_FIRST_WEAPON_OFFSET, FIRST_WEAPON_LINK],
     [PEDESTRIAN_CURRENT_WEAPON_OFFSET, CURRENT_WEAPON_LINK],
   ],
-  [KIND_VEHICLE]: [[22, "last enemy"], [28, PASSENGER_LINK], [32, "link 32"]],
+  [KIND_VEHICLE]: [[22, "last enemy"], [28, PASSENGER_LINK], [VEHICLE_FOLLOWS_OFFSET, "link 32"]],
   [KIND_OBJECT]: [[22, "link 22"]],
   [KIND_WEAPON]: [
     [22, "link 22"],

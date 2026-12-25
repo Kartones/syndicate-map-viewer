@@ -44,6 +44,9 @@ import {
   writeLink,
   writeUint16,
 } from "./game-links.js";
+import { describeWeaponType, weaponName } from "./game-weapon-types.js";
+
+export { describeWeaponType, weaponName };
 
 /*
   The weapons that a pedestrian carries (see readInventory in game-links.js), and the two edits of that list.
@@ -52,45 +55,35 @@ import {
   - the weapon has the orientation of its owner, and 5 in byte 10 of its slot (a weapon on the ground has 4)
   - 2107 have the position of their owner and are before it in the list of that tile
   - no pedestrian carries more than 6 weapons
+  The code of the game has the limit of 8 weapons in two places (see doc/level-file-research.md).
 */
-export const MAX_CARRIED_WEAPONS = 6;
-
-// From the libsyndicate documentation, not verified
-const WEAPON_NAMES = Object.freeze({
-  1: "persuadertron",
-  2: "pistol",
-  3: "gauss gun",
-  4: "shotgun",
-  5: "uzi",
-  6: "minigun",
-  7: "laser",
-  8: "flamer",
-  9: "long range",
-  10: "scanner",
-  11: "medikit",
-  12: "time bomb",
-  13: "access card",
-  17: "energy shield",
-});
+export const MAX_CARRIED_WEAPONS = 8;
+export const MOST_WEAPONS_IN_FILES = 6;
 
 const REASON_NO_OWNER = "it has no owner";
 const REASON_NOT_A_PEDESTRIAN = "only a pedestrian carries weapons";
-const REASON_FULL = `it carries ${MAX_CARRIED_WEAPONS} weapons, the largest number in the game files`;
+const REASON_FULL = `it carries ${MAX_CARRIED_WEAPONS} weapons, the limit of the game code`;
 const INVENTORY_LINKS = Object.freeze([NEXT_WEAPON_LINK, PREVIOUS_WEAPON_LINK, OWNER_LINK]);
-
-export const weaponName = (subtype) => WEAPON_NAMES[subtype] ?? `subtype ${subtype}`;
 
 const readSubtype = (bytes, offset) => bytes[offset + SUBTYPE_OFFSET];
 
-const describeWeapon = (bytes, offset) => ({
-  index: entityRefAt(offset).index,
-  subtype: readSubtype(bytes, offset),
-  name: weaponName(readSubtype(bytes, offset)),
-  ammunition: readUint16(bytes, offset + HEALTH_OFFSET),
-});
+const describeWeapon = (bytes, offset) => {
+  const subtype = readSubtype(bytes, offset);
+  const type = describeWeaponType(subtype);
+
+  return {
+    index: entityRefAt(offset).index,
+    subtype,
+    name: weaponName(subtype),
+    ammunition: readUint16(bytes, offset + HEALTH_OFFSET),
+    range: type?.range ?? null,
+    fullAmmunition: type?.fullAmmunition ?? null,
+  };
+};
 
 /*
-  The weapons of the pedestrian ref, in the order of its list: [{ index, subtype, name, ammunition }]
+  The weapons of the pedestrian ref, in the order of its list: [{ index, subtype, name, ammunition, range,
+  fullAmmunition }]. range and fullAmmunition come from the table of the game program, or are null.
 */
 export const listCarriedWeapons = (bytes, ref) =>
   readInventory(bytes, entityOffset(ref)).weapons.map((offset) => describeWeapon(bytes, offset));

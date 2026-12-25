@@ -17,11 +17,11 @@ describe("describeSubtype", () => {
     ]);
   });
 
-  it("names the four states of a vehicle family: two normal states, on fire and wreck", () => {
+  it("names the four states of a vehicle family: two normal states, burning and wreck", () => {
     assert.deepEqual([13, 14, 15, 16, 4, 43].map((subtype) => describeSubtype("vehicle", subtype)), [
       "13 (regular car, FreeSynd)",
       "14 (regular car, FreeSynd)",
-      "15 (regular car, on fire, FreeSynd)",
+      "15 (regular car, burning, FreeSynd)",
       "16 (regular car, wreck, FreeSynd)",
       "4 (large armored vehicle, wreck, FreeSynd)",
       "43 (ambulance, wreck, FreeSynd)",
@@ -83,7 +83,11 @@ describe("describeSubtype", () => {
     assert.equal(describeSubtype("vehicle", 0), "0");
     assert.equal(describeSubtype("object", 99), "99");
     assert.equal(describeSubtype("pedestrian", 13), "13");
-    assert.equal(describeSubtype("weapon", 5), "5");
+    assert.equal(describeSubtype("weapon", 14), "14");
+  });
+
+  it("names a weapon subtype from the table of the game program, with no source", () => {
+    assert.deepEqual([5, 6, 16].map((subtype) => describeSubtype("weapon", subtype)), ["5 (uzi)", "6 (mini-gun)", "16 (auto mapper)"]);
   });
 });
 

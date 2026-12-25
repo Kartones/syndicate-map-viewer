@@ -1,7 +1,12 @@
-import { walkableLevels } from "../entities/walkable.js";
-import { readPosition } from "./game-edit.js";
+import { findFloor } from "../entities/floor.js";
+import { REASON_BORDER, isBorderTile, readPosition } from "./game-edit.js";
+import { HIDING_TILE, isInHidingTile } from "./game-drawing.js";
+import { createFloorWorld } from "./game-floor.js";
 import {
   ENTITY_ARRAYS,
+  FLAGS_OFFSET,
+  FLAG_NOT_ACTIVE,
+  FLAG_NOT_DRAWN,
   KIND_PEDESTRIAN,
   KIND_WEAPON,
   LAST_PLAYER_SLOT,
@@ -11,7 +16,6 @@ import {
   PEDESTRIAN_SLOTS_PER_PLAYER,
   UNITS_PER_LEVEL,
   UNITS_PER_TILE,
-  VEHICLE_LINK,
   WEAPON_OWNER_OFFSET,
 } from "./game-layout.js";
 import {
@@ -20,14 +24,14 @@ import {
   entityOffset,
   entityRefAt,
   isUsed,
-  readEntityLinks,
   readInventory,
   readLink,
   validateLevelLinks,
 } from "./game-links.js";
 import { parseObjectives } from "./game-objectives.js";
+import { parseGame } from "./game-parser.js";
 import { hasPosition, listScripts, stepPosition } from "./game-scripts.js";
-import { MAX_CARRIED_WEAPONS } from "./game-weapons.js";
+import { MAX_CARRIED_WEAPONS, MOST_WEAPONS_IN_FILES } from "./game-weapons.js";
 
 /*
   The checks of a level before a save. Each check is a pure function of the bytes of the level file.
@@ -50,6 +54,8 @@ export const CHECK_NOT_WALKABLE = "not-walkable";
 export const CHECK_FAR_SCRIPT = "far-script";
 export const CHECK_PLAYER_SLOTS = "player-slots";
 export const CHECK_AGENT_SLOT = "agent-slot";
+export const CHECK_BORDER = "border";
+export const CHECK_HIDDEN_TILE = "hidden-tile";
 
 // A pedestrian that is farther than this from the first point of its script is in the report, in tiles
 export const FAR_SCRIPT_TILES = 8;
@@ -60,6 +66,8 @@ const DISTANCE_DIGITS = 1;
 const LAST_FIRST_PLAYER_SLOT = PEDESTRIAN_SLOTS_PER_PLAYER - 1;
 
 const finding = (category, severity, text, ref = null) => ({ category, severity, text, ref });
+
+const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
 
 const describeRef = ({ kind, index }) => `${kind} ${index}`;
 
@@ -140,38 +148,74 @@ const checkOutside = (bytes, map) =>
     .filter(({ problem }) => problem !== null)
     .map(({ ref, problem }) => finding(CHECK_OUTSIDE_MAP, SEVERITY_WARNING, `${describeRef(ref)} ${problem}`, ref));
 
-const isInVehicle = (bytes, ref) => readEntityLinks(bytes, ref).some(({ name }) => name === VEHICLE_LINK);
+const isInsideMap = (map, { x, z, level }) => x < map.xSize && z < map.zSize && level < map.ySize;
 
-/*
-  The tile under a pedestrian, { x, z, level }, when it is a tile of the map: the tile one level below the altitude
-*/
-const floorTileOf = (bytes, map, ref) => {
-  const { x, z, level } = tileOf(positionOf(bytes, ref));
-  const floor = { x, z, level: level - 1 };
-  const isInside = x < map.xSize && z < map.zSize && floor.level >= 0 && floor.level < map.ySize;
+const readFlags = (bytes, ref) => bytes[entityOffset(ref) + FLAGS_OFFSET];
 
-  return isInside ? floor : null;
+const isCarried = (bytes, ref) => ref.kind === KIND_WEAPON && readLink(bytes, entityOffset(ref) + WEAPON_OWNER_OFFSET) !== NO_LINK;
+
+// A carried weapon is at the position of its owner, and the finding of the owner is enough
+const checkBorder = (bytes, map) =>
+  listUsedRefs(bytes)
+    .filter((ref) => !isCarried(bytes, ref))
+    .map((ref) => ({ ref, tile: tileOf(positionOf(bytes, ref)) }))
+    .filter(({ tile }) => isInsideMap(map, tile) && isBorderTile({ column: tile.x, row: tile.z }))
+    .map(({ ref, tile }) =>
+      finding(CHECK_BORDER, SEVERITY_WARNING, `${describeRef(ref)} is on the border of the map, tile ${tile.x}, ${tile.z}. ${capitalize(REASON_BORDER)}.`, ref)
+    );
+
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+const describeHidden = (refs) => {
+  const kinds = [...Map.groupBy(refs, ({ kind }) => kind)].map(([kind, group]) => plural(group.length, kind)).join(", ");
+  const [verb, them] = refs.length === 1 ? ["entity is", "it"] : ["entities are", "them"];
+
+  return `${refs.length} ${verb} in a tile ${HIDING_TILE}, where the game does not draw ${them}: ${kinds}`;
 };
 
-const isFloor = (map, tileTypes, { x, z, level }) => walkableLevels(map.tilesData[x + z * map.xSize], tileTypes).includes(level);
+/*
+  The game does not draw an entity that is in a tile 4. Many levels use this for the inside of a building, so the
+  report has one line with the number of these entities. An entity that the game does not draw for its flags is
+  not in the count.
+*/
+const checkHidingTiles = (bytes, map) => {
+  const hidden = listUsedRefs(bytes).filter(
+    (ref) => (readFlags(bytes, ref) & FLAG_NOT_DRAWN) === 0 && isInHidingTile(map, positionOf(bytes, ref))
+  );
 
+  return hidden.length === 0 ? [] : [finding(CHECK_HIDDEN_TILE, SEVERITY_INFO, describeHidden(hidden))];
+};
+
+// The game keeps a pedestrian on the floor when it is on the map and active: not a driver, a passenger or a dead body
+const walksOnTheMap = (bytes, ref) => (readFlags(bytes, ref) & (FLAG_NOT_DRAWN | FLAG_NOT_ACTIVE)) === 0;
+
+/*
+  The pedestrians that are not at the altitude of the floor that the floor function of the game finds for their
+  exact position (entities/floor.js), slopes included
+*/
 const checkWalkable = (bytes, map, tileTypes) => {
   if (tileTypes === null) {
     return [];
   }
 
+  const world = createFloorWorld(map, tileTypes, parseGame(bytes).vehicles);
+
   return listUsedRefs(bytes, [KIND_PEDESTRIAN])
-    .filter((ref) => !isInVehicle(bytes, ref))
-    .map((ref) => ({ ref, floor: floorTileOf(bytes, map, ref) }))
-    .filter(({ floor }) => floor !== null && !isFloor(map, tileTypes, floor))
-    .map(({ ref, floor }) =>
-      finding(
+    .filter((ref) => walksOnTheMap(bytes, ref))
+    .map((ref) => ({ ref, position: positionOf(bytes, ref) }))
+    .filter(({ position }) => isInsideMap(map, tileOf(position)))
+    .map(({ ref, position }) => ({ ref, position, floor: findFloor(world, position) }))
+    .filter(({ position, floor }) => floor !== position.tileK)
+    .map(({ ref, position, floor }) => {
+      const { x, z } = tileOf(position);
+
+      return finding(
         CHECK_NOT_WALKABLE,
         SEVERITY_INFO,
-        `${describeRef(ref)} stands on a tile that is not a floor by the libsyndicate rule: tile ${floor.x}, ${floor.z}, level ${floor.level}`,
+        `${describeRef(ref)} does not stand on a floor by the floor function of the game code: tile ${x}, ${z}, altitude ${position.tileK}, floor at ${floor}`,
         ref
-      )
-    );
+      );
+    });
 };
 
 const distanceInTiles = (a, b) => Math.hypot(a.tileI - b.tileI, a.tileJ - b.tileJ) / UNITS_PER_TILE;
@@ -192,8 +236,6 @@ const checkScripts = (bytes) =>
     );
 
 const ownerOf = (bytes, weapon) => entityRefAt(readLink(bytes, entityOffset(weapon) + WEAPON_OWNER_OFFSET));
-
-const isCarried = (bytes, ref) => ref.kind === KIND_WEAPON && readLink(bytes, entityOffset(ref) + WEAPON_OWNER_OFFSET) !== NO_LINK;
 
 const describeTargetProblem = (bytes, target) => {
   if (!isUsed(bytes, entityOffset(target))) {
@@ -223,13 +265,20 @@ const checkWeaponPlaces = (bytes) =>
       finding(CHECK_WEAPON_PLACE, SEVERITY_WARNING, `${describeRef(weapon)} is not at the position of its owner, ${describeRef(owner)}`, owner)
     );
 
+const describeWeaponCount = (count) =>
+  count > MAX_CARRIED_WEAPONS
+    ? [SEVERITY_WARNING, `The game code permits ${MAX_CARRIED_WEAPONS}.`]
+    : [SEVERITY_INFO, `The game code permits ${MAX_CARRIED_WEAPONS}, and the game files have ${MOST_WEAPONS_IN_FILES} at most.`];
+
 const checkWeaponCounts = (bytes) =>
   listUsedRefs(bytes, [KIND_PEDESTRIAN])
     .map((ref) => ({ ref, count: readInventory(bytes, entityOffset(ref)).weapons.length }))
-    .filter(({ count }) => count > MAX_CARRIED_WEAPONS)
-    .map(({ ref, count }) =>
-      finding(CHECK_WEAPON_COUNT, SEVERITY_WARNING, `${describeRef(ref)} carries ${count} weapons. The game files have ${MAX_CARRIED_WEAPONS} at most.`, ref)
-    );
+    .filter(({ count }) => count > MOST_WEAPONS_IN_FILES)
+    .map(({ ref, count }) => {
+      const [severity, limit] = describeWeaponCount(count);
+
+      return finding(CHECK_WEAPON_COUNT, severity, `${describeRef(ref)} carries ${count} weapons. ${limit}`, ref);
+    });
 
 const isAgent = (bytes, ref) =>
   isUsed(bytes, entityOffset(ref)) && bytes[entityOffset(ref) + PEDESTRIAN_GROUP_OFFSET] === PEDESTRIAN_GROUP_AGENT;
@@ -280,10 +329,12 @@ export const checkLevel = (bytes, { map, tileTypes, loaded }) => {
       ...checkAgentSlots(bytes),
       ...checkLinks(bytes, loaded),
       ...checkOutside(bytes, map),
+      ...checkBorder(bytes, map),
       ...checkWeaponPlaces(bytes),
       ...checkWeaponCounts(bytes),
       ...checkObjectives(bytes),
       ...checkWalkable(bytes, map, tileTypes),
+      ...checkHidingTiles(bytes, map),
       ...checkScripts(bytes),
     ],
   };

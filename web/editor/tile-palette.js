@@ -1,11 +1,14 @@
 import { NUM_TILES } from "../../constants.js";
-import { CONTROL_HINTS } from "../hints.js";
+import { CONTROL_HINTS, hasTransparentTileHint, transparentTileHint } from "../hints.js";
 import { tileAtlasRect } from "../tile-atlas.js";
 import { PALETTE_GRID_SIZE, paletteCellRect, paletteTileAt } from "./palette-grid.js";
 
 const BACKGROUND_COLOR = "#1b1f2a";
 const SELECTION_COLOR = "#ff40d9";
 const SELECTION_LINE_WIDTH = 2;
+const MARK_COLOR = "#9fb4d9";
+const MARK_FONT = "11px sans-serif";
+const MARK_INSET = 0.5;
 const PALETTE_HINT = CONTROL_HINTS["tile-palette-canvas"].hint;
 
 const canvas = document.querySelector("#tile-palette-canvas");
@@ -44,6 +47,20 @@ export const createTilePalette = ({ onSelect }) => {
     context.drawImage(atlasCanvas, sourceX, sourceY, sourceWidth, sourceHeight, x, y, width, height);
   };
 
+  // A transparent tile has no picture: its cell shows its number, and its hint tells what the game code does with it
+  const drawMark = (tileNumber) => {
+    const { x, y, width, height } = paletteCellRect(tileNumber);
+
+    context.strokeStyle = MARK_COLOR;
+    context.lineWidth = 1;
+    context.strokeRect(x + MARK_INSET, y + MARK_INSET, width - 1, height - 1);
+    context.fillStyle = MARK_COLOR;
+    context.font = MARK_FONT;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(String(tileNumber), x + width / 2, y + height / 2);
+  };
+
   const drawSelection = () => {
     const { x, y, width, height } = paletteCellRect(selectedTile);
     const inset = SELECTION_LINE_WIDTH / 2;
@@ -59,6 +76,7 @@ export const createTilePalette = ({ onSelect }) => {
 
     if (atlasCanvas !== null) {
       Array.from({ length: NUM_TILES }, (_, tileNumber) => drawTile(tileNumber));
+      Array.from({ length: NUM_TILES }, (_, tileNumber) => tileNumber).filter(hasTransparentTileHint).forEach(drawMark);
     }
 
     if (selectedTile !== null) {
@@ -83,7 +101,7 @@ export const createTilePalette = ({ onSelect }) => {
   canvas.addEventListener("pointermove", (event) => {
     const tileNumber = tileAtEvent(event);
 
-    canvas.title = tileNumber === null ? PALETTE_HINT : `Tile ${tileNumber}. ${PALETTE_HINT}`;
+    canvas.title = tileNumber === null ? PALETTE_HINT : `${transparentTileHint(tileNumber) ?? `Tile ${tileNumber}.`} ${PALETTE_HINT}`;
   });
 
   const setAtlas = (atlas) => {

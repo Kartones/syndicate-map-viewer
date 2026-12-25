@@ -1,8 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildAnimation } from "../test-support/animation.js";
-import { directionIndex, listDirectionFrames, planPedestrianPicture } from "./direction.js";
+import { addRuleAnimations, buildAnimation } from "../test-support/animation.js";
+import { directionIndex, listDirectionFrames, planEntityPicture, planPedestrianPicture } from "./direction.js";
 
 const ANIMATION = buildAnimation();
 
@@ -64,8 +64,56 @@ describe("listDirectionFrames", () => {
     assert.deepEqual(listDirectionFrames({ kind: "pedestrian", ...WALKER }, ANIMATION), [601, 605, 609, 613, 617, 621, 625, 629]);
   });
 
-  it("lists nothing for a pedestrian with no plan and for the other kinds", () => {
+  it("lists nothing for a pedestrian with no plan and for a weapon", () => {
     assert.deepEqual(listDirectionFrames({ kind: "pedestrian", ...WALKER, currentAnim: 306 }, ANIMATION), []);
-    assert.deepEqual(listDirectionFrames({ kind: "vehicle", ...WALKER }, ANIMATION), []);
+    assert.deepEqual(listDirectionFrames({ kind: "weapon", ...WALKER }, ANIMATION), []);
+  });
+
+  it("lists the frame of each of the 4 directions of a vehicle: its own frame, and the first frame of each other animation", () => {
+    assert.deepEqual(listDirectionFrames(CAR, VEHICLE_ANIMATION), [2001, 2010, 2020, 2030]);
+  });
+
+  it("lists the first frame of each of the 2 pictures of a door, and one frame for a tree", () => {
+    assert.deepEqual(listDirectionFrames(DOOR, VEHICLE_ANIMATION), [3000, 3010]);
+    assert.deepEqual(listDirectionFrames({ ...DOOR, subtype: 22, baseAnim: 0 }, VEHICLE_ANIMATION), [3100]);
+  });
+
+  it("lists nothing for an object with no rule", () => {
+    assert.deepEqual(listDirectionFrames({ ...DOOR, subtype: 17 }, VEHICLE_ANIMATION), []);
+  });
+});
+
+const VEHICLE_ANIMATION = addRuleAnimations({ anims: [], frames: [] });
+const CAR = { kind: "vehicle", subtype: 13, baseAnim: 0, currentAnim: 446, currentFrame: 2001, orientation: 0 };
+const DOOR = { kind: "object", subtype: 12, baseAnim: 1077, currentAnim: 1077, currentFrame: 3000, orientation: 0 };
+
+describe("planEntityPicture", () => {
+  it("gives a vehicle the animation of the rule and the first frame of that animation", () => {
+    assert.deepEqual(planEntityPicture(CAR, 64, VEHICLE_ANIMATION), { currentAnim: 448, currentFrame: 2010 });
+    assert.deepEqual(planEntityPicture(CAR, 192, VEHICLE_ANIMATION), { currentAnim: 452, currentFrame: 2030 });
+  });
+
+  it("keeps the frame when the animation stays, like the game", () => {
+    assert.deepEqual(planEntityPicture(CAR, 10, VEHICLE_ANIMATION), { currentAnim: 446, currentFrame: 2001 });
+  });
+
+  it("gives the animation of the rule to a vehicle whose animation is not the one of the rule", () => {
+    assert.deepEqual(planEntityPicture({ ...CAR, currentAnim: 999, currentFrame: 7 }, 0, VEHICLE_ANIMATION), { currentAnim: 446, currentFrame: 2000 });
+  });
+
+  it("gives an object the picture of the rule", () => {
+    assert.deepEqual(planEntityPicture(DOOR, 64, VEHICLE_ANIMATION), { currentAnim: 1078, currentFrame: 3010 });
+    assert.deepEqual(planEntityPicture(DOOR, 128, VEHICLE_ANIMATION), { currentAnim: 1077, currentFrame: 3000 });
+  });
+
+  it("has no plan for a subtype with no rule, for an animation that the tables do not hold and without the tables", () => {
+    assert.equal(planEntityPicture({ ...CAR, subtype: 21 }, 64, VEHICLE_ANIMATION), null);
+    assert.equal(planEntityPicture({ ...CAR, subtype: 36 }, 64, VEHICLE_ANIMATION), null);
+    assert.equal(planEntityPicture(CAR, 64, null), null);
+    assert.equal(planEntityPicture({ kind: "weapon", subtype: 2, baseAnim: 0, currentAnim: 368, currentFrame: 1, orientation: 0 }, 64, VEHICLE_ANIMATION), null);
+  });
+
+  it("uses the rule of the pedestrians for a pedestrian", () => {
+    assert.deepEqual(planEntityPicture({ kind: "pedestrian", ...WALKER }, 192, ANIMATION), { currentAnim: 114, currentFrame: 625 });
   });
 });

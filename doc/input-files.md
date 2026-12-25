@@ -219,9 +219,9 @@ GAMExx.DAT entity -> current frame (HFRA-0.ANI) -> list of elements (HELE-0.ANI)
 
 ## COL01.DAT: the tile types
 
-`COL01.DAT` is 256 bytes: one type for each tile. The libsyndicate documentation says that the game uses the type to decide where a pedestrian can walk. The editor shows the type in the status bar and uses it for the Walkable overlay and for the check report.
+`COL01.DAT` is 256 bytes: one type for each tile. The libsyndicate documentation says that the game uses the type to decide where a pedestrian can walk. The game uses the type in its floor function. The editor shows the type in the status bar and uses the same floor function for the Walkable overlay and for the check report.
 
-The game has its own floor function, which [level-file-research.md](level-file-research.md) describes. It puts 98.2% of the pedestrians on a floor. The editor still uses the simpler rule of the libsyndicate documentation: a tile is a floor when its type is 1 to 15 and not 12, and the tile above it has the type 0, 12 or 16, or the tile is on the highest level. A measurement of the 60 level files supports the rule. Of the 8096 pedestrians that are not in a vehicle, 7694 stand on such a tile, which is 95%. Most of the others stand part way up a slope tile. 70 stand above a tile of type 0.
+The game has its own floor function, which [level-file-research.md](level-file-research.md) describes. It puts 98.2% of the pedestrians on a floor. The libsyndicate documentation has a simpler rule, which the editor used before: a tile is a floor when its type is 1 to 15 and not 12, and the tile above it has the type 0, 12 or 16, or the tile is on the highest level. A measurement of the 60 level files supports the rule. Of the 8096 pedestrians that are not in a vehicle, 7694 stand on such a tile, which is 95%. Most of the others stand part way up a slope tile. 70 stand above a tile of type 0.
 
 The type numbers, with the names from libsyndicate, are: 0 None, 1 SlopeSN, 2 SlopeNS, 3 SlopeEW, 4 SlopeWE, 5 Ground, 6 RoadSideEW, 7 RoadSideWE, 8 RoadSideSN, 9 RoadSideNS, 10 Wall, 11 RoadCurve, 12 HandrailLight, 13 Roof, 14 RoadPedCross and 15 RoadMark. The file also uses the value 16, which has no name.
 

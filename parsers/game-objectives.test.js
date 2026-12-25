@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { buildEmptyLevel, listChangedPositions, pedestrianAt, placeList, vehicleAt, writeUint16 } from "../test-support/game-level.js";
 import { checkDelete } from "./game-edit.js";
-import { checkRetarget, objectiveName, parseObjectives, setObjectiveTarget } from "./game-objectives.js";
+import { checkRetarget, objectiveName, objectiveRule, parseObjectives, setObjectiveTarget } from "./game-objectives.js";
 
 const PEDESTRIAN_0 = { kind: "pedestrian", index: 0 };
 const PEDESTRIAN_1 = { kind: "pedestrian", index: 1 };
@@ -35,8 +35,8 @@ const buildLevel = () => {
 describe("parseObjectives", () => {
   it("lists the entries up to the first one with the type 0, with the entity or the position of each target", () => {
     assert.deepEqual(parseObjectives(buildLevel()), [
-      { index: 0, status: 0, type: 2, name: "assassinate", target: PEDESTRIAN_0, position: null },
-      { index: 1, status: 0, type: 16, name: "evacuate", target: null, position: { tileI: 5644, tileJ: 12164, tileK: 256 } },
+      { index: 0, status: 0, type: 2, name: "kill a pedestrian", target: PEDESTRIAN_0, position: null },
+      { index: 1, status: 0, type: 16, name: "go to a place", target: null, position: { tileI: 5644, tileJ: 12164, tileK: 256 } },
     ]);
   });
 
@@ -71,11 +71,40 @@ describe("parseObjectives", () => {
 });
 
 describe("objectiveName", () => {
-  it("names the types of the libsyndicate documentation and gives the number of the others", () => {
+  it("names the types that the code of the game handles, and gives the number of the others", () => {
     assert.deepEqual(
-      [1, 2, 3, 5, 10, 11, 13, 14, 16, 15].map(objectiveName),
-      ["persuade", "assassinate", "protect", "get equipment", "eliminate", "eliminate", "rescue", "use vehicle", "evacuate", "type 15"]
+      [1, 2, 3, 5, 10, 11, 14, 15, 16, 13, 4].map(objectiveName),
+      [
+        "persuade a pedestrian", "kill a pedestrian", "protect a pedestrian", "get a weapon", "eliminate the police",
+        "eliminate the agents of the computer players", "destroy a vehicle", "use a vehicle", "go to a place", "type 13", "type 4",
+      ]
     );
+  });
+});
+
+describe("objectiveRule", () => {
+  it("tells when the game completes an objective of each type", () => {
+    assert.equal(objectiveRule(2), "Complete when the target is dead.");
+    assert.equal(objectiveRule(14), "Complete when the vehicle is destroyed.");
+    assert.equal(objectiveRule(15), "Complete when the driver of the vehicle is an agent of the squad. The mission fails if the vehicle is destroyed.");
+    assert.equal(objectiveRule(10), "Complete when no police officer in the slots 8 and up is alive.");
+    assert.equal(objectiveRule(11), "Complete when each agent of a computer player is dead or persuaded.");
+  });
+
+  it("tells that a protect objective never completes by itself and that a go to a place objective comes last", () => {
+    assert.equal(objectiveRule(3), "Never complete by this type. A script step of type 11 ends the mission. The mission fails if the target is dead.");
+    assert.equal(objectiveRule(16), "Complete when each living agent of the squad is within 3 tiles of the position. The game checks it only when each earlier objective is complete.");
+  });
+
+  it("tells that a type with no handler in the game code never completes", () => {
+    assert.deepEqual([4, 6, 7, 8, 9, 12, 13].map(objectiveRule), Array(7).fill("The game code has no handler for this type, so it never completes."));
+  });
+
+  it("has a rule for each named type", () => {
+    assert.deepEqual([1, 5].map(objectiveRule), [
+      "Complete when the leader of the target is an agent of the squad. The mission fails if the target is dead.",
+      "Complete when the owner of the weapon is an agent of the squad.",
+    ]);
   });
 });
 

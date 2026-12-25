@@ -1,4 +1,4 @@
-import { setTile } from "../../../entities/map-edit.js";
+import { chooseEraseTile, setTile } from "../../../entities/map-edit.js";
 import { HIT_TILE, pickTile } from "../picking.js";
 import { strokePoints } from "../stroke.js";
 import { defineTool } from "./tool.js";
@@ -6,7 +6,15 @@ import { defineTool } from "./tool.js";
 // World units (source pixels) between two picks of a drag. A tile top is 64 x 32 pixels.
 const STROKE_SPACING = 8;
 
+// In the code of the game the tile 3 is open air
+const OPEN_AIR_TILE = 3;
+
 export const findEraseTile = (emptyTiles) => (emptyTiles.size === 0 ? null : Math.min(...emptyTiles));
+
+/*
+  The tile that Erase writes under open air: the tile 3 when the tile set draws nothing for it, or the erase tile
+*/
+export const findOpenAirTile = (emptyTiles) => (emptyTiles.has(OPEN_AIR_TILE) ? OPEN_AIR_TILE : findEraseTile(emptyTiles));
 
 const levelAbove = (map, { x, y, z }) => (y + 1 < map.ySize ? { x, y: y + 1, z } : null);
 
@@ -19,7 +27,7 @@ export const pickTileHit = (session) => {
 };
 
 const editAt = (tool, session, map, pickedTile) =>
-  pickedTile === null ? null : tool.edit(map, pickedTile, session.selectedTile, session.eraseTile);
+  pickedTile === null ? null : tool.edit(map, pickedTile, session.selectedTile, session.eraseTile, session.openAirTile);
 
 /*
   One step of a tile gesture. The tile is picked on the map as it was at the start of the gesture (gesture.source),
@@ -102,8 +110,8 @@ export const eraseTool = defineTileTool({
   label: "Erase",
   key: "e",
   continuesOnDrag: true,
-  edit: (map, pickedTile, selectedTile, eraseTile) =>
-    eraseTile === null ? null : { position: positionOf(pickedTile), tileNumber: eraseTile },
+  edit: (map, pickedTile, selectedTile, eraseTile, openAirTile = eraseTile) =>
+    eraseTile === null ? null : { position: positionOf(pickedTile), tileNumber: chooseEraseTile(map, pickedTile, eraseTile, openAirTile) },
 });
 
 // The eyedropper picks on the committed map and makes no undo step

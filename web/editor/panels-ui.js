@@ -1,6 +1,5 @@
 import { FIELD_DIRECTION, FIELD_HEALTH } from "../../parsers/game-fields.js";
 import {
-  DIRECTION_BUTTONS,
   NO_SELECTION_REASON,
   SELECT_TARGET_HINT,
   giveWeaponHint,
@@ -17,8 +16,7 @@ const NO_PEDESTRIAN_NOTE = "Select a pedestrian to see its weapons.";
 const NO_WEAPON_NOTE = "This pedestrian carries no weapon.";
 const NO_SCRIPT_NOTE = "Select a pedestrian that has a script.";
 const NO_OBJECTIVE_NOTE = "This level has no objective.";
-const PICTURE_TURNS_NOTE = "The picture turns with the direction.";
-const PICTURE_STAYS_NOTE = "The picture stays as it is: the editor knows no rule for it.";
+const RULE_CLASS = "objective-rule";
 const LEVEL_INFO_NOTE = "The setup of the computer players, at offset 114082 of the level file. The editor does not change it.";
 const NO_TEXT = "";
 
@@ -29,6 +27,8 @@ const entityNote = find("entity-note");
 const entityBody = find("entity-body");
 const entityTitle = find("entity-title");
 const entityRows = find("entity-rows");
+const entityNotes = find("entity-notes");
+const healthNote = find("health-note");
 const directionInput = find("direction-value");
 const directionButtons = find("direction-buttons");
 const directionNote = find("direction-note");
@@ -103,27 +103,38 @@ const createSection = (render) => {
   onField(field, value), onGiveWeapon(subtype), onRemoveWeapon(index), onRetarget(objectiveIndex), onSelectEntity(ref).
 */
 export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarget, onSelectEntity }) => {
-  const turnButtons = DIRECTION_BUTTONS.map(({ value, label, hint }) => {
+  const createTurnButton = ({ value, label, hint }, direction) => {
     const button = createButton(label, hint, true, () => onField(FIELD_DIRECTION, value));
 
     button.dataset.direction = value;
+    button.classList.toggle(SELECTED_CLASS, value === direction);
 
     return button;
-  });
+  };
 
-  directionButtons.replaceChildren(...turnButtons);
+  const createLines = (lines) => lines.map((line) => createElement("div", line));
 
   const renderRows = (rows) => entityRows.replaceChildren(...createRowElements(rows));
 
-  const renderFields = ({ direction, health, turnsPicture }) => {
+  // The buttons follow the kind of the entity. The field is disabled for an entity that does not turn.
+  const renderTurn = (direction, { reason, buttons, step, max, note }) => {
     directionInput.value = direction;
-    directionNote.textContent = turnsPicture ? PICTURE_TURNS_NOTE : PICTURE_STAYS_NOTE;
-    turnButtons.forEach((button) => button.classList.toggle(SELECTED_CLASS, Number(button.dataset.direction) === direction));
-    healthLabel.textContent = health.label;
-    healthInput.value = health.value;
-    healthInput.min = health.min;
-    healthInput.max = health.max;
-    healthRange.textContent = `${health.min} to ${health.max}`;
+    directionInput.step = step;
+    directionInput.max = max;
+    directionInput.disabled = reason !== null;
+    directionNote.textContent = note;
+    directionButtons.replaceChildren(...buttons.map((button) => createTurnButton(button, direction)));
+  };
+
+  // A note tells why the game does not keep the health of the file: the field is then read-only
+  const renderHealth = ({ label, value, min, max, note }) => {
+    healthLabel.textContent = label;
+    healthInput.value = value;
+    healthInput.min = min;
+    healthInput.max = max;
+    healthInput.disabled = note !== null;
+    healthRange.textContent = note === null ? `${min} to ${max}` : NO_TEXT;
+    healthNote.textContent = note ?? NO_TEXT;
   };
 
   const entitySection = createSection((entity) => {
@@ -136,7 +147,9 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarg
 
     entityTitle.textContent = entity.title;
     renderRows(entity.rows);
-    renderFields(entity);
+    entityNotes.replaceChildren(...createLines(entity.notes));
+    renderTurn(entity.direction, entity.turn);
+    renderHealth(entity.health);
   });
 
   const createWeaponItem = ({ index, text, removeReason }) =>
@@ -144,10 +157,10 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarg
 
   const describeWeaponsNote = (weapons) => {
     if (weapons === null) {
-      return NO_PEDESTRIAN_NOTE;
+      return [NO_PEDESTRIAN_NOTE];
     }
 
-    return weapons.items.length === 0 ? NO_WEAPON_NOTE : NO_TEXT;
+    return [...(weapons.items.length === 0 ? [NO_WEAPON_NOTE] : []), ...(weapons.note === null ? [] : [weapons.note])];
   };
 
   // The selector keeps its value when the new list still has it
@@ -165,12 +178,12 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarg
   const weaponsSection = createSection((weapons) => {
     const giveReason = weapons === null ? NO_SELECTION_REASON : weapons.giveReason;
 
-    weaponsNote.textContent = describeWeaponsNote(weapons);
+    weaponsNote.replaceChildren(...createLines(describeWeaponsNote(weapons)));
     weaponsGive.hidden = weapons === null;
     weaponsList.replaceChildren(...(weapons?.items ?? []).map(createWeaponItem));
     renderSources(weapons?.sources ?? []);
     giveButton.disabled = giveReason !== null;
-    setHint(giveButton, giveWeaponHint(giveReason));
+    setHint(giveButton, giveWeaponHint(giveReason, weapons?.items.length ?? 0));
   });
 
   const createStepItem = ({ text, isCurrent }) => {
@@ -194,10 +207,13 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarg
       : createButton(targetText, SELECT_TARGET_HINT, true, () => onSelectEntity(target));
 
   const createObjectiveItem = (objective) => {
-    const { index, text, target, retargetReason } = objective;
+    const { index, text, rule, target, retargetReason } = objective;
     const retarget = createButton("Set target", retargetHint(retargetReason), retargetReason === null, () => onRetarget(index));
+    const ruleLine = createElement("div", rule);
 
-    return createItem(`${text}: `, createTarget(objective), ...(target === null ? [] : [retarget]));
+    ruleLine.className = RULE_CLASS;
+
+    return createItem(`${text}: `, createTarget(objective), ...(target === null ? [] : [retarget]), ruleLine);
   };
 
   const objectivesSection = createSection((objectives) => {

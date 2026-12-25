@@ -124,7 +124,7 @@ The level in memory is the bytes of the `GAMExx.DAT` file. The editor derives th
 - `parsers/game-edit.js` has `moveEntity` and `deleteEntity`. Each function returns new bytes. A move writes the new position. If the tile changes, the move also takes the entity out of the list of the old tile and puts it first in the list of the new tile. A delete takes the entity out of its list and writes zero to its slot.
 - `cloneEntity` in the same module copies each byte of a slot to the lowest free slot of the same array. Then it writes the position, sets the link fields and the script fields of the copy to 0, and puts the copy first in the list of its tile. A free slot is all zero, and no table entry and no next link names it.
 - `checkMove`, `checkDelete` and `checkClone` in the same module decide if an edit is safe. `moveEntity` also moves the weapons that a pedestrian carries.
-- `parsers/direction.js` holds the rule that connects the direction of a pedestrian to its animation and its frame. `parsers/game-fields.js` has `setEntityField` and `checkEntityField` for the direction and the health.
+- `parsers/direction.js` holds the rules that connect the direction of an entity to its animation and its frame. `parsers/game-vehicles.js` and `parsers/game-objects.js` hold the picture rules of the game for a vehicle and an object. `parsers/game-trains.js` finds the vehicles of a train. `parsers/game-fields.js` has `setEntityField` and `checkEntityField` for the direction and the health.
 - `parsers/game-weapons.js` reads the weapons that a pedestrian carries and has `giveWeapon` and `removeWeapon`.
 - `parsers/game-scripts.js` reads the script of a pedestrian and has `setWalkPoint`. `parsers/game-objectives.js` reads the objectives and has `setObjectiveTarget`.
 - `web/editor/panels.js` describes the panels as plain data, and `web/editor/panels-ui.js` writes them to the page.
@@ -133,11 +133,11 @@ The level in memory is the bytes of the `GAMExx.DAT` file. The editor derives th
 - `web/view-limits.js` turns the view limits of the level into a rectangle for the overlay and for the minimap.
 - `web/level-palette.js` gives the palette of a level by the rule of the game. `web/main.js` selects it when the user selects a level, unless the address has a `palette` parameter.
 - `parsers/game-checks.js` holds the checks of a level as pure functions. `web/editor/level-report.js` builds the report one time for each state of the level and gives its texts.
-- `entities/walkable.js` holds the rule for a floor tile, and `web/walkable-tiles.js` finds the floor tiles of a map. A third tile layer tints them.
-- `web/animation-frames.js` gives the frame of an entity at a step of its animation. The sprite atlas holds each frame of the loops in use. Its largest size is 1024 x 1123 pixels, for `GAME04.DAT`.
+- `entities/floor.js` holds the floor function of the game, and `web/walkable-tiles.js` finds the floor tiles and the road tiles of a map. Two tile layers tint them. `parsers/game-drawing.js` tells which entities the game does not draw, and a second entity layer draws them with a tint.
+- `web/animation-frames.js` gives the frame of an entity at a step of its animation. The sprite atlas holds each frame of the loops in use. Its largest size is 1024 x 1265 pixels, for `GAME04.DAT`.
 - `web/minimap.js` holds the data of the minimap, and `web/minimap-ui.js` draws it at most one time in 100 ms. `web/editor/go-to.js` reads the text of the Go to field.
 
-The scene holds the frame of each of the 8 directions of each pedestrian that follows the direction rule. For this reason a turn shows at once, and the editor needs the file `HSTA-0.ANI` to open a level. `web/editor/entity-tools.js` turns a drag on the screen into a new position and builds the text that explains a refusal.
+The scene holds the frame of each direction that a turn can give: 8 for a pedestrian that follows the direction rule, 4 for a vehicle and 2 for an object. For this reason a turn shows at once, and the editor needs the file `HSTA-0.ANI` to open a level. `web/editor/entity-tools.js` turns a drag on the screen into a new position and builds the text that explains a refusal.
 
 A state of the undo history is the map together with the level bytes. One state with a changed level is 116010 bytes, so 200 steps use 23 MB at most.
 

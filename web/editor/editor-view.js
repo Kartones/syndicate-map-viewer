@@ -1,3 +1,4 @@
+import { findHiddenReason } from "../../parsers/game-drawing.js";
 import { checkDelete } from "../../parsers/game-edit.js";
 import { readViewLimits } from "../../parsers/game-info.js";
 import { formatLevelSlice } from "../display-options.js";
@@ -51,27 +52,29 @@ const EMPTY_SCENE_VIEW = Object.freeze({
   report: null,
 });
 
-const describeHover = (state, session, level, tileTypes) => {
+const describeHover = (state, session, { map, level }, tileTypes) => {
   const tool = findTool(state.tool);
   const hit = state.hoverPoint === null ? null : tool.pick(session);
   const pickedTile = hit?.kind === HIT_TILE ? hit.tile : null;
   const lock = hit?.kind === HIT_ENTITY ? describeLock(level, state.scene.map, hit.entity) : null;
+  const hiddenReason = hit?.kind === HIT_ENTITY ? findHiddenReason(map, hit.entity) : null;
 
   const highlight = pickedTile === null ? null : tool.highlightTile(session.pickMap, pickedTile, state.selectedTile);
 
   return {
-    hoverInfo: formatHoverInfo(hit, tileTypes, lock),
+    hoverInfo: formatHoverInfo(hit, tileTypes, lock, hiddenReason),
     highlight,
     highlights: tool.preview(session) ?? (highlight === null ? NO_ENTITIES : [highlight]),
   };
 };
 
+// map is the map as it is now: a tile 4 hides the entities that are in it
 const describeSelection = (entity, level, map) => {
   if (entity === null) {
     return { selectionInfo: NO_TEXT, entityActions: NO_SELECTION_ACTIONS };
   }
 
-  const info = formatEntityInfo(entity, describeLock(level, map, entity));
+  const info = formatEntityInfo(entity, describeLock(level, map, entity), findHiddenReason(map, entity));
   const cloneReason = checkCloneNear(level, map, entity);
   const cloneNote = cloneReason === null ? describeCloneSlot(level, entity) : null;
   const parts = [`Selected: ${info}`, formatSlotUsage(level, entity.kind), ...(cloneNote === null ? [] : [cloneNote])];
@@ -83,7 +86,7 @@ const describeSelection = (entity, level, map) => {
 };
 
 // A map with no level has no panel, no overlay and no view limits
-const describeLevel = (state, level) => {
+const describeLevel = (state, { map, level }) => {
   if (level === null) {
     return { panels: null, overlay: NO_OVERLAY, viewLimits: null };
   }
@@ -91,14 +94,15 @@ const describeLevel = (state, level) => {
   const viewLimits = state.viewOptions[OPTION_VIEW_LIMITS] ? toTileRect(readViewLimits(level)) : null;
 
   return {
-    panels: describePanels(level, state.selection, state.scene.animation),
+    panels: describePanels(level, state.selection, state.scene.animation, map),
     overlay: describeOverlay(level, listDrawnScripts(state), state.selection, showsPosition(state), viewLimits),
     viewLimits,
   };
 };
 
 const describeScene = (state, context, tileTypes) => {
-  const { map, level } = currentState(state);
+  const current = currentState(state);
+  const { map, level } = current;
   const session = buildSession(state, context);
 
   return {
@@ -106,9 +110,9 @@ const describeScene = (state, context, tileTypes) => {
     entities: listCurrentEntities(state),
     selectedEntity: session.selectedEntity,
     levelSlice: formatLevelSlice(state.display.maxLevel, state.scene.map),
-    ...describeHover(state, session, level, tileTypes),
-    ...describeSelection(session.selectedEntity, level, state.scene.map),
-    ...describeLevel(state, level),
+    ...describeHover(state, session, current, tileTypes),
+    ...describeSelection(session.selectedEntity, level, map),
+    ...describeLevel(state, current),
     report: state.isReportOpen ? describeReport(reportOf(state, context)) : null,
   };
 };
@@ -128,7 +132,7 @@ const describeScene = (state, context, tileTypes) => {
     panels                   what the panels show (see panels.js), or null with no level
     overlay                  the lines and the markers of the scripts and the objectives (see level-overlay.js)
     viewLimits               the rectangle of the view limits for the minimap (see view-limits.js), or null
-    viewOptions              { walkable, animate, limits }: what the viewer and the editor add to the picture
+    viewOptions              { walkable, animate, limits, hidden }: what the viewer and the editor add to the picture
     report                   what the check report shows (see level-report.js), or null while it is closed
 */
 export const describeEditor = (state, context, tileTypes) => ({

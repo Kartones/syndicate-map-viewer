@@ -19,7 +19,7 @@ const DEFAULTS = Object.freeze({
   id, label, key    the name in the code, the text of the button and the key that selects the tool
   isEditTool        false when a press of the main button moves the view and does not use the tool
   continuesOnDrag   true for a tile tool that also acts along a drag
-  edit(map, pickedTile, selectedTile, eraseTile)    the tile change of a tile tool: { position, tileNumber } or null
+  edit(map, pickedTile, selectedTile, eraseTile, openAirTile)    the tile change of a tile tool: { position, tileNumber } or null
   highlightTile(map, pickedTile, selectedTile)      the tile image to highlight, { x, y, z, tileNumber }, or null
   pick(session)     what the tool shows under the pointer: a hit of ../picking.js or null
   press(session)    the press of the pointer: returns a patch of the editor state

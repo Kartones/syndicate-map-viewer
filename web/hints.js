@@ -8,7 +8,9 @@ import {
   PEDESTRIAN_SLOTS_PER_PLAYER,
   arrayOfKind,
 } from "../parsers/game-layout.js";
-import { MAX_CARRIED_WEAPONS } from "../parsers/game-weapons.js";
+import { OBJECT_ORIENTATIONS } from "../parsers/game-objects.js";
+import { VEHICLE_ORIENTATIONS } from "../parsers/game-vehicles.js";
+import { MAX_CARRIED_WEAPONS, MOST_WEAPONS_IN_FILES } from "../parsers/game-weapons.js";
 import { ENTITY_NUDGE_STEP, ZOOM_LEVELS } from "./constants.js";
 import { MAX_UNDO_STEPS } from "./editor/history.js";
 import { formatZoom } from "./view-state.js";
@@ -30,10 +32,12 @@ const SLOT_LIMITS = `A level holds ${PEDESTRIAN_SLOTS} pedestrians, ${VEHICLE_SL
 const FULL_TURN = MAX_ORIENTATION + 1;
 
 /*
-  The share of the pedestrians of the 60 level files that stand on a floor by the rule of entities/walkable.js:
-  7694 of the 8096 pedestrians that are not in a vehicle and are over a tile of the map
+  The share of the pedestrians of the 60 level files that stand on a floor by the floor function of the game
+  (entities/floor.js): 7664 of the 7804 pedestrians that walk on the map
 */
-const WALKABLE_FIT_PERCENT = 95;
+const WALKABLE_FIT_PERCENT = 98;
+const LAST_SQUAD_BLOCK_SLOT = PEDESTRIAN_SLOTS_PER_PLAYER - 1;
+const VEHICLE_ORIENTATION_LIST = `${VEHICLE_ORIENTATIONS.slice(0, -1).map(({ value }) => value).join(", ")} or ${VEHICLE_ORIENTATIONS.at(-1).value}`;
 
 // No edit of the level was tested in the game. A control that writes data whose meaning is a deduction says so.
 const UNVERIFIED = "This change is unverified in the game.";
@@ -68,7 +72,10 @@ export const CONTROL_HINTS = Object.freeze({
     "Draw the script of each pedestrian on the map. Without it the editor draws only the script of the selected pedestrian."
   ),
   "show-walkable": hint(
-    `Tint the tiles where a pedestrian can stand. The rule comes from libsyndicate and is unverified in the game. In the game files ${WALKABLE_FIT_PERCENT}% of the pedestrians stand on such a tile. This control needs COL01.DAT.`
+    `Tint the tiles where a pedestrian can stand, in green. The rule is the floor function from the game code, which reads the tile types of COL01.DAT. The orange tiles are roads of the types 6, 7, 8, 9, 11 and 15. From the game code, only agents and vehicles use a road. A tile of type 16 is a floor only with a train on it. In the game files ${WALKABLE_FIT_PERCENT}% of the pedestrians stand on a floor of this function. This control needs COL01.DAT.`
+  ),
+  "show-hidden": hint(
+    "Draw the entities that the game does not draw, with a blue tint. From the game code, the game does not draw an entity that is in a tile 4. It also does not draw an entity with bit 1 of its flags, such as a driver or a passenger. Without this option the editor hides these entities like the game, and you cannot select them."
   ),
   "show-view-limits": hint(
     "Draw the limits of the view position of the level on the map and on the minimap. The game does not scroll the view outside these limits. The visible area is larger than this rectangle by the size of the screen. FreeSynd divides the numbers of the file by 2 to get tiles. The editor does not change the limits. This control needs a level."
@@ -89,29 +96,31 @@ export const CONTROL_HINTS = Object.freeze({
     "Minimap"
   ),
   "entity-panel-summary": hint(
-    "Show or hide the fields of the selected entity. A name with FreeSynd comes from that source. The group name agent and the flags of the bytes 10 and 11 come from the game code. The editor does not change the flags."
+    "Show or hide the fields of the selected entity. A name with FreeSynd comes from that source. The group name agent and the flags of the bytes 10 and 11 come from the game code. The editor does not change the flags. The state of a vehicle and the names of the weapons come from the game code."
   ),
   "direction-value": hint(
-    `Set the direction of the selected entity, from 0 to ${MAX_ORIENTATION} for a full turn. Only a pedestrian turns its picture. A vehicle, an object and a weapon keep their picture. ${UNVERIFIED}`
+    `Set the direction of the selected entity. A pedestrian takes 0 to ${MAX_ORIENTATION} for a full turn. From the game code, a vehicle takes ${VEHICLE_ORIENTATION_LIST}, and an object has two pictures. The editor writes the animation and the frame of the new direction. A weapon, a traffic light and a vehicle of a train do not turn. ${UNVERIFIED}`
   ),
   "health-value": hint(
-    `Set the health of the selected entity, or the ammunition of a weapon. The editor accepts only the range that the game files use for the kind. ${UNVERIFIED}`
+    `Set the health of the selected entity, or the ammunition of a weapon. The editor accepts only the range that the game files use for the kind. From the game code, the game sets the health of a vehicle from its subtype, so that field is read-only. ${UNVERIFIED}`
   ),
-  "weapons-panel-summary": hint("Show or hide the weapons that the selected pedestrian carries."),
+  "weapons-panel-summary": hint(
+    "Show or hide the weapons that the selected pedestrian carries. The names, the range and the full ammunition come from the table of the game program. A range of 256 is one tile."
+  ),
   "weapon-give-select": hint(
-    "Select the weapon to give. The list holds the weapon subtypes that a pedestrian of this level carries. The names come from libsyndicate and are not verified."
+    "Select the weapon to give. The list holds the weapon subtypes that a pedestrian of this level carries. The names come from the table of the game program."
   ),
   "script-panel-summary": hint(
     "Show or hide the script of the selected pedestrian. The names of the step types come from the game code. A script repeats from its first step."
   ),
   "objectives-panel-summary": hint(
-    "Show or hide the objectives of the level. The names come from libsyndicate and are not verified."
+    "Show or hide the objectives of the level. The name of each type and the rule that completes it come from the game code."
   ),
   "level-info-panel-summary": hint(
     `Show or hide the setup of the computer players of the level. The use of each byte comes from the game code. The agents of player p start at the pedestrian slot ${PEDESTRIAN_SLOTS_PER_PLAYER}p. The editor does not change these bytes.`
   ),
   "tile-palette-canvas": hint(
-    `Click a tile to select it for Paint and Stack. The game has ${NUM_TILES} tiles and no free number for a new tile. The type name comes from COL01.DAT.`,
+    `Click a tile to select it for Paint and Stack. The game has ${NUM_TILES} tiles and no free number for a new tile. The type name comes from COL01.DAT. The tiles 0 to 4 are transparent and show their number. Point at one of them to read what the game code does with it.`,
     "Tile palette"
   ),
   "help-button": hint("Show or hide the help. Key: Escape closes it.", "Help"),
@@ -120,33 +129,71 @@ export const CONTROL_HINTS = Object.freeze({
 
 const listNumbers = (numbers) => numbers.join(", ");
 
-// What the code of the game does with the transparent tiles (see doc/level-file-research.md)
-const ERASE_FINDING =
-  "In the game code tile 0 has no floor and tile 3 is open air. The game does not draw an entity that is in a tile 4, which is the inside of a building. To write one of them, select it and use Paint.";
+/*
+  What the code of the game does with each of the five transparent tiles (see doc/level-file-research.md), as
+  [short name, sentence]
+*/
+const TRANSPARENT_TILES = Object.freeze({
+  0: ["no floor", "From the game code, this tile never has a floor. It is usual at level 0 and under other tiles."],
+  1: ["train floor", "From the game code, it is a floor only when a train is on the tile."],
+  2: ["invisible floor", "From the game code, it is a solid floor that the game does not draw."],
+  3: ["open air", "From the game code, the game does not cover an entity in this tile."],
+  4: ["hides entities", "From the game code, the game does not draw an entity that is in this tile."],
+});
 
-// The loaded tile set decides which tile Erase writes
-const describeEraseTile = ({ eraseTile, transparentTiles }) => {
-  if (eraseTile === null) {
-    return "This tile set has no transparent tile, so Erase changes nothing. Key: E.";
-  }
+/*
+  The hint of a transparent tile of the tile palette, or null for a tile with no special meaning
+*/
+export const transparentTileHint = (tileNumber) => {
+  const [name, sentence] = TRANSPARENT_TILES[tileNumber] ?? [];
 
+  return name === undefined ? null : `Tile ${tileNumber}: ${name}. ${sentence}`;
+};
+
+export const hasTransparentTileHint = (tileNumber) => tileNumber in TRANSPARENT_TILES;
+
+const TO_WRITE_ANOTHER = "To write a different one, select it in the tile palette and use Paint.";
+
+// A tile set with one tile for Erase: the erase tile is also the tile for open air
+const describePlainErase = ({ eraseTile, transparentTiles }) => {
   const others =
     transparentTiles.length > 1
-      ? `${transparentTiles.length} tiles are transparent: ${listNumbers(transparentTiles)}. ${ERASE_FINDING}`
+      ? `${transparentTiles.length} tiles are transparent: ${listNumbers(transparentTiles)}. ${TO_WRITE_ANOTHER}`
       : `Tile ${eraseTile} is the only transparent tile.`;
 
   return `Replace the tile under the pointer with tile ${eraseTile}. Drag to erase more tiles. Key: E. ${others}`;
 };
 
-const describeFill = ({ eraseTile }) => {
-  const shift = eraseTile === null ? "" : ` With Shift it fills with tile ${eraseTile}, like Erase.`;
+// The loaded tile set decides which tiles Erase writes
+const describeEraseTile = (facts) => {
+  const { eraseTile, openAirTile = eraseTile, transparentTiles } = facts;
 
-  return `Drag from one tile to a second tile. The tool fills the rectangle of columns between them with the selected tile, at the level of the first tile. Key: F.${shift} One fill is one undo step.`;
+  if (eraseTile === null) {
+    return "This tile set has no transparent tile, so Erase changes nothing. Key: E.";
+  }
+
+  if (openAirTile === eraseTile) {
+    return describePlainErase(facts);
+  }
+
+  return `Erase the tile under the pointer. Drag to erase more tiles. Key: E. From the game code, tile ${openAirTile} is open air and tile ${eraseTile} is a tile with no floor. Erase writes tile ${openAirTile} when the tile above is tile ${openAirTile} or the map ends there. At level 0 and in each other case it writes tile ${eraseTile}. The maps of the game use the two tiles in this way. ${transparentTiles.length} tiles are transparent: ${listNumbers(transparentTiles)}. ${TO_WRITE_ANOTHER}`;
 };
+
+const describeShiftFill = ({ eraseTile, openAirTile = eraseTile }) => {
+  if (eraseTile === null) {
+    return "";
+  }
+
+  return openAirTile === eraseTile ? ` With Shift it fills with tile ${eraseTile}, like Erase.` : " With Shift it erases that level of the rectangle, like Erase.";
+};
+
+const describeFill = (facts) =>
+  `Drag from one tile to a second tile. The tool fills the rectangle of columns between them with the selected tile, at the level of the first tile. Key: F.${describeShiftFill(facts)} One fill is one undo step.`;
 
 /*
   The hints of the tool buttons, by tool id of web/editor/tools.js.
-  facts is { eraseTile, transparentTiles }: the tile that Erase writes (or null) and the fully transparent tiles.
+  facts is { eraseTile, openAirTile, transparentTiles }: the tile with no floor that Erase writes (or null), the
+  tile that it writes under open air and the fully transparent tiles.
 */
 export const createToolHints = (facts) => Object.freeze({
   inspect: "Show what is under the pointer. Drag to move the view. Key: I. This tool changes nothing.",
@@ -160,7 +207,7 @@ export const createToolHints = (facts) => Object.freeze({
   block:
     "Drag a rectangle of columns to copy their stacks, with all the levels. Then click to stamp the copy with its top left column at the pointer. Key: B. Escape drops the copy. The tool does not copy entities. A stamp drops the part that is outside the map. One stamp is one undo step.",
   entities:
-    "Select an entity of the level. Drag it to move it. Key: N. With a selection you can clone it or delete it. The editor refuses an edit that breaks a link of the level file. Drag a yellow marker of a script to move that walk point. A moved walk point is unverified in the game.",
+    "Select an entity of the level. Drag it to move it. Key: N. With a selection you can clone it or delete it. The editor refuses an edit that breaks a link of the level file. It does not move one vehicle of a train, and it does not move an entity to the border of the map. From the game code, the game moves an entity on the border columns and rows to the other side of the map. Drag a yellow marker of a script to move that walk point. A moved walk point is unverified in the game.",
 });
 
 // The ids of the buttons whose hint follows their state
@@ -177,15 +224,15 @@ const SAVE_HINT =
   "Save the files that have changes to output/edited. Key: Ctrl or Cmd + S. The editor never writes to the data folder. No saved file was tested in the game.";
 const NOTHING_TO_SAVE = "Load a map first.";
 const CLONE_HINT =
-  `Copy the selected entity to a tile next to it. Keys: C, or Ctrl or Cmd + D. The copy keeps every byte of the source, so the fields with no known meaning have valid values. The copy has no weapon, no vehicle and no script. ${SLOT_LIMITS}`;
-const NOTE_PLAYER_SLOT =
-  `In the game code a player owns ${PEDESTRIAN_SLOTS_PER_PLAYER} of the slots 0 to ${LAST_PLAYER_SLOT}, and this pedestrian is not an agent.`;
+  `Copy the selected entity to a tile next to it. Keys: C, or Ctrl or Cmd + D. The copy keeps every byte of the source, so the fields with no known meaning have valid values. The copy has no weapon, no vehicle and no script. A copy of a pedestrian never goes to the slots 0 to ${LAST_SQUAD_BLOCK_SLOT}, unless its source is in one of them. From the game code, the game deletes the pedestrians of these slots that are not in the squad. ${SLOT_LIMITS}`;
+const NOTE_SQUAD_SLOT =
+  `From the game code, the slots 0 to 3 are the squad, and the game deletes the pedestrians of the slots 4 to ${LAST_SQUAD_BLOCK_SLOT}.`;
 const NOTE_AGENT_SLOT = `In each game file the agents are in the slots 0 to ${LAST_PLAYER_SLOT}.`;
 const DELETE_HINT =
   "Delete the selected entity. Key: Delete or Backspace. The editor refuses when something in the level names the entity.";
 
 const GIVE_WEAPON_HINT =
-  `Give the selected pedestrian a copy of a carried weapon of this level, with its ammunition. A pedestrian carries ${MAX_CARRIED_WEAPONS} weapons at most, like in the game files. ${UNVERIFIED}`;
+  `Give the selected pedestrian a copy of a carried weapon of this level, with its ammunition. From the game code, a pedestrian carries ${MAX_CARRIED_WEAPONS} weapons at most. ${UNVERIFIED}`;
 const REMOVE_WEAPON_HINT = `Remove this weapon from the pedestrian and from the level. ${UNVERIFIED}`;
 const RETARGET_HINT =
   `Make the selected entity the target of this objective. The new target must be of the kind of the old target. ${UNVERIFIED}`;
@@ -195,7 +242,7 @@ export const SELECT_TARGET_HINT = "Select the target of this objective and show 
 export const SELECT_FINDING_HINT = "Select the entity of this line and show it in the centre of the view.";
 
 /*
-  The 8 direction buttons of the entity panel: the value that each one writes and its name in the libsyndicate
+  The 8 direction buttons of a pedestrian: the value that each one writes and its name in the libsyndicate
   documentation, which is not verified
 */
 const DIRECTION_NAMES = Object.freeze([
@@ -214,16 +261,58 @@ export const DIRECTION_BUTTONS = Object.freeze(
     Object.freeze({
       value: index * DIRECTION_STEP,
       label,
-      hint: `Turn the selected entity to ${index * DIRECTION_STEP} of ${FULL_TURN}, which libsyndicate names ${name}. Only a pedestrian turns its picture. ${UNVERIFIED}`,
+      hint: `Turn the selected pedestrian to ${index * DIRECTION_STEP} of ${FULL_TURN}, which libsyndicate names ${name}. The picture turns when the pedestrian stands or walks. ${UNVERIFIED}`,
+    })
+  )
+);
+
+const VEHICLE_BUTTON_LABELS = Object.freeze(["Row +", "Column +", "Row -", "Column -"]);
+
+/*
+  The 4 direction buttons of a vehicle: the orientations that the game gives to a vehicle, and where each one points
+*/
+export const VEHICLE_DIRECTION_BUTTONS = Object.freeze(
+  VEHICLE_ORIENTATIONS.map(({ value, toward }, index) =>
+    Object.freeze({
+      value,
+      label: VEHICLE_BUTTON_LABELS[index],
+      hint: `Turn the selected vehicle to ${value}, toward ${toward}. From the game code, the game turns a vehicle to ${VEHICLE_ORIENTATION_LIST} in each turn. The editor writes the animation of that direction and its first frame. ${UNVERIFIED}`,
     })
   )
 );
 
 /*
-  The note about the slot of a clone, for the selection bar and the Clone hint. The editor does not refuse the clone.
+  The 2 picture buttons of an object: one orientation for each of its two pictures
 */
-export const cloneSlotNote = (slot, isAgent) =>
-  `A clone goes to pedestrian slot ${slot}. ${isAgent ? NOTE_AGENT_SLOT : NOTE_PLAYER_SLOT}`;
+export const OBJECT_DIRECTION_BUTTONS = Object.freeze(
+  OBJECT_ORIENTATIONS.map((value, index) =>
+    Object.freeze({
+      value,
+      label: `Picture ${index + 1}`,
+      hint: `Turn the selected object to ${value}. From the game code, an object has one picture for the directions 0 and 128 and one for 64 and 192. The editor writes the animation of that picture. ${UNVERIFIED}`,
+    })
+  )
+);
+
+const BUTTONS_BY_KIND = Object.freeze({
+  [KIND_PEDESTRIAN]: DIRECTION_BUTTONS,
+  [KIND_VEHICLE]: VEHICLE_DIRECTION_BUTTONS,
+  [KIND_OBJECT]: OBJECT_DIRECTION_BUTTONS,
+});
+const NO_BUTTONS = Object.freeze([]);
+
+/*
+  The direction buttons of the entity panel for a kind of entity. A weapon has none.
+*/
+export const directionButtonsOf = (kind) => BUTTONS_BY_KIND[kind] ?? NO_BUTTONS;
+
+/*
+  The note about the slot of a clone, for the selection bar and the Clone hint. The editor does not refuse the clone.
+  A clone gets a slot of the block of the human player only when its source is in that block. A clone of an agent
+  can get a slot after the slots of the players.
+*/
+export const cloneSlotNote = (slot) =>
+  `A clone goes to pedestrian slot ${slot}. ${slot <= LAST_SQUAD_BLOCK_SLOT ? NOTE_SQUAD_SLOT : NOTE_AGENT_SLOT}`;
 
 export const undoHint = (canUndo) => (canUndo ? UNDO_HINT : NOTHING_TO_UNDO);
 
@@ -243,7 +332,12 @@ export const cloneHint = (reason, note = null) => {
 
 export const deleteHint = (reason) => (reason === null ? DELETE_HINT : `Delete is not possible: ${reason}.`);
 
-export const giveWeaponHint = (reason) => (reason === null ? GIVE_WEAPON_HINT : `Give is not possible: ${reason}.`);
+const describeManyWeapons = (carried) =>
+  carried < MOST_WEAPONS_IN_FILES ? "" : ` This pedestrian carries ${carried} weapons, and the game files use ${MOST_WEAPONS_IN_FILES} at most.`;
+
+// carried is the number of weapons that the pedestrian carries now
+export const giveWeaponHint = (reason, carried = 0) =>
+  reason === null ? `${GIVE_WEAPON_HINT}${describeManyWeapons(carried)}` : `Give is not possible: ${reason}.`;
 
 export const removeWeaponHint = (reason) => (reason === null ? REMOVE_WEAPON_HINT : `Remove is not possible: ${reason}.`);
 
@@ -265,14 +359,15 @@ export const HELP_SECTIONS = Object.freeze([
       `Arrow keys: move the selected entity ${ENTITY_NUDGE_STEP} units along a tile axis. With Shift: one whole tile.`,
       "PageUp and PageDown: move the selected entity one level up or down.",
       "C, or Ctrl or Cmd + D: clone the selected entity. Delete or Backspace: delete it.",
-      "Shift and drag with the Fill tool: fill with the tile of Erase.",
+      "Shift and drag with the Fill tool: erase the rectangle, like Erase.",
       "Escape: close this help, drop the copy of the Block tool, or clear the selection.",
     ]),
   }),
   Object.freeze({
     title: "View",
     lines: Object.freeze([
-      "Walkable: tints the tiles where a pedestrian can stand. The rule comes from libsyndicate and is unverified in the game.",
+      "Walkable: tints the floors of the floor function from the game code in green, and the roads for agents and vehicles in orange.",
+      "Hidden in the game: draws the entities that the game does not draw with a blue tint, or hides them like the game.",
       `Animate: plays the animations with ${GIF_FRAME_DELAY_MS} ms for each frame. The speed of the game is not known.`,
       "Minimap: click or drag to move the view. The white shape is the part of the ground that the window shows.",
       "Go to: type 64,48 or pedestrian 8 and press Enter.",
@@ -285,10 +380,11 @@ export const HELP_SECTIONS = Object.freeze([
     title: "Panels",
     lines: Object.freeze([
       "Click the title of a panel to close it or to open it.",
-      "Entity: set the direction and the health of the selected entity. Only a pedestrian turns its picture.",
+      "Entity: set the direction and the health of the selected entity. The picture follows the direction.",
+      "From the game code, a vehicle has 4 directions and an object has 2 pictures. A vehicle of a train does not turn.",
       "Weapons: the weapons of the selected pedestrian. Give copies a carried weapon of the level. Remove deletes a weapon.",
       "Script: the steps of the selected pedestrian. A yellow marker on the map is a walk point. Drag it with the Entities tool.",
-      "Objectives: click a target to select it. Set target makes the selected entity the target.",
+      "Objectives: click a target to select it. Set target makes the selected entity the target. Each line gives the rule that completes it.",
       "A red ring on the map shows the target of each objective.",
       "Level info: the setup of the computer players, which the editor does not change. It is closed at the start.",
       "A name with FreeSynd or libsyndicate comes from that source. A name with no source comes from the game code.",
@@ -305,8 +401,11 @@ export const HELP_SECTIONS = Object.freeze([
       "A cloned entity has no weapon, no vehicle and no script.",
       "A move does not change the script of a pedestrian or a vehicle.",
       "The weapons that a pedestrian carries move with it.",
-      `A pedestrian carries ${MAX_CARRIED_WEAPONS} weapons at most, the largest number in the game files.`,
-      "The names of the weapons, the objectives and the step types are not verified in the game.",
+      `From the game code, a pedestrian carries ${MAX_CARRIED_WEAPONS} weapons at most. The game files use ${MOST_WEAPONS_IN_FILES} at most.`,
+      "The names of the weapons, the objectives and the step types come from the game code. No name was tested in the game.",
+      "From the game code, the game moves an entity on the border columns and rows of the map to the other side.",
+      `A clone of a pedestrian never goes to the slots 0 to ${LAST_SQUAD_BLOCK_SLOT} of the human player, unless its source is there.`,
+      "The game sets the health of a vehicle and the health and the weapons of each computer agent when a level starts.",
       `Undo keeps ${MAX_UNDO_STEPS} steps.`,
     ]),
   }),
@@ -322,8 +421,8 @@ const STATE_HINT_TEXTS = [
   CLONE_HINT,
   DELETE_HINT,
   cloneHint(NO_SELECTION_REASON),
-  cloneHint(null, cloneSlotNote(0, false)),
-  cloneHint(null, cloneSlotNote(LAST_PLAYER_SLOT + 1, true)),
+  cloneHint(null, cloneSlotNote(0)),
+  cloneHint(null, cloneSlotNote(LAST_PLAYER_SLOT + 1)),
   deleteHint(NO_SELECTION_REASON),
   GIVE_WEAPON_HINT,
   REMOVE_WEAPON_HINT,
@@ -331,9 +430,11 @@ const STATE_HINT_TEXTS = [
   SELECT_TARGET_HINT,
   SELECT_FINDING_HINT,
   giveWeaponHint(NO_SELECTION_REASON),
+  giveWeaponHint(null, MOST_WEAPONS_IN_FILES),
   removeWeaponHint(NO_SELECTION_REASON),
   retargetHint(NO_SELECTION_REASON),
-  ...DIRECTION_BUTTONS.map((button) => button.hint),
+  ...[...DIRECTION_BUTTONS, ...VEHICLE_DIRECTION_BUTTONS, ...OBJECT_DIRECTION_BUTTONS].map((button) => button.hint),
+  ...Object.keys(TRANSPARENT_TILES).map((tileNumber) => transparentTileHint(Number(tileNumber))),
 ];
 
 /*

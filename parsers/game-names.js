@@ -1,4 +1,6 @@
-import { KIND_OBJECT, KIND_VEHICLE, PEDESTRIAN_GROUP_AGENT } from "./game-layout.js";
+import { KIND_OBJECT, KIND_VEHICLE, KIND_WEAPON, PEDESTRIAN_GROUP_AGENT } from "./game-layout.js";
+import { VEHICLE_FAMILIES } from "./game-vehicles.js";
+import { WEAPON_SUBTYPE_NAMES } from "./game-weapon-types.js";
 
 /*
   The names of the values of some fields of a level file, from doc/level-file-research.md. A name from the code of
@@ -8,22 +10,12 @@ const SOURCE_FREESYND = "FreeSynd";
 const NOT_KNOWN = "not known";
 
 /*
-  The subtypes of a vehicle come in families of four states: two normal states, a state where the vehicle burns and
-  a wreck. Each entry is [first subtype, name], and the names come from FreeSynd.
+  The subtypes of a vehicle come in families of four states (game-vehicles.js): two normal states, a state where
+  the vehicle burns and a wreck. The names of the families come from FreeSynd.
 */
-const VEHICLE_FAMILIES = Object.freeze([
-  [1, "large armored vehicle"],
-  [5, "train head"],
-  [9, "train car"],
-  [13, "regular car"],
-  [17, "fire engine"],
-  [28, "small armored vehicle"],
-  [36, "police car"],
-  [40, "ambulance"],
-]);
-const VEHICLE_STATES = Object.freeze(["", "", ", on fire", ", wreck"]);
+const VEHICLE_STATES = Object.freeze(["", "", ", burning", ", wreck"]);
 
-const toVehicleNames = ([first, name]) => VEHICLE_STATES.map((state, position) => [first + position, `${name}${state}`]);
+const toVehicleNames = ({ firstSubtype, name }) => VEHICLE_STATES.map((state, position) => [firstSubtype + position, `${name}${state}`]);
 
 const VEHICLE_SUBTYPE_NAMES = Object.freeze(Object.fromEntries(VEHICLE_FAMILIES.flatMap(toVehicleNames)));
 
@@ -73,6 +65,7 @@ const UNNAMED_OBJECT_SUBTYPES = Object.freeze([11, 17, 28]);
 const SUBTYPE_TABLES = Object.freeze({
   [KIND_VEHICLE]: Object.freeze({ names: VEHICLE_SUBTYPE_NAMES, source: SOURCE_FREESYND, unnamed: [] }),
   [KIND_OBJECT]: Object.freeze({ names: OBJECT_SUBTYPE_NAMES, source: null, unnamed: UNNAMED_OBJECT_SUBTYPES }),
+  [KIND_WEAPON]: Object.freeze({ names: WEAPON_SUBTYPE_NAMES, source: null, unnamed: [] }),
 });
 const NO_TABLE = Object.freeze({ names: {}, source: null, unnamed: [] });
 
@@ -125,7 +118,8 @@ const describeBits = (value, names, none, unread = 0) => {
 };
 
 /*
-  The subtype of an entity as a text, for example "13 (regular car, FreeSynd)". Only a vehicle and an object have names.
+  The subtype of an entity as a text, for example "13 (regular car, FreeSynd)". A vehicle, an object and a weapon
+  have names. The names of the weapons come from the table of the game program.
 */
 export const describeSubtype = (kind, subtype) => describeValue(subtype, SUBTYPE_TABLES[kind] ?? NO_TABLE);
 

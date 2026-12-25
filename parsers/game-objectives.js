@@ -19,24 +19,37 @@ import { entityOffset, entityRefAt, isUsed, readLink, readUint16, writeLink } fr
 const END_TYPE = 0;
 const UINT16_RANGE = 0x10000;
 
-// From the libsyndicate documentation, not verified
-const OBJECTIVE_NAMES = Object.freeze({
-  1: "persuade",
-  2: "assassinate",
-  3: "protect",
-  5: "get equipment",
-  10: "eliminate",
-  11: "eliminate",
-  13: "rescue",
-  14: "use vehicle",
-  16: "evacuate",
+/*
+  The types that the code of the game handles, as [name, rule]: the rule tells when the game completes the
+  objective (see "How the game decides that a mission ends" in doc/level-file-research.md). The names of the types
+  2 and 5 come from the game files, and the others from the code.
+*/
+const OBJECTIVE_TYPES = Object.freeze({
+  1: ["persuade a pedestrian", "Complete when the leader of the target is an agent of the squad. The mission fails if the target is dead."],
+  2: ["kill a pedestrian", "Complete when the target is dead."],
+  3: ["protect a pedestrian", "Never complete by this type. A script step of type 11 ends the mission. The mission fails if the target is dead."],
+  5: ["get a weapon", "Complete when the owner of the weapon is an agent of the squad."],
+  10: ["eliminate the police", "Complete when no police officer in the slots 8 and up is alive."],
+  11: ["eliminate the agents of the computer players", "Complete when each agent of a computer player is dead or persuaded."],
+  14: ["destroy a vehicle", "Complete when the vehicle is destroyed."],
+  15: ["use a vehicle", "Complete when the driver of the vehicle is an agent of the squad. The mission fails if the vehicle is destroyed."],
+  16: [
+    "go to a place",
+    "Complete when each living agent of the squad is within 3 tiles of the position. The game checks it only when each earlier objective is complete.",
+  ],
 });
+const RULE_NO_HANDLER = "The game code has no handler for this type, so it never completes.";
 
 const REASON_NOT_AN_OBJECTIVE = "it is not an objective of the level";
 const REASON_NO_ENTITY = "the objective has no entity as its target";
 const REASON_SAME = "it is the target already";
 
-export const objectiveName = (type) => OBJECTIVE_NAMES[type] ?? `type ${type}`;
+export const objectiveName = (type) => OBJECTIVE_TYPES[type]?.[0] ?? `type ${type}`;
+
+/*
+  When the game completes an objective of the type, as one or two short sentences
+*/
+export const objectiveRule = (type) => OBJECTIVE_TYPES[type]?.[1] ?? RULE_NO_HANDLER;
 
 const entryOffset = (index) => OBJECTIVES.offset + index * OBJECTIVES.entrySize;
 

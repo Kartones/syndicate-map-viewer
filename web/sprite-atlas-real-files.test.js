@@ -42,9 +42,9 @@ describe("the sprite atlas of the 60 level files, with the frames of the animati
     assert.deepEqual(tooLarge.map(({ name }) => name), []);
   });
 
-  it("is largest for GAME04: 470 frames in 1024 x 1123 pixels", () => {
+  it("is largest for GAME04: 551 frames in 1024 x 1265 pixels, with the frames of each turn of a vehicle and an object", () => {
     const largest = layouts.toSorted((a, b) => b.height - a.height)[0];
 
-    assert.deepEqual([largest.name, largest.rects.size, largest.width, largest.height], ["GAME04.DAT", 470, 1024, 1123]);
+    assert.deepEqual([largest.name, largest.rects.size, largest.width, largest.height], ["GAME04.DAT", 551, 1024, 1265]);
   });
 });

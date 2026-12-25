@@ -79,12 +79,17 @@ const start = (scene = buildScene()) => run(createEditorState(1), [{ type: EVENT
 const view = (state) => describeEditor(state, CONTEXT, CONTEXT.tileTypes);
 
 describe("the view options", () => {
-  it("are off at the start, and each one follows its checkbox", () => {
+  it("are off at the start, but the hidden option, and each one follows its checkbox", () => {
     const state = run(start(), [{ type: EVENT_VIEW_OPTION, option: "walkable", isOn: true }]).state;
 
-    assert.deepEqual(view(start()).viewOptions, { walkable: false, animate: false, limits: false });
-    assert.deepEqual(view(state).viewOptions, { walkable: true, animate: false, limits: false });
-    assert.deepEqual(view(run(state, [{ type: EVENT_VIEW_OPTION, option: "animate", isOn: true }]).state).viewOptions, { walkable: true, animate: true, limits: false });
+    assert.deepEqual(view(start()).viewOptions, { walkable: false, animate: false, limits: false, hidden: true });
+    assert.deepEqual(view(state).viewOptions, { walkable: true, animate: false, limits: false, hidden: true });
+    assert.deepEqual(view(run(state, [{ type: EVENT_VIEW_OPTION, option: "animate", isOn: true }]).state).viewOptions, {
+      walkable: true,
+      animate: true,
+      limits: false,
+      hidden: true,
+    });
   });
 
   // The view limits of the level are at 113962: min x 2, min y 1, max x 6, max y 5, which are half tiles
@@ -116,33 +121,45 @@ describe("the view options", () => {
   });
 });
 
-describe("the note about the slot of a clone", () => {
-  // Pedestrian 9 is a civilian (group 1) on the tile (2, 1): the lowest free slot is 8, a slot of the players
+describe("the slot of a clone", () => {
+  // Pedestrian 9 is a civilian (group 1) on the tile (2, 1). The slot 3 of the block of the human player is free.
   const withCivilian = () => {
-    const level = buildLevel();
+    const level = buildEmptyLevel();
+
+    placeAgents(level, 1, 1, [0]);
+    placeAgents(level, 3, 3, [1, 2, 4, 5, 6, 7]);
     placeList(level, 2, 1, [pedestrianAt(9)], [1]);
     level[pedestrianAt(9) + 28] = 1;
-    writeUint16(level, pedestrianAt(9) + 16, 7);
+    [0, 1, 2, 4, 5, 6, 7, 9].forEach((slot) => writeUint16(level, pedestrianAt(slot) + 16, 7));
 
     return level;
   };
-  const NOTE = "A clone goes to pedestrian slot 8. In the game code a player owns 8 of the slots 0 to 63, and this pedestrian is not an agent.";
+  const NOTE = "A clone goes to pedestrian slot 3. From the game code, the slots 0 to 3 are the squad, and the game deletes the pedestrians of the slots 4 to 7.";
   const select = (ref) => ({ type: "entity-select", ref });
+  const CIVILIAN = { kind: "pedestrian", index: 9 };
 
-  it("is in the selection bar and in the data of the Clone button for a pedestrian that is not an agent", () => {
-    const shown = view(run(start(buildScene(withCivilian())), [select({ kind: "pedestrian", index: 9 })]).state);
+  it("is never a slot from 0 to 7 for a pedestrian of a later slot: the clone goes to slot 8, with no note", () => {
+    const state = run(start(buildScene(withCivilian())), [select(CIVILIAN)]).state;
+    const cloned = run(state, [action("entity-clone")]).state;
 
-    assert.equal(shown.selectionInfo.endsWith(`| pedestrians 9/256 | ${NOTE}`), true, shown.selectionInfo);
-    assert.deepEqual(shown.entityActions, { cloneReason: null, deleteReason: null, cloneNote: NOTE });
+    assert.equal(view(state).selectionInfo.endsWith("| pedestrians 8/256"), true, view(state).selectionInfo);
+    assert.equal(view(state).entityActions.cloneNote, null);
+    assert.deepEqual(cloned.selection, { kind: "pedestrian", index: 8 });
   });
 
-  it("is not there for an agent whose clone goes to a slot of the players, and for a vehicle", () => {
-    const state = start(buildScene(withCivilian()));
-    const agent = view(run(state, [select(PEDESTRIAN)]).state);
-    const vehicle = view(run(state, [select({ kind: "vehicle", index: 0 })]).state);
+  it("is in the selection bar and in the data of the Clone button for an agent of the slots 0 to 7, whose clone goes to slot 3", () => {
+    const state = run(start(buildScene(withCivilian())), [select(PEDESTRIAN)]).state;
+    const shown = view(state);
 
-    assert.equal(agent.selectionInfo.endsWith("| pedestrians 9/256"), true, agent.selectionInfo);
-    assert.deepEqual([agent.entityActions.cloneNote, vehicle.entityActions.cloneNote], [null, null]);
+    assert.equal(shown.selectionInfo.endsWith(`| pedestrians 8/256 | ${NOTE}`), true, shown.selectionInfo);
+    assert.deepEqual(shown.entityActions, { cloneReason: null, deleteReason: null, cloneNote: NOTE });
+    assert.deepEqual(run(state, [action("entity-clone")]).state.selection, { kind: "pedestrian", index: 3 });
+  });
+
+  it("has no note for a vehicle", () => {
+    const vehicle = view(run(start(buildScene(withCivilian())), [select({ kind: "vehicle", index: 0 })]).state);
+
+    assert.equal(vehicle.entityActions.cloneNote, null);
   });
 });
 
@@ -178,6 +195,17 @@ describe("the Go to field", () => {
     assert.deepEqual(run(start(), [goTo("pedestrian 8"), goTo("door 3")]).effects, []);
   });
 
+  it("goes to a column or a row on the border of the map, and the notice says that the place is not for entities", () => {
+    const result = run(start(), [goTo("2,0")]);
+
+    assert.equal(
+      result.state.notice,
+      "Column 2, row 0 is on the border of the map: the game moves an entity outside the columns 1 to 126 and the rows 1 to 94 to the other side of the map."
+    );
+    assert.deepEqual(result.effects, [{ type: "centre", position: { tileI: 640, tileJ: 128, tileK: 0 } }]);
+    assert.match(run(start(), [goTo("0,2")]).state.notice, /^Column 0, row 2 is on the border of the map/);
+  });
+
   it("clears the notice of an earlier refusal", () => {
     assert.equal(run(start(), [goTo("door 3"), goTo("2,1")]).state.notice, "");
   });
@@ -199,14 +227,14 @@ describe("the check report", () => {
     });
   });
 
-  it("follows each edit: a pedestrian that moves to a tile that is not a floor is in the report at once", () => {
+  it("follows each edit: a pedestrian that moves into a solid tile is in the report at once", () => {
     const events = [{ type: "entity-select", ref: PEDESTRIAN }, action("entity-nudge", { tileI: 256, tileJ: 0 })];
     const { report } = view(run(checked, events).state);
 
     assert.deepEqual(report.lines, [
       {
         severity: "info",
-        text: "pedestrian 0 stands on a tile that is not a floor by the libsyndicate rule: tile 2, 1, level 0",
+        text: "pedestrian 0 does not stand on a floor by the floor function of the game code: tile 2, 1, altitude 128, floor at 256",
         ref: PEDESTRIAN,
       },
     ]);

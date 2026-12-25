@@ -96,11 +96,11 @@ describe("planMove and planDelete", () => {
   it("give the new level bytes and no reason for an edit that the rules accept", () => {
     const bytes = buildLevel();
 
-    const moved = planMove(bytes, MAP_SIZE, vehicle, { tileI: 100, tileJ: 200, tileK: 0 });
+    const moved = planMove(bytes, MAP_SIZE, vehicle, { tileI: 300, tileJ: 400, tileK: 0 });
     const deleted = planDelete(bytes, vehicle);
 
     assert.equal(moved.reason, null);
-    assert.deepEqual([moved.level[56374], moved.level[56376]], [100, 200]);
+    assert.deepEqual([readUint16(moved.level, 56374), readUint16(moved.level, 56376)], [300, 400]);
     assert.equal(deleted.reason, null);
     assert.equal(deleted.level[56370 + 24], 0);
   });
@@ -171,13 +171,14 @@ describe("planClone and checkCloneNear", () => {
 
 describe("the reason of a refused clone", () => {
   it("is the reason of the first tile, also when a later tile has a different reason", () => {
-    // Pedestrian 0 on tile (3, 0). The lists of the tiles (4, 0), (3, 1) and (2, 0) start with a previous link.
-    const bytes = placeList(buildEmptyLevel(), 3, 0, [pedestrianAt(0)], [1]);
-    [[4, 0, 0], [3, 1, 1], [2, 0, 2]].forEach(([column, row, slot]) => {
+    // Pedestrian 0 on tile (3, 1). The lists of the tiles (4, 1), (3, 2) and (2, 1) start with a previous link,
+    // and the tile (3, 0) is on the border of the map.
+    const bytes = placeList(buildEmptyLevel(), 3, 1, [pedestrianAt(0)], [1]);
+    [[4, 1, 0], [3, 2, 1], [2, 1, 2]].forEach(([column, row, slot]) => {
       placeList(bytes, column, row, [objectAt(slot)], [5]);
       writeUint16(bytes, objectAt(slot) + 2, 2);
     });
-    const pedestrian = { kind: "pedestrian", index: 0, tileI: 896, tileJ: 128, tileK: 128 };
+    const pedestrian = { kind: "pedestrian", index: 0, tileI: 896, tileJ: 384, tileK: 128 };
     const mapSize = { xSize: 128, ySize: 12, zSize: 96 };
 
     assert.equal(checkCloneNear(bytes, mapSize, pedestrian), "the entity list of the target tile has broken links");
@@ -196,7 +197,7 @@ describe("formatSlotUsage", () => {
 });
 
 describe("describeCloneSlot", () => {
-  // The pedestrian slots 0 to 2 and 4 to 63 are in use: the lowest free slot is 3, and it is 64 when slot 3 is in use
+  // The pedestrian slots 0 to 2 and 4 to 63 are in use: slot 3 is free or in use, and slot 64 is the first free slot after the players
   const buildCrowd = (hasFreeLowSlot) => {
     const bytes = buildEmptyLevel();
     const slots = Array.from({ length: 64 }, (_, slot) => slot).filter((slot) => slot !== 3 || !hasFreeLowSlot);
@@ -207,21 +208,25 @@ describe("describeCloneSlot", () => {
   };
   const civilian = { kind: "pedestrian", index: 10, group: 1 };
   const agent = { kind: "pedestrian", index: 0, group: 2 };
+  const laterAgent = { kind: "pedestrian", index: 9, group: 2 };
 
-  it("says when the clone of a pedestrian that is not an agent goes to a slot from 0 to 63", () => {
-    assert.equal(
-      describeCloneSlot(buildCrowd(true), civilian),
-      "A clone goes to pedestrian slot 3. In the game code a player owns 8 of the slots 0 to 63, and this pedestrian is not an agent."
-    );
+  it("says nothing for a pedestrian after the slots 0 to 7 that is not an agent: its clone skips the free slot 3", () => {
+    assert.equal(describeCloneSlot(buildCrowd(true), civilian), null);
     assert.equal(describeCloneSlot(buildCrowd(false), civilian), null);
   });
 
-  it("says when the clone of an agent goes to a slot above 63", () => {
+  it("says that the game keeps only the squad when the clone of a pedestrian of the slots 0 to 7 goes to one of them", () => {
     assert.equal(
-      describeCloneSlot(buildCrowd(false), agent),
-      "A clone goes to pedestrian slot 64. In each game file the agents are in the slots 0 to 63."
+      describeCloneSlot(buildCrowd(true), agent),
+      "A clone goes to pedestrian slot 3. From the game code, the slots 0 to 3 are the squad, and the game deletes the pedestrians of the slots 4 to 7."
     );
-    assert.equal(describeCloneSlot(buildCrowd(true), agent), null);
+  });
+
+  it("says when the clone of an agent goes to a slot above 63", () => {
+    const note = "A clone goes to pedestrian slot 64. In each game file the agents are in the slots 0 to 63.";
+
+    assert.equal(describeCloneSlot(buildCrowd(false), agent), note);
+    assert.equal(describeCloneSlot(buildCrowd(true), laterAgent), note);
   });
 
   it("says nothing for a kind that is not a pedestrian and when no slot is free", () => {

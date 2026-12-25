@@ -51,6 +51,7 @@
           <label><input id="show-vehicle" type="checkbox" data-entity-kind="vehicle" checked /> Vehicles</label>
           <label><input id="show-object" type="checkbox" data-entity-kind="object" checked /> Objects</label>
           <label><input id="show-weapon" type="checkbox" data-entity-kind="weapon" checked /> Weapons</label>
+          <label><input id="show-hidden" type="checkbox" data-view-option="hidden" checked /> Hidden in the game</label>
         </span>
         <span class="group">
           <label><input id="show-scripts" type="checkbox" /> All scripts</label>
@@ -80,6 +81,7 @@
         <div id="entity-body">
           <div id="entity-title" class="panel-title"></div>
           <dl id="entity-rows"></dl>
+          <div id="entity-notes" class="panel-note"></div>
           <div class="panel-row">
             <span>Direction</span>
             <input id="direction-value" type="number" min="0" max="255" step="1" />
@@ -91,6 +93,7 @@
             <input id="health-value" type="number" step="1" />
             <span id="health-range"></span>
           </div>
+          <div id="health-note" class="panel-note"></div>
         </div>
       </details>
       <details id="weapons-panel" class="bar panel" open>

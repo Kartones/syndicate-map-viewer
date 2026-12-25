@@ -39,7 +39,7 @@ A level file (`GAMExx.DAT`) has a fixed size of 116010 bytes. Each kind of entit
 - Players: 8 at most (from the code of the game). Player 0 is the human player. The agents of player `p` start at the first pedestrian of group 2 at or after slot `8p`, so the first 64 pedestrian slots are for agents. The game deletes each of the slots 0 to 7 that is not in the squad of the human player.
 - A level file has no mission timer, no reward and no difficulty value (from the code of the game). The setup bytes and the task records control the strength of the computer players.
 - View: the level file holds the limits of the view position. The player cannot scroll outside them, so an entity outside the visible area cannot be seen in the game.
-- Weapons of one pedestrian: 8 at most (from the code of the game). The largest number in the files is 6, in `GAME91.DAT`, and the editor does not give a seventh weapon.
+- Weapons of one pedestrian: 8 at most (from the code of the game). The largest number in the files is 6, in `GAME91.DAT`, and the editor does not give a ninth weapon.
 - Squad: 4 agents (from the code of the game).
 - Positions: the game wraps a position outside the columns 1 to 126 and the rows 1 to 94 (from the code of the game). Do not put an entity on the border columns and rows.
 
@@ -68,9 +68,9 @@ Limits of the fields of an entity:
 These limits belong to this project, not to the game.
 
 - The editor changes tiles, and it moves, deletes and clones entities. It sets the direction and the health, gives and removes weapons, moves a walk step of a script and sets the target of an objective. It adds an entity only as a clone of an entity of the level. A clone has no weapon, no vehicle and no script. The editor does not add or remove a step of a script or an objective.
-- A turn changes the picture of a pedestrian only. A vehicle, an object and a weapon keep their picture. The rules for the picture of a vehicle and of an object are known now, and the editor does not use them yet.
-- The editor draws an entity that is in a tile 4. The game hides it.
-- The Walkable overlay does not use the floor function of the game yet.
+- A turn changes the picture of a pedestrian, a vehicle and an object. The editor refuses a turn of a weapon, a traffic light, an object with one picture, an object of the subtypes 11, 17 and 28, and a vehicle of a train.
+- The editor draws an entity that the game hides (in a tile 4, or with the "not drawn" flag) with a blue tint, or hides it with the Hidden in the game option.
+- The editor refuses to move or turn one vehicle of a train.
 - The editor refuses to remove the weapon that a pedestrian holds.
 - The editor refuses to move a pedestrian whose weapon is not at its position. Three pedestrians in the game files are like this.
 - The Block tool copies whole stacks and no entity. The copy is lost when the page loads again.
@@ -80,7 +80,7 @@ These limits belong to this project, not to the game.
 - The editor refuses to move a pedestrian that is inside a vehicle and a vehicle that carries a pedestrian. It also refuses to move an entity whose list has broken links or that a second list names.
 - The editor refuses a clone of a pedestrian inside a vehicle, of a vehicle that carries a pedestrian and of a carried weapon. It also refuses a clone when the array of the kind has no free slot. Only `GAME50.DAT` has no free pedestrian slot.
 - A clone keeps each byte of its source that the editor does not understand, such as the health and the group. The effect in the game of one more pedestrian of a group is not known.
-- A moved entity must stay inside the columns, the rows and the levels of the map.
+- A moved entity must stay inside the map, and it cannot go to a tile of the border columns 0 and 127 or the border rows 0 and 95. 16 pedestrians of 5 game files are on the border.
 - A move does not change the scenario entries of the entity. A pedestrian or a vehicle with a path keeps its old path points, and the result in the game is not known.
 - A moved entity becomes the first entity in the list of its new tile. The effect of the order in a list on the game is not known.
 - The undo history keeps 200 steps.
@@ -92,9 +92,9 @@ These limits belong to this project, not to the game.
 - The editor reads the scenarios and the objectives, and it names each of the 11 step types that the game handles. It moves a walk step only.
 - The viewer uses `HSPR-0.DAT` only. The game also has `HSPR-1.DAT`, which the viewer does not load.
 - The editor selects the palette of a level when the user selects the level: the palette number is the level number modulo 5, plus 1, and `HPAL01.DAT` for the levels 90 to 99. For level 50 the palette stays, like in the game. The user can select a different palette, and no file saves the choice.
-- The check report warns when a pedestrian slot from 0 to 7 holds no agent, and it lists an agent in a slot above 63. The editor does not refuse a clone that goes to such a slot.
+- The check report warns when a pedestrian slot from 0 to 7 holds no agent, and it lists an agent in a slot above 63. A clone of a pedestrian never goes to the slots 0 to 7, unless its source is in one of them.
 - The editor shows the setup of the computer players and the view limits, and it does not change them. It does not show the task records.
-- The Walkable overlay uses a rule from the libsyndicate documentation that is not verified in the game. The rule fits 95% of the pedestrians of the game files.
+- The Walkable overlay uses the floor function of the game. It fits 7664 of the 7804 pedestrians that walk on the map (98%). The editor leaves out two special cases of the step rule of the game.
 - The minimap and the Go to field use the ground plane of level 0. The ground of most maps is level 1, so the place is half a column off.
 - The zoom has 7 fixed steps: 12.5%, 25%, 50%, 100%, 200%, 400% and 800%.
 - The server listens on `127.0.0.1` only. It answers `GET` and `HEAD` requests and the `PUT` request that saves an edited map.
@@ -107,6 +107,6 @@ To write a level file that the game can load, the editor must respect these rule
 
 1. Keep the file size at 116010 bytes and each array at its offset.
 2. Do not use more slots than an array has: 256 pedestrians, 64 vehicles, 400 objects, 512 weapons.
-3. Keep each position inside the map: columns 0 to 127 and rows 0 to 95 for the maps of the game.
+3. Keep each position inside the columns 1 to 126 and the rows 1 to 94.
 4. Keep the table of 128 x 128 entries and the links between entities correct. Each entity in use in the 60 level files is in the list of a tile, so the game probably uses the lists to find and draw the entities.
 5. Keep the unknown parts of the file as they are. Their meaning is not known, and a change can break the level.

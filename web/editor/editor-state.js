@@ -1,6 +1,7 @@
 import { isInsideMap } from "../../entities/map-edit.js";
+import { REASON_BORDER, isBorderTile } from "../../parsers/game-edit.js";
 import { ENTITY_UNITS_PER_LEVEL, ENTITY_UNITS_PER_TILE } from "../constants.js";
-import { filterEntities, isPositionShown, stepMaxLevel } from "../display-options.js";
+import { filterEntities, isPositionShown, splitByGameDrawing, stepMaxLevel } from "../display-options.js";
 import { listLevelEntities } from "../level-entities.js";
 import { GESTURE_EDIT, gestureForPointer } from "../view-state.js";
 import {
@@ -58,6 +59,7 @@ export const EVENT_REPORT_CLOSE = "report-close";
 export const OPTION_WALKABLE = "walkable";
 export const OPTION_ANIMATE = "animate";
 export const OPTION_VIEW_LIMITS = "limits";
+export const OPTION_HIDDEN = "hidden";
 
 export const EFFECT_SAVE = "save";
 export const EFFECT_SAVED = "saved";
@@ -89,8 +91,9 @@ const REASON_NO_ENTITY = "the level has no such entity";
   clipboard     the block of columns that the Block tool copied (entities/map-block.js), or null
   display       { maxLevel, hiddenKinds }: the level slice and the hidden entity kinds
   showsAllScripts   true when the editor draws the script of each pedestrian, not only of the selected one
-  viewOptions   { walkable, animate, limits }: true when the viewer tints the floors, when it plays the animations
-                and when the editor draws the view limits of the level
+  viewOptions   { walkable, animate, limits, hidden }: true when the viewer tints the floors, when it plays the
+                animations, when the editor draws the view limits of the level and when the viewer draws the
+                entities that the game does not draw
   isReportOpen  true while the check report is open
   hoverPoint    the world point under the pointer, or null
   notice        the reason of the last refused edit, or a text about the scene that the page loaded
@@ -108,7 +111,7 @@ export const createEditorState = (selectedTile) =>
     clipboard: null,
     display: { maxLevel: Infinity, hiddenKinds: new Set() },
     showsAllScripts: false,
-    viewOptions: { [OPTION_WALKABLE]: false, [OPTION_ANIMATE]: false, [OPTION_VIEW_LIMITS]: false },
+    viewOptions: { [OPTION_WALKABLE]: false, [OPTION_ANIMATE]: false, [OPTION_VIEW_LIMITS]: false, [OPTION_HIDDEN]: true },
     isReportOpen: false,
     hoverPoint: null,
     notice: NO_TEXT,
@@ -124,9 +127,14 @@ const listEntities = (level) => (level === null ? NO_ENTITIES : listLevelEntitie
 export const listCurrentEntities = (state) => listEntities(currentState(state).level);
 
 /*
-  The entities that are drawn: the editor can pick and select only these
+  The entities that are drawn: the editor can pick and select only these. Without the hidden option the editor
+  hides the entities that the game does not draw, like the game.
 */
-export const listVisibleEntities = (state) => filterEntities(listCurrentEntities(state), state.display, state.scene.map);
+export const listVisibleEntities = (state) => {
+  const shown = filterEntities(listCurrentEntities(state), state.display, state.scene.map);
+
+  return state.viewOptions[OPTION_HIDDEN] ? shown : splitByGameDrawing(shown, currentState(state).map).drawn;
+};
 
 /*
   The scripts that the editor draws over the map (see level-overlay.js)
@@ -143,7 +151,8 @@ export const listDrawnScripts = (state) => {
 export const showsPosition = (state) => (position) => isPositionShown(position, state.display.maxLevel, state.scene.map);
 
 /*
-  What a tool or an entity action can read. context is { tileOpacity, eraseTile, emptyTiles, tileTypes } of the loaded tile set.
+  What a tool or an entity action can read. context is { tileOpacity, eraseTile, openAirTile, emptyTiles, tileTypes }
+  of the loaded tile set.
   pickMap is the map as it was at the start of the gesture, so that a tool does not pick on its own changes.
   stepMarkers are the markers of the drawn scripts that the level slice shows, which the Entities tool picks and drags.
 */
@@ -314,10 +323,16 @@ const centreOfColumn = ({ x, z, level }) => ({
   tileK: (level ?? GROUND_LEVEL) * ENTITY_UNITS_PER_LEVEL,
 });
 
+// The view goes to a border column or row, and the notice tells that the place is not for entities
+const describeBorder = ({ x, z }) =>
+  isBorderTile({ column: x, row: z }) ? `Column ${x}, row ${z} is on the border of the map: ${REASON_BORDER}.` : NO_TEXT;
+
 const resolveColumn = (state, column, text) => {
   const isInside = isInsideMap(state.scene.map, { x: column.x, y: column.level ?? GROUND_LEVEL, z: column.z });
 
-  return isInside ? { position: centreOfColumn(column) } : { notice: `Cannot go to ${text}: ${describeMapSize(state.scene.map)}.` };
+  return isInside
+    ? { position: centreOfColumn(column), notice: describeBorder(column) }
+    : { notice: `Cannot go to ${text}: ${describeMapSize(state.scene.map)}.` };
 };
 
 const resolveEntity = (state, ref, text) =>

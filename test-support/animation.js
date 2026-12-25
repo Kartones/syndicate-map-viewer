@@ -20,3 +20,26 @@ export const buildAnimation = () => {
 
   return { anims, frames };
 };
+
+/*
+  Adds the animations of a regular car, a door and a tree to the tables, and returns them.
+  The animations 446, 448, 450 and 452 of a regular car start at the frames 2000, 2010, 2020 and 2030, and each one
+  has 2 frames. The animations 1077 and 1078 of a door are the single frames 3000 and 3010. The animation 558 of a
+  tree is the single frame 3100.
+*/
+export const addRuleAnimations = ({ anims, frames }) => {
+  const add = (animation, first, length) => {
+    anims[animation] = first;
+
+    for (let step = 0; step < length; step++) {
+      frames[first + step] = { next: first + ((step + 1) % length) };
+    }
+  };
+
+  [446, 448, 450, 452].forEach((animation, position) => add(animation, 2000 + position * 10, 2));
+  add(1077, 3000, 1);
+  add(1078, 3010, 1);
+  add(558, 3100, 1);
+
+  return { anims, frames };
+};

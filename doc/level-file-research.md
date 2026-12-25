@@ -123,7 +123,7 @@ For an editor this means that the first 64 pedestrian slots are special. Each pe
 
 Class X: when a level starts, the game does this for each computer agent:
 
-- It deletes each weapon that the agent has in the file. 121 of the 938 computer agents of the 60 files have such a weapon, and it has no effect.
+- It deletes each weapon that the agent has in the file. 107 of the 924 computer agents of the 60 files have such a weapon, and it has no effect. In `GAME05.DAT` and `GAME11.DAT`, two players find the same first slot.
 - It sets the health to 16 and the status to 0.
 - It sets the body modifications from the byte at offset 114085: none for 0, and each of the six parts at version 1, 2 or 3 for the values 1, 2 and 3.
 - It gives the first weapon from the byte at offset 114089, with a start ammunition from a table in the program: persuadertron 50, pistol 12, gauss gun 2, shotgun 11, uzi 49, minigun 499, laser 4, flamer 999, long range 29, time bomb 199.
@@ -474,7 +474,7 @@ The range has 256 units for each tile. The program also holds the price, the wei
 
 More facts:
 
-- The animation of a weapon on the ground is 366 plus the subtype. The game sets it in each turn.
+- The animation of a weapon on the ground is 366 plus the subtype for the subtypes 1 to 13. The game sets it in each turn.
 - In each turn the game moves a carried weapon to the position of its owner and copies the orientation of the owner.
 - To pick up a weapon, a pedestrian must be on its position, with an altitude difference of 128 at most. The game cuts the ammunition to the value of the table.
 - A pedestrian carries 8 weapons at most. The code has this limit in two places. The largest number in the files is 6.
@@ -538,7 +538,7 @@ The game draws the tiles first. Then it sorts the entities by `tileI + tileJ` an
 
 The game finds the entities through the lists of the tiles. An entity that is in no list is never drawn and never hit. It draws 391 entities in one image at most.
 
-The editor has the same main cases. Three things are different in the game: an entity in a tile 4 is not drawn, an entity in a tile 3 is not covered, and the game covers by parts of a tile, not by whole tiles.
+The editor has the same main cases. The editor draws an entity in a tile 4 with a tint, or hides it. Two things are different in the game: an entity in a tile 3 is not covered, and the game covers by parts of a tile, not by whole tiles.
 
 ## The minimap of the game
 

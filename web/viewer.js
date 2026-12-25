@@ -1,14 +1,15 @@
 import { GIF_FRAME_DELAY_MS } from "../constants.js";
 import { frameAtTick, listLoopFrames } from "./animation-frames.js";
 import { attachControls } from "./controls.js";
-import { filterEntities } from "./display-options.js";
+import { createFloorWorld } from "../parsers/game-floor.js";
+import { filterEntities, splitByGameDrawing } from "./display-options.js";
 import { buildEntityInstances } from "./entity-instances.js";
 import { buildMapInstances, buildTileInstances, computeInstanceBounds } from "./map-instances.js";
 import { createMapRenderer } from "./map-renderer.js";
 import { buildOverlayGeometry } from "./overlay-geometry.js";
 import { projectPosition } from "./projection.js";
 import { layoutSpriteAtlas, paintSpriteAtlas } from "./sprite-atlas.js";
-import { listWalkableTiles } from "./walkable-tiles.js";
+import { listFloorTiles } from "./walkable-tiles.js";
 import { buildTileAtlas, findEmptyTiles } from "./tile-atlas.js";
 import {
   ZOOM_ACTION_FIT,
@@ -26,7 +27,8 @@ const ZOOM_IN = 1;
 const ZOOM_OUT = -1;
 const SHOW_ALL = Object.freeze({ maxLevel: Infinity, hiddenKinds: new Set() });
 const NO_OVERLAY = Object.freeze({ lines: [], markers: [], rings: [] });
-const NO_VIEW_OPTIONS = Object.freeze({ walkable: false, animate: false });
+const NO_VIEW_OPTIONS = Object.freeze({ walkable: false, animate: false, hidden: true });
+const NO_FLOOR_TILES = Object.freeze({ floors: [], roads: [] });
 const STILL = null;
 const NO_EDIT_HANDLERS = Object.freeze({
   gestureFor: (press) => gestureForPointer({ ...press, isEditToolActive: false }),
@@ -95,8 +97,24 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
   const drawnFrameOf = (entity) =>
     animationTick === STILL || scene.animation === null ? entity.currentFrame : frameAtTick(loopOf(entity.currentFrame), animationTick);
 
-  const listShownWalkableTiles = () =>
-    viewOptions.walkable && tileTypes !== null ? listWalkableTiles(map, tileTypes, display.maxLevel) : [];
+  // The floors and the roads by the floor function of the game. A train of the level gives a floor to its tile.
+  const listShownFloorTiles = () =>
+    viewOptions.walkable && tileTypes !== null ? listFloorTiles(createFloorWorld(map, tileTypes, entities), display.maxLevel) : NO_FLOOR_TILES;
+
+  // The game does not draw some entities. The viewer draws them tinted, or not at all without the hidden option.
+  const refreshEntities = () => {
+    const { drawn, hidden } = splitByGameDrawing(filterEntities(entities, display, map), map);
+
+    renderer.entities.setInstances(buildInstancesOf(drawn, drawnFrameOf));
+    renderer.ghosts.setInstances(buildInstancesOf(viewOptions.hidden ? hidden : [], drawnFrameOf));
+  };
+
+  const refreshFloors = () => {
+    const { floors, roads } = listShownFloorTiles();
+
+    renderer.walkable.setInstances(buildTileInstances(map, floors));
+    renderer.roads.setInstances(buildTileInstances(map, roads));
+  };
 
   const refreshStaleLayers = () => {
     if (stale.tiles) {
@@ -104,11 +122,11 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
     }
 
     if (stale.entities) {
-      renderer.entities.setInstances(buildInstancesOf(filterEntities(entities, display, map), drawnFrameOf));
+      refreshEntities();
     }
 
     if (stale.walkable) {
-      renderer.walkable.setInstances(buildTileInstances(map, listShownWalkableTiles()));
+      refreshFloors();
     }
 
     if (stale.highlight) {
@@ -173,6 +191,7 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
     const atlas = paintSpriteAtlas(scene.layout, scene.composedFrames, palette);
 
     renderer.entities.setAtlas(atlas);
+    renderer.ghosts.setAtlas(atlas);
     renderer.selection.setAtlas(atlas);
   };
 
@@ -182,6 +201,7 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
     palette = newPalette;
     renderer.tiles.setAtlas(tileAtlas);
     renderer.walkable.setAtlas(tileAtlas);
+    renderer.roads.setAtlas(tileAtlas);
     renderer.highlight.setAtlas(tileAtlas);
     paintEntityAtlas();
     onTileAtlasChange(tileAtlas);
@@ -208,15 +228,17 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
     markStale({ tiles: true, entities: true, walkable: true, highlight: true, selection: true, overlay: true });
   };
 
+  // A tile 4 hides the entities that are in it, so a new map also draws the entities again
   const setMap = (newMap) => {
     map = newMap;
-    markStale({ tiles: true, walkable: true, highlight: true });
+    markStale({ tiles: true, entities: true, walkable: true, highlight: true });
   };
 
-  // The entities must use frames of the scene: a move or a delete of an entity of the scene does
+  // The entities must use frames of the scene: a move or a delete of an entity of the scene does.
+  // A train gives a floor to its tile, so the floors follow the entities.
   const setEntities = (newEntities) => {
     entities = newEntities;
-    markStale({ entities: true });
+    markStale({ entities: true, walkable: true });
   };
 
   // The entity to draw tinted over everything, or null
@@ -277,10 +299,11 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
     }
   };
 
-  // options is { walkable, animate }: tint the tiles where a pedestrian can stand, and play the animations
+  // options is { walkable, animate, hidden }: tint the floors and the roads, play the animations, and draw the
+  // entities that the game does not draw
   const setViewOptions = (options) => {
     viewOptions = options;
-    markStale({ walkable: true });
+    markStale({ walkable: true, entities: true });
     syncAnimation();
   };
 

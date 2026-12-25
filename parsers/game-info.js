@@ -1,6 +1,10 @@
 import {
+  KIND_PEDESTRIAN,
   LINK_SIZE,
   MAPINFOS_OFFSET,
+  PEDESTRIAN_GROUP_AGENT,
+  PEDESTRIAN_GROUP_OFFSET,
+  PEDESTRIAN_SLOTS_PER_PLAYER,
   PLAYER_SETUP_OFFSET,
   SETUP_AGENTS_OFFSET,
   SETUP_BODY_MODIFICATIONS_OFFSET,
@@ -15,8 +19,9 @@ import {
   TASK_FLAGS_OFFSET,
   TASK_UNUSED_FLAG,
   VIEW_LIMITS_OFFSET,
+  arrayOfKind,
 } from "./game-layout.js";
-import { readUint16 } from "./game-links.js";
+import { entityOffset, isUsed, readUint16 } from "./game-links.js";
 
 /*
   The parts of a level file that describe the level as a whole (see doc/level-file-research.md): the limits of the
@@ -72,3 +77,36 @@ export const readLevelInfo = (bytes) => ({
   tasksInUse: countTasksInUse(bytes),
   taskRecords: TASKS.count,
 });
+
+const FIRST_COMPUTER_PLAYER = 1;
+const PEDESTRIAN_SLOTS = arrayOfKind(KIND_PEDESTRIAN).count;
+
+const isAgentSlot = (bytes, index) => {
+  const offset = entityOffset({ kind: KIND_PEDESTRIAN, index });
+
+  return isUsed(bytes, offset) && bytes[offset + PEDESTRIAN_GROUP_OFFSET] === PEDESTRIAN_GROUP_AGENT;
+};
+
+const listSlotsFrom = (first, count) =>
+  Array.from({ length: count }, (_, position) => first + position).filter((index) => index < PEDESTRIAN_SLOTS);
+
+// The slots of one computer player: from its first pedestrian of group 2, as many slots as the setup says
+const listAgentSlotsOfPlayer = (bytes, player, agentsPerPlayer) => {
+  const first = listSlotsFrom(player * PEDESTRIAN_SLOTS_PER_PLAYER, PEDESTRIAN_SLOTS).find((index) => isAgentSlot(bytes, index));
+
+  return first === undefined ? [] : listSlotsFrom(first, agentsPerPlayer).filter((index) => isAgentSlot(bytes, index));
+};
+
+/*
+  The pedestrian slots that the game makes agents of a computer player when the level starts, in order. For the
+  player p from 1 to the number of players minus 1, they are the pedestrians of group 2 in the slots from the first
+  pedestrian of group 2 at or after the slot 8p, as many slots as the byte at offset 114083 says. The game deletes
+  the weapons of these pedestrians and writes their health and their status.
+*/
+export const listComputerAgentSlots = (bytes) => {
+  const { players, agentsPerPlayer } = readLevelInfo(bytes);
+  const computerPlayers = Array.from({ length: Math.max(players - FIRST_COMPUTER_PLAYER, 0) }, (_, position) => position + FIRST_COMPUTER_PLAYER);
+  const slots = computerPlayers.flatMap((player) => listAgentSlotsOfPlayer(bytes, player, agentsPerPlayer));
+
+  return [...new Set(slots)].sort((a, b) => a - b);
+};

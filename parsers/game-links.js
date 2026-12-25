@@ -123,14 +123,14 @@ const isAllZero = (bytes, offset, size) => bytes.subarray(offset, offset + size)
   The lowest slot of a kind that is free, as { kind, index }, or null. A free slot is all 0, like each slot that is
   not in use in the game files. The used slots of the game files have holes, so a hole is a normal place for an entity.
   Some game files have a stale table entry that names a slot that is all 0: an entity in that slot would be in the
-  list of that tile too, so such a slot is not free.
+  list of that tile too, so such a slot is not free. firstIndex is the first slot of the search.
 */
-export const findFreeSlot = (bytes, kind) => {
+export const findFreeSlot = (bytes, kind, firstIndex = 0) => {
   const array = arrayOfKind(kind);
   const isFree = (ref) =>
     isAllZero(bytes, entityOffset(ref), array.entrySize) && countListLinksTo(bytes, entityOffset(ref)) === 0;
 
-  return listRefs(array).find(isFree) ?? null;
+  return listRefs(array).slice(firstIndex).find(isFree) ?? null;
 };
 
 /*

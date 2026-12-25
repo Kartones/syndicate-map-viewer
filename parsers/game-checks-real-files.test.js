@@ -52,13 +52,17 @@ describe("the check report of the 60 level files of the game", { skip }, () => {
     ]);
   });
 
-  it("finds 402 pedestrians on a tile that is not a floor, in 44 files", () => {
-    assert.deepEqual([totalOf("not-walkable"), filesWith("not-walkable").length], [402, 44]);
+  it("finds 140 pedestrians that do not stand on a floor by the floor function of the game, in 25 files", () => {
+    assert.deepEqual([totalOf("not-walkable"), filesWith("not-walkable").length], [140, 25]);
   });
 
   it("finds 140 pedestrians that are more than 8 tiles from the first point of their script, in 30 files", () => {
     assert.deepEqual([totalOf("far-script"), filesWith("far-script").length], [140, 30]);
     assert.equal(counts["GAME31.DAT"]["far-script"], 16);
+  });
+
+  it("finds 16 entities on the border of the map, in 5 files, and one line about the entities in a tile 4 in 53 files", () => {
+    assert.deepEqual([totalOf("border"), filesWith("border").length, totalOf("hidden-tile")], [16, 5, 53]);
   });
 
   it("finds 101 entities above the top level, in 3 files", () => {

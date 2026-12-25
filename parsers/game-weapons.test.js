@@ -21,6 +21,7 @@ import {
   listCarriedWeapons,
   listWeaponSources,
   removeWeapon,
+  describeWeaponType,
   weaponName,
 } from "./game-weapons.js";
 
@@ -83,19 +84,47 @@ describe("readInventory", () => {
 });
 
 describe("weaponName", () => {
-  it("names the subtypes of the libsyndicate documentation and gives the number of the others", () => {
+  it("names the subtypes of the table of the game program and gives the number of the others", () => {
     assert.deepEqual(
-      [1, 2, 5, 9, 13, 17, 14, 0].map(weaponName),
-      ["persuadertron", "pistol", "uzi", "long range", "access card", "energy shield", "subtype 14", "subtype 0"]
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 14, 15, 0].map(weaponName),
+      [
+        "persuadertron", "pistol", "gauss gun", "shotgun", "uzi", "mini-gun", "laser", "flamer", "long range", "scanner",
+        "medikit", "time bomb", "access card", "auto mapper", "energy shield", "subtype 14", "subtype 15", "subtype 0",
+      ]
     );
   });
 });
 
+describe("describeWeaponType", () => {
+  it("gives the range, the full ammunition and the animation on the ground from the table of the game program", () => {
+    assert.deepEqual(describeWeaponType(5), { name: "uzi", range: 1792, fullAmmunition: 49, groundAnimation: 371 });
+    assert.deepEqual(describeWeaponType(12), { name: "time bomb", range: 1000, fullAmmunition: 199, groundAnimation: 378 });
+    assert.deepEqual(describeWeaponType(16), { name: "auto mapper", range: 256, fullAmmunition: 0, groundAnimation: 380 });
+  });
+
+  it("holds the range and the full ammunition of each of the 15 subtypes", () => {
+    const table = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17].map((subtype) => {
+      const { range, fullAmmunition } = describeWeaponType(subtype);
+
+      return [range, fullAmmunition];
+    });
+
+    assert.deepEqual(table, [
+      [256, 50], [1280, 12], [5120, 2], [1024, 11], [1792, 49], [2816, 499], [4096, 4], [512, 999],
+      [6144, 29], [4096, 19], [256, 0], [1000, 199], [256, 0], [256, 0], [768, 199],
+    ]);
+  });
+
+  it("is null for a subtype that the table does not hold", () => {
+    assert.deepEqual([0, 14, 15, 18].map(describeWeaponType), [null, null, null, null]);
+  });
+});
+
 describe("listCarriedWeapons", () => {
-  it("gives the slot, the subtype, the name and the ammunition of each weapon of a pedestrian", () => {
+  it("gives the slot, the subtype, the name, the ammunition, the range and the full ammunition of each weapon of a pedestrian", () => {
     assert.deepEqual(listCarriedWeapons(buildLevel(), PEDESTRIAN_0), [
-      { index: 4, subtype: 5, name: "uzi", ammunition: 299 },
-      { index: 6, subtype: 2, name: "pistol", ammunition: 12 },
+      { index: 4, subtype: 5, name: "uzi", ammunition: 299, range: 1792, fullAmmunition: 49 },
+      { index: 6, subtype: 2, name: "pistol", ammunition: 12, range: 1280, fullAmmunition: 12 },
     ]);
     assert.deepEqual(listCarriedWeapons(buildLevel(), PEDESTRIAN_1), []);
   });
@@ -174,14 +203,15 @@ describe("checkGiveWeapon", () => {
     assert.equal(checkGiveWeapon(buildLevel(), PEDESTRIAN_1, 7), "the level has no carried weapon of subtype 7 to copy");
   });
 
-  it("refuses a seventh weapon: no pedestrian of the game files carries more than 6", () => {
+  it("accepts the weapons 3 to 8 and refuses a ninth weapon: the game code permits 8", () => {
     const bytes = buildLevel();
-    const withFive = [5, 5, 5].reduce((level, subtype) => giveWeapon(level, PEDESTRIAN_0, subtype).bytes, bytes);
-    const withSix = giveWeapon(withFive, PEDESTRIAN_0, 2).bytes;
+    const withSeven = [5, 5, 5, 2, 2].reduce((level, subtype) => giveWeapon(level, PEDESTRIAN_0, subtype).bytes, bytes);
+    const withEight = giveWeapon(withSeven, PEDESTRIAN_0, 2).bytes;
 
-    assert.equal(checkGiveWeapon(withFive, PEDESTRIAN_0, 2), null);
-    assert.equal(readInventory(withSix, 32776).weapons.length, 6);
-    assert.equal(checkGiveWeapon(withSix, PEDESTRIAN_0, 2), "it carries 6 weapons, the largest number in the game files");
+    assert.equal(checkGiveWeapon(withSeven, PEDESTRIAN_0, 2), null);
+    assert.equal(readInventory(withEight, 32776).weapons.length, 8);
+    assert.equal(checkGiveWeapon(withEight, PEDESTRIAN_0, 2), "it carries 8 weapons, the limit of the game code");
+    assert.deepEqual(validateLevelLinks(withEight), []);
   });
 
   it("refuses a slot that is not a pedestrian in use", () => {

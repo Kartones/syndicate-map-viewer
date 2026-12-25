@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Map } from "./map.js";
-import { clampRect, copyBlock, fillRect, listBlockTiles, rectBetween, stampBlock } from "./map-block.js";
+import { clampRect, copyBlock, eraseRect, fillRect, listBlockTiles, rectBetween, stampBlock } from "./map-block.js";
 
 // x = 3, y = 2, z = 2. The column (x, z) holds the tiles 10 * (x + 3 * z) + level + 10.
 const buildMap = () =>
@@ -112,5 +112,21 @@ describe("listBlockTiles", () => {
       { x: 2, y: 0, z: 0, tileNumber: 1 },
       { x: 2, y: 2, z: 0, tileNumber: 3 },
     ]);
+  });
+});
+
+describe("eraseRect", () => {
+  // x = 3, y = 3, z = 1. The first column has open air above its level 1, the second a solid tile, the third is open air already.
+  const map = new Map(3, 3, 1, [[7, 8, 3], [7, 8, 9], [7, 3, 3]]);
+
+  it("writes the erase tile of each column at the level: open air under open air, and no floor under a solid tile", () => {
+    const erased = eraseRect(map, { minX: 0, maxX: 2, minZ: 0, maxZ: 0 }, 1, 0, 3);
+
+    assert.deepEqual(erased.tilesData, [[7, 3, 3], [7, 0, 9], [7, 3, 3]]);
+    assert.equal(erased.tilesData[2], map.tilesData[2]);
+  });
+
+  it("writes no floor at level 0", () => {
+    assert.deepEqual(eraseRect(map, { minX: 0, maxX: 2, minZ: 0, maxZ: 0 }, 0, 0, 3).tilesData, [[0, 8, 3], [0, 8, 9], [0, 3, 3]]);
   });
 });

@@ -1,13 +1,16 @@
-import { KIND_PEDESTRIAN } from "./game-layout.js";
+import { KIND_OBJECT, KIND_PEDESTRIAN, KIND_VEHICLE } from "./game-layout.js";
+import { OBJECT_ORIENTATIONS, objectAnimation } from "./game-objects.js";
+import { VEHICLE_ORIENTATIONS, vehicleAnimation } from "./game-vehicles.js";
 
 /*
-  The direction of an entity and the picture of a pedestrian.
+  The direction of an entity and its picture.
   The orientation field uses 0 to 255 for a full turn. The game has 8 drawn directions of 32 each, and a direction
   is centred on a multiple of 32: direction 0 is 240 to 15, direction 1 is 16 to 47.
   In the 60 level files, 7977 of the 8311 pedestrians follow this rule:
     current animation = base animation + state + direction, with the state 0, 8, 24 or 64
   and the current frame is a frame of the current animation. The other 334 are 325 pedestrians with health -1 and
-  9 with an orientation above 255. No such rule holds for the vehicles and the objects.
+  9 with an orientation above 255. A vehicle and an object have a rule from the code of the game (game-vehicles.js
+  and game-objects.js): the game computes their animation in each turn.
   animation is { anims, frames } of parsers/ani-parser.js: the first frame of each animation and the frames.
 */
 export const DIRECTION_COUNT = 8;
@@ -58,17 +61,66 @@ export const planPedestrianPicture = (pedestrian, orientation, animation) => {
   return step < 0 || !hasSameSteps ? null : { currentAnim, currentFrame: frames[step] };
 };
 
+const RULE_ANIMATIONS = Object.freeze({
+  [KIND_VEHICLE]: vehicleAnimation,
+  [KIND_OBJECT]: objectAnimation,
+});
+
+const hasAnimation = ({ anims, frames }, animIndex) => frames[anims[animIndex]] !== undefined;
+
 /*
-  The frames that a change of direction can give to an entity: one for each direction, or none
+  The animation that the game computes for a vehicle or an object with the orientation, or null when the code of
+  the game has no rule for its kind and subtype. entity is { kind, subtype, baseAnim }.
 */
-export const listDirectionFrames = (entity, animation) => {
-  if (entity.kind !== KIND_PEDESTRIAN) {
-    return [];
+export const ruleAnimation = ({ kind, subtype, baseAnim }, orientation) => RULE_ANIMATIONS[kind]?.(subtype, orientation, baseAnim) ?? null;
+
+/*
+  The animation and the frame of a vehicle or an object for a new orientation, by the rule of the game code. Like
+  the game, a new animation starts at its first frame and the frame stays when the animation stays. null when the
+  rule or the animation tables do not give the animation.
+*/
+const planRulePicture = (entity, orientation, animation) => {
+  const { currentAnim, currentFrame } = entity;
+  const ruleAnim = ruleAnimation(entity, orientation);
+
+  if (ruleAnim === null || !hasAnimation(animation, ruleAnim)) {
+    return null;
   }
 
-  return Array.from({ length: DIRECTION_COUNT }, (_, direction) =>
-    planPedestrianPicture(entity, direction * DIRECTION_STEP, animation)
-  )
+  return { currentAnim: ruleAnim, currentFrame: ruleAnim === currentAnim ? currentFrame : animation.anims[ruleAnim] };
+};
+
+/*
+  The animation and the frame of an entity for a new orientation: { currentAnim, currentFrame }, or null when no
+  rule gives them. entity is { kind, subtype, baseAnim, currentAnim, currentFrame, orientation }.
+*/
+export const planEntityPicture = (entity, orientation, animation) => {
+  if (animation === null) {
+    return null;
+  }
+
+  if (entity.kind === KIND_PEDESTRIAN) {
+    return planPedestrianPicture(entity, orientation, animation);
+  }
+
+  return entity.kind in RULE_ANIMATIONS ? planRulePicture(entity, orientation, animation) : null;
+};
+
+// The orientations that the editor offers for each kind
+const TURN_ORIENTATIONS = Object.freeze({
+  [KIND_PEDESTRIAN]: Array.from({ length: DIRECTION_COUNT }, (_, direction) => direction * DIRECTION_STEP),
+  [KIND_VEHICLE]: VEHICLE_ORIENTATIONS.map(({ value }) => value),
+  [KIND_OBJECT]: OBJECT_ORIENTATIONS,
+});
+
+/*
+  The frames that a change of direction can give to an entity: one for each direction that has a plan, or none
+*/
+export const listDirectionFrames = (entity, animation) => {
+  const frames = (TURN_ORIENTATIONS[entity.kind] ?? [])
+    .map((orientation) => planEntityPicture(entity, orientation, animation))
     .filter((picture) => picture !== null)
     .map((picture) => picture.currentFrame);
+
+  return [...new Set(frames)];
 };

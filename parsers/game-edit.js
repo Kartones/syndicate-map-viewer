@@ -1,12 +1,17 @@
 import { assert } from "../utils/assert.js";
 import {
+  FIRST_ENTITY_COLUMN,
+  FIRST_ENTITY_ROW,
   KIND_PEDESTRIAN,
   KIND_VEHICLE,
   KIND_WEAPON,
+  LAST_ENTITY_COLUMN,
+  LAST_ENTITY_ROW,
   NO_LINK,
   OWNER_LINK,
   PASSENGER_LINK,
   PEDESTRIAN_SCRIPT_FIELDS,
+  PEDESTRIAN_SLOTS_PER_PLAYER,
   TILE_I_OFFSET,
   TILE_J_OFFSET,
   TILE_K_OFFSET,
@@ -41,6 +46,7 @@ import {
   writePrev,
   writeUint16,
 } from "./game-links.js";
+import { findTrainReason } from "./game-trains.js";
 
 export const REASON_UNUSED = "the slot is not in use";
 const REASON_NOT_IN_LIST = "it is not in the entity list of its tile";
@@ -49,6 +55,7 @@ const REASON_BROKEN_TARGET = "the entity list of the target tile has broken link
 const REASON_TWO_LISTS = "it is also in the entity list of another tile";
 const REASON_CARRIED = "it is a carried weapon";
 const REASON_OUTSIDE = "the position is outside the map";
+export const REASON_BORDER = `the game moves an entity outside the columns ${FIRST_ENTITY_COLUMN} to ${LAST_ENTITY_COLUMN} and the rows ${FIRST_ENTITY_ROW} to ${LAST_ENTITY_ROW} to the other side of the map`;
 
 const isListMember = (bytes, offset, previous) =>
   entityRefAt(offset) !== null && isUsed(bytes, offset) && readPrev(bytes, offset) === previous;
@@ -126,9 +133,20 @@ export const checkTargetTile = (bytes, { tileI, tileJ }) => {
   return isUsable ? null : REASON_BROKEN_TARGET;
 };
 
-// A move inside the tile of the entity does not change a list
-const checkMoveTarget = (bytes, offset, position) =>
-  isSameTile(tileOf(position.tileI, position.tileJ), tileOfEntity(bytes, offset)) ? null : checkTargetTile(bytes, position);
+/*
+  True for a tile of the border columns and rows of the map, where the game does not keep an entity
+*/
+export const isBorderTile = ({ column, row }) =>
+  column < FIRST_ENTITY_COLUMN || column > LAST_ENTITY_COLUMN || row < FIRST_ENTITY_ROW || row > LAST_ENTITY_ROW;
+
+const checkBorder = ({ tileI, tileJ }) => (isBorderTile(tileOf(tileI, tileJ)) ? REASON_BORDER : null);
+
+// A move inside the tile of the entity does not change a list. An entity that is on the border already can move there.
+const checkMoveTarget = (bytes, offset, position) => {
+  const staysOnTile = isSameTile(tileOf(position.tileI, position.tileJ), tileOfEntity(bytes, offset));
+
+  return staysOnTile ? null : checkBorder(position) ?? checkTargetTile(bytes, position);
+};
 
 const findLinkTarget = (bytes, ref, linkName) =>
   readEntityLinks(bytes, ref).find(({ name }) => name === linkName)?.target ?? NO_LINK;
@@ -216,6 +234,7 @@ export const checkMove = (bytes, ref, position, mapSize) => {
   return (
     checkEntity(bytes, ref) ??
     checkVehicleRelation(bytes, ref) ??
+    findTrainReason(bytes, ref) ??
     checkCarriedWeapons(bytes, ref) ??
     checkMoveTarget(bytes, entityOffset(ref), position)
   );
@@ -348,6 +367,29 @@ export const checkFreeSlot = (bytes, kind) => {
 };
 
 /*
+  The game deletes each of the 8 slots of the block of the human player that is not in the squad when a level
+  starts. So a copy never goes to one of these slots, unless its source is in one of them.
+*/
+const firstCloneSlot = ({ kind, index }) => (kind === KIND_PEDESTRIAN && index >= PEDESTRIAN_SLOTS_PER_PLAYER ? PEDESTRIAN_SLOTS_PER_PLAYER : 0);
+
+/*
+  The slot that a copy of the entity gets, as { kind, index }, or null when no slot is free: the lowest free slot
+  of its kind that is not a slot of the block of the human player, or the lowest free slot for a source of that block
+*/
+export const findCloneSlot = (bytes, ref) => findFreeSlot(bytes, ref.kind, firstCloneSlot(ref));
+
+const checkCloneSlot = (bytes, ref) => {
+  if (findCloneSlot(bytes, ref) !== null) {
+    return null;
+  }
+
+  const { used, total } = countSlots(bytes, ref.kind);
+  const lastPlayerSlot = PEDESTRIAN_SLOTS_PER_PLAYER - 1;
+
+  return checkFreeSlot(bytes, ref.kind) ?? `no free ${ref.kind} slot after the slots 0 to ${lastPlayerSlot} of the human player: ${used} of ${total} in use`;
+};
+
+/*
   Returns the reason why the entity cannot be copied to { tileI, tileJ, tileK }, or null when it can.
   Other parts of the level can name the source: the copy starts with no link, so nothing names the copy.
 */
@@ -360,8 +402,9 @@ export const checkClone = (bytes, ref, position, mapSize) => {
     checkEntity(bytes, ref) ??
     checkVehicleRelation(bytes, ref) ??
     checkCarried(bytes, ref) ??
+    checkBorder(position) ??
     checkTargetTile(bytes, position) ??
-    checkFreeSlot(bytes, ref.kind)
+    checkCloneSlot(bytes, ref)
   );
 };
 
@@ -372,7 +415,7 @@ const listClearedFields = (kind) => [...LINK_FIELD_OFFSETS[kind], ...(kind === K
   A slot has many bytes whose meaning is not known, so the copy keeps each byte of the source. Only these change:
   the position, the list links of the tile, and each field that names a different entity or a script, which gets 0
   like in a pedestrian of the game files that has no weapon, no vehicle and no script.
-  The copy goes to the lowest free slot of its kind and becomes the first entity of the list of its tile.
+  The copy goes to the slot of findCloneSlot and becomes the first entity of the list of its tile.
   The clone must pass checkClone.
 */
 export const cloneEntity = (bytes, ref, position, mapSize) => {
@@ -381,7 +424,7 @@ export const cloneEntity = (bytes, ref, position, mapSize) => {
   assert(reason === null, `Cannot clone ${ref.kind} ${ref.index}: ${reason}`);
 
   const cloned = bytes.slice();
-  const cloneRef = findFreeSlot(bytes, ref.kind);
+  const cloneRef = findCloneSlot(bytes, ref);
   const offset = entityOffset(cloneRef);
 
   cloned.copyWithin(offset, entityOffset(ref), entityOffset(ref) + entitySize(ref.kind));

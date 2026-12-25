@@ -183,7 +183,7 @@ describe("the weapons of the selected pedestrian", () => {
     const given = run(withPedestrian(), [{ type: EVENT_WEAPON_GIVE, subtype: 5 }]).state;
 
     assert.deepEqual(weaponsOf(given), [4, 6, 0]);
-    assert.equal(view(given).panels.weapons.items[2].text, "Weapon 0: uzi, ammunition 0");
+    assert.equal(view(given).panels.weapons.items[2].text, "Weapon 0: uzi, ammunition 0, full 49, range 7 tiles");
     assert.deepEqual(given.selection, PEDESTRIAN);
     assert.equal(undoSteps(given), 1);
     assert.deepEqual(weaponsOf(run(given, [UNDO]).state), [4, 6]);

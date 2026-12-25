@@ -22,6 +22,7 @@ const writeEntity = (bytes, array, slot, fields) => {
   writeUint16(bytes, base + 4, fields.tileI ?? 0);
   writeUint16(bytes, base + 6, fields.tileJ ?? 0);
   writeUint16(bytes, base + 8, fields.tileK ?? 0);
+  bytes[base + 10] = fields.flags ?? 0;
   writeUint16(bytes, base + 14, fields.baseAnim ?? 0);
   writeUint16(bytes, base + 16, fields.currentFrame ?? 0);
   writeUint16(bytes, base + 18, fields.currentAnim ?? 0);
@@ -120,6 +121,7 @@ describe("parseGame", () => {
       tileI: 15496,
       tileJ: 9144,
       tileK: 256,
+      flags: 5,
       baseAnim: 0x0123,
       currentFrame: 1683,
       currentAnim: 0x0456,
@@ -133,6 +135,7 @@ describe("parseGame", () => {
         tileI: 15496,
         tileJ: 9144,
         tileK: 256,
+        flags: 5,
         baseAnim: 0x0123,
         currentFrame: 1683,
         currentAnim: 0x0456,

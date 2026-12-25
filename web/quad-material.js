@@ -72,6 +72,8 @@ const TINT_FRAGMENT_SHADER = `
 
 const HIGHLIGHT_TINT = Object.freeze({ color: [1, 0.25, 0.85], strength: 0.55 });
 const WALKABLE_TINT = Object.freeze({ color: [0.2, 1, 0.35], strength: 0.45 });
+const ROAD_TINT = Object.freeze({ color: [1, 0.55, 0.1], strength: 0.5 });
+const GHOST_TINT = Object.freeze({ color: [0.25, 0.75, 1], strength: 0.6 });
 
 const createMaterial = ({ fragmentShader, testsDepth, writesDepth, uniforms = {} }) =>
   new ShaderMaterial({
@@ -89,11 +91,11 @@ const createMaterial = ({ fragmentShader, testsDepth, writesDepth, uniforms = {}
 
 export const createQuadMaterial = () => createMaterial({ fragmentShader: FRAGMENT_SHADER, testsDepth: true, writesDepth: true });
 
-const createTintMaterial = ({ color, strength }, testsDepth) =>
+const createTintMaterial = ({ color, strength }, testsDepth, writesDepth = false) =>
   createMaterial({
     fragmentShader: TINT_FRAGMENT_SHADER,
     testsDepth,
-    writesDepth: false,
+    writesDepth,
     uniforms: { tintColor: { value: new Vector3(...color) }, tintStrength: { value: strength } },
   });
 
@@ -107,6 +109,16 @@ export const createHighlightMaterial = () => createTintMaterial(HIGHLIGHT_TINT, 
   is on the pixels of the tile that no nearer tile and no entity hides. It must be drawn after the tiles and the entities.
 */
 export const createWalkableMaterial = () => createTintMaterial(WALKABLE_TINT, true);
+
+/*
+  Like createWalkableMaterial, with the colour of the road tiles that only agents and vehicles use
+*/
+export const createRoadMaterial = () => createTintMaterial(ROAD_TINT, true);
+
+/*
+  Draws its quads like the entities, with the depth of each one, and tinted: for the entities that the game does not draw
+*/
+export const createGhostMaterial = () => createTintMaterial(GHOST_TINT, true, true);
 
 /*
   The atlas has its first row at the top and the quad uv has v = 0 at the top, so the texture is not flipped.

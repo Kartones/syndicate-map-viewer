@@ -75,17 +75,17 @@ describe("moveEntity", () => {
   });
 
   it("takes the first entity out of a list: the table names the second one, which has no previous link", () => {
-    const moved = moveEntity(buildLevel(), PEDESTRIAN_0, { tileI: 0, tileJ: 0, tileK: 128 });
+    const moved = moveEntity(buildLevel(), PEDESTRIAN_0, { tileI: 256, tileJ: 256, tileK: 128 });
 
     assert.equal(readUint16(moved, tableEntryAt(3, 2)), 23596);
     assert.deepEqual(readLinks(moved, 56370), [26302, 0]);
     assert.deepEqual(readLinks(moved, 59076), [0, 23596]);
-    assert.equal(readUint16(moved, tableEntryAt(0, 0)), 2);
+    assert.equal(readUint16(moved, tableEntryAt(1, 1)), 2);
     assert.deepEqual(readLinks(moved, 32776), [0, 0]);
   });
 
   it("takes a middle entity out of a list: its neighbours link to each other", () => {
-    const moved = moveEntity(buildLevel(), VEHICLE_1, { tileI: 0, tileJ: 0, tileK: 128 });
+    const moved = moveEntity(buildLevel(), VEHICLE_1, { tileI: 256, tileJ: 256, tileK: 128 });
 
     assert.equal(readUint16(moved, tableEntryAt(3, 2)), 2);
     assert.deepEqual(readLinks(moved, 32776), [26302, 0]);
@@ -93,7 +93,7 @@ describe("moveEntity", () => {
   });
 
   it("takes the last entity out of a list: the one before it has no next link", () => {
-    const moved = moveEntity(buildLevel(), OBJECT_2, { tileI: 0, tileJ: 0, tileK: 128 });
+    const moved = moveEntity(buildLevel(), OBJECT_2, { tileI: 256, tileJ: 256, tileK: 128 });
 
     assert.deepEqual(readLinks(moved, 32776), [23596, 0]);
     assert.deepEqual(readLinks(moved, 56370), [0, 2]);
@@ -189,7 +189,7 @@ describe("checkMove", () => {
 
   it("accepts a move inside the map for an entity with correct links", () => {
     assert.equal(checkMove(buildLevel(), VEHICLE_1, sameTile, MAP_SIZE), null);
-    assert.equal(checkMove(buildLevel(), VEHICLE_1, { tileI: 127 * 256 + 255, tileJ: 95 * 256 + 255, tileK: 11 * 128 + 127 }, MAP_SIZE), null);
+    assert.equal(checkMove(buildLevel(), VEHICLE_1, { tileI: 126 * 256 + 255, tileJ: 94 * 256 + 255, tileK: 11 * 128 + 127 }, MAP_SIZE), null);
   });
 
   it("refuses a position outside the columns, the rows or the levels of the map", () => {
@@ -338,9 +338,9 @@ describe("a sequence of moves and deletes", () => {
 
     const steps = [
       (level) => moveEntity(level, VEHICLE_1, { tileI: 5 * 256, tileJ: 7 * 256, tileK: 0 }),
-      (level) => moveEntity(level, WEAPON_4, { tileI: 100, tileJ: 100, tileK: 300 }),
+      (level) => moveEntity(level, WEAPON_4, { tileI: 300, tileJ: 300, tileK: 300 }),
       (level) => deleteEntity(level, PEDESTRIAN_0),
-      (level) => moveEntity(level, OBJECT_2, { tileI: 100, tileJ: 200, tileK: 0 }),
+      (level) => moveEntity(level, OBJECT_2, { tileI: 300, tileJ: 400, tileK: 0 }),
       (level) => deleteEntity(level, WEAPON_4),
       (level) => moveEntity(level, VEHICLE_1, { tileI: 3 * 256, tileJ: 2 * 256, tileK: 0 }),
     ];
@@ -641,5 +641,125 @@ describe("checkMove for a pedestrian that carries weapons", () => {
     writeUint16(bytes, tableEntryAt(9, 9), 38386);
 
     assert.equal(checkMove(bytes, PEDESTRIAN_0, AWAY, MAP_SIZE), "weapon 4: it is also in the entity list of another tile");
+  });
+});
+
+describe("checkMove for a vehicle of a train", () => {
+  // Vehicle 3 (56454) follows vehicle 2 (56412, link 23638) through its field at +32. Both are on tile (9, 9).
+  const buildTrain = () => {
+    const bytes = buildLevel();
+
+    placeList(bytes, 9, 9, [vehicleAt(2), vehicleAt(3)], [VEHICLE, VEHICLE]);
+    writeUint16(bytes, 56454 + 32, 23638);
+
+    return bytes;
+  };
+  const target = { tileI: 20 * 256, tileJ: 20 * 256, tileK: 128 };
+
+  it("refuses the car and the vehicle in front of it, and names the other vehicle", () => {
+    const bytes = buildTrain();
+
+    assert.equal(checkMove(bytes, { kind: "vehicle", index: 3 }, target, MAP_SIZE), "it is part of a train: it follows vehicle 2");
+    assert.equal(checkMove(bytes, { kind: "vehicle", index: 2 }, target, MAP_SIZE), "it is part of a train: vehicle 3 follows it");
+    assert.equal(checkMove(bytes, VEHICLE_1, target, MAP_SIZE), null);
+  });
+
+  it("does not count a link of a slot that is not in use", () => {
+    const bytes = buildLevel();
+    writeUint16(bytes, 56454 + 32, 23596);
+
+    assert.equal(checkMove(bytes, VEHICLE_1, target, MAP_SIZE), null);
+  });
+});
+
+describe("the border of the map", () => {
+  const REASON = "the game moves an entity outside the columns 1 to 126 and the rows 1 to 94 to the other side of the map";
+  const at = (column, row) => ({ tileI: column * 256 + 128, tileJ: row * 256 + 128, tileK: 128 });
+
+  it("refuses a move to the columns 0 and 127 and to the rows 0 and 95", () => {
+    const bytes = buildLevel();
+
+    assert.deepEqual([at(0, 40), at(127, 40), at(40, 0), at(40, 95)].map((position) => checkMove(bytes, OBJECT_2, position, MAP_SIZE)), Array(4).fill(REASON));
+  });
+
+  it("accepts a move to the columns 1 and 126 and to the rows 1 and 94", () => {
+    const bytes = buildLevel();
+
+    assert.deepEqual([at(1, 1), at(126, 94), at(1, 94), at(126, 1)].map((position) => checkMove(bytes, OBJECT_2, position, MAP_SIZE)), Array(4).fill(null));
+  });
+
+  it("accepts a move inside the tile of an entity that is on the border already, and a move away from it", () => {
+    const bytes = buildEmptyLevel();
+    placeList(bytes, 0, 40, [objectAt(2)], [OBJECT]);
+
+    assert.equal(checkMove(bytes, OBJECT_2, { tileI: 10, tileJ: 40 * 256 + 10, tileK: 128 }, MAP_SIZE), null);
+    assert.equal(checkMove(bytes, OBJECT_2, at(1, 40), MAP_SIZE), null);
+    assert.equal(checkMove(bytes, OBJECT_2, at(0, 41), MAP_SIZE), REASON);
+  });
+
+  it("refuses a clone on the border", () => {
+    const bytes = buildLevel();
+
+    assert.deepEqual([at(0, 40), at(127, 40), at(40, 0), at(40, 95)].map((position) => checkClone(bytes, OBJECT_2, position, MAP_SIZE)), Array(4).fill(REASON));
+    assert.equal(checkClone(bytes, OBJECT_2, at(1, 1), MAP_SIZE), null);
+  });
+});
+
+describe("the slot of a cloned pedestrian", () => {
+  const target = { tileI: 20 * 256, tileJ: 20 * 256, tileK: 128 };
+  const PEDESTRIAN_9 = { kind: "pedestrian", index: 9 };
+
+  // Pedestrians in the slots 0, 1, 2 and 9. The slots 3 to 7 of the block of the human player are free.
+  const buildCrowd = () => {
+    const bytes = buildEmptyLevel();
+
+    placeList(bytes, 3, 2, [0, 1, 2, 9].map(pedestrianAt), [PED, PED, PED, PED]);
+
+    return bytes;
+  };
+
+  it("is never one of the slots 0 to 7 when the source is in a later slot: the first free slot from 8", () => {
+    const { ref } = cloneEntity(buildCrowd(), PEDESTRIAN_9, target, MAP_SIZE);
+
+    assert.deepEqual(ref, { kind: "pedestrian", index: 8 });
+  });
+
+  it("is never one of the slots 0 to 7 for a source in slot 8, the first slot after them", () => {
+    const bytes = buildCrowd();
+    placeList(bytes, 4, 4, [pedestrianAt(8)], [PED]);
+
+    assert.deepEqual(cloneEntity(bytes, { kind: "pedestrian", index: 8 }, target, MAP_SIZE).ref, { kind: "pedestrian", index: 10 });
+  });
+
+  it("goes after the source when the slot 8 is in use", () => {
+    const bytes = buildCrowd();
+    placeList(bytes, 4, 4, [pedestrianAt(8)], [PED]);
+
+    assert.deepEqual(cloneEntity(bytes, PEDESTRIAN_9, target, MAP_SIZE).ref, { kind: "pedestrian", index: 10 });
+  });
+
+  it("is the lowest free slot when the source is in the slots 0 to 7", () => {
+    assert.deepEqual(cloneEntity(buildCrowd(), { kind: "pedestrian", index: 2 }, target, MAP_SIZE).ref, { kind: "pedestrian", index: 3 });
+  });
+
+  it("is the lowest free slot for a vehicle, an object and a weapon", () => {
+    const bytes = buildEmptyLevel();
+    placeList(bytes, 3, 2, [vehicleAt(9)], [VEHICLE]);
+
+    assert.deepEqual(cloneEntity(bytes, { kind: "vehicle", index: 9 }, target, MAP_SIZE).ref, { kind: "vehicle", index: 0 });
+  });
+
+  it("refuses the clone when only slots of the block of the human player are free", () => {
+    const bytes = buildCrowd();
+
+    for (let slot = 8; slot < 256; slot++) {
+      bytes[pedestrianAt(slot) + 24] = PED;
+    }
+
+    assert.equal(
+      checkClone(bytes, PEDESTRIAN_9, target, MAP_SIZE),
+      "no free pedestrian slot after the slots 0 to 7 of the human player: 251 of 256 in use"
+    );
+    assert.equal(checkClone(bytes, { kind: "pedestrian", index: 2 }, target, MAP_SIZE), null);
   });
 });

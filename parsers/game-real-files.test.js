@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { DATA_FOLDER } from "../constants.js";
 import { parseSpriteAnims, parseSpriteFrames } from "./ani-parser.js";
 import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "./game-edit.js";
-import { checkEntityField, readEntityFields, setEntityField, turnsWithPicture } from "./game-fields.js";
+import { checkEntityField, describeTurn, readEntityFields, setEntityField } from "./game-fields.js";
 import { readLevelInfo, readViewLimits } from "./game-info.js";
 import { entityOffset, findReferences, readEntityList, readInventory, readPrev, validateLevelLinks } from "./game-links.js";
 import { checkRetarget, parseObjectives, setObjectiveTarget } from "./game-objectives.js";
@@ -215,7 +215,7 @@ describe("measurements of the 60 level files", { skip: skipTotals }, () => {
 
   it("7977 of the 8311 pedestrians follow the rule that turns the picture with the direction", () => {
     const animation = readAnimation();
-    const pedestrians = levels.flatMap((bytes) => parseGame(bytes).pedestrians.map((entity) => turnsWithPicture(bytes, entity, animation)));
+    const pedestrians = levels.flatMap((bytes) => parseGame(bytes).pedestrians.map((entity) => describeTurn(bytes, entity, animation).turnsPicture));
 
     assert.deepEqual([pedestrians.length, pedestrians.filter(Boolean).length], [8311, 7977]);
   });
@@ -309,13 +309,13 @@ describe("measurements of the 60 level files", { skip: skipTotals }, () => {
 
 describe("edits of the fields, weapons, scripts and objectives of the level files", { skip: skip || (!hasAnimation && "no animation file") }, () => {
   EDITED_FILES.forEach((name) => {
-    it(`${name}: a turn of each entity and the turn back give the original bytes, with no new violation`, () => {
+    it(`${name}: a turn of each pedestrian and the turn back give the original bytes, with no new violation`, () => {
       const bytes = readLevel(name);
       const animation = readAnimation();
       const before = describeViolations(bytes);
-      const entities = listEntities(bytes).filter((entity) => entity.orientation <= 255 && checkEntityField(bytes, toRef(entity), "direction", 0) === null);
+      const entities = parseGame(bytes).pedestrians.filter((entity) => entity.orientation <= 255 && checkEntityField(bytes, toRef(entity), "direction", 0) === null);
 
-      assert.ok(entities.length > 20);
+      assert.ok(entities.length > 10);
 
       entities.forEach((entity) => {
         const label = `${entity.kind} ${entity.index}`;
@@ -330,7 +330,7 @@ describe("edits of the fields, weapons, scripts and objectives of the level file
     it(`${name}: a turn of a pedestrian that follows the rule gives it a frame of its new animation`, () => {
       const bytes = readLevel(name);
       const animation = readAnimation();
-      const followers = parseGame(bytes).pedestrians.filter((entity) => turnsWithPicture(bytes, entity, animation));
+      const followers = parseGame(bytes).pedestrians.filter((entity) => describeTurn(bytes, entity, animation).turnsPicture);
 
       assert.ok(followers.length > 5);
 
@@ -351,10 +351,13 @@ describe("edits of the fields, weapons, scripts and objectives of the level file
       });
     });
 
-    it(`${name}: a change of the health of each entity and the change back give the original bytes`, () => {
+    it(`${name}: a change of the health of each entity, but a vehicle that the game resets, and the change back give the original bytes`, () => {
       const bytes = readLevel(name);
+      const entities = listEntities(bytes).filter((entity) => checkEntityField(bytes, toRef(entity), "health", 1) === null);
 
-      listEntities(bytes).forEach((entity) => {
+      assert.ok(entities.length > 20);
+
+      entities.forEach((entity) => {
         const { health } = readEntityFields(bytes, entity);
         const changed = setEntityField(bytes, toRef(entity), "health", health === 1 ? 2 : 1);
 

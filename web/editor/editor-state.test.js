@@ -336,10 +336,10 @@ describe("entity keys", () => {
   const withVehicle = () => run(start(), [useTool("entities"), ...click(ON_VEHICLE)]).state;
 
   it("nudge and raise move the selected entity, one undo step for each key", () => {
-    const events = [action("entity-nudge", { tileI: 32, tileJ: 0 }), action("entity-nudge", { tileI: 0, tileJ: -256 }), action("entity-raise", { tileK: -128 })];
+    const events = [action("entity-nudge", { tileI: 32, tileJ: 0 }), action("entity-nudge", { tileI: 0, tileJ: 256 }), action("entity-raise", { tileK: -128 })];
     const state = run(withVehicle(), events).state;
 
-    assert.deepEqual(positionOf(state, VEHICLE), [416, 128, 0]);
+    assert.deepEqual(positionOf(state, VEHICLE), [416, 640, 0]);
     assert.equal(state.history.past.length, 3);
   });
 

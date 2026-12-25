@@ -31,13 +31,14 @@ import {
 import { describeEditor } from "./editor-view.js";
 import { isDirty } from "./history.js";
 import { buildTileOpacity } from "./picking.js";
-import { findEraseTile } from "./tools/tile-tools.js";
+import { findEraseTile, findOpenAirTile } from "./tools/tile-tools.js";
 
 const firstVisibleTile = (tiles, emptyTiles) => tiles.keys().find((tileNumber) => !emptyTiles.has(tileNumber)) ?? 0;
 
 /*
   What the tools and the checks need from the loaded tile set: the tile types of COL01.DAT or null, the opacity
-  masks for picking, the tile that Erase writes and the fully transparent tiles, as a Set and as a sorted list
+  masks for picking, the two tiles that Erase writes (no floor, and open air) and the fully transparent tiles, as a
+  Set and as a sorted list
 */
 export const createEditorContext = (tiles, tileTypes) => {
   const emptyTiles = findEmptyTiles(tiles);
@@ -46,6 +47,7 @@ export const createEditorContext = (tiles, tileTypes) => {
     tileTypes,
     tileOpacity: buildTileOpacity(tiles),
     eraseTile: findEraseTile(emptyTiles),
+    openAirTile: findOpenAirTile(emptyTiles),
     emptyTiles,
     transparentTiles: [...emptyTiles].sort((a, b) => a - b),
     firstVisibleTile: firstVisibleTile(tiles, emptyTiles),

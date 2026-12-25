@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { filterEntities, formatLevelSlice, isPositionShown, stepMaxLevel } from "./display-options.js";
+import { Map as TileMap } from "../entities/map.js";
+import { filterEntities, formatLevelSlice, isPositionShown, splitByGameDrawing, stepMaxLevel } from "./display-options.js";
 
 const MAP = { ySize: 12 };
 const ENTITIES = [
@@ -57,5 +58,24 @@ describe("formatLevelSlice", () => {
   it("names the shown levels", () => {
     assert.equal(formatLevelSlice(11, MAP), "Levels 0..11 (all)");
     assert.equal(formatLevelSlice(3, MAP), "Levels 0..3");
+  });
+});
+
+describe("splitByGameDrawing", () => {
+  // 2 columns, 1 row and 2 levels. The column 1 holds a tile 4 at level 1.
+  const map = new TileMap(2, 2, 1, [[5, 3], [5, 4]]);
+  const walker = { kind: "pedestrian", index: 0, tileI: 100, tileJ: 100, tileK: 128, flags: 4 };
+  const inside = { kind: "pedestrian", index: 1, tileI: 300, tileJ: 100, tileK: 128, flags: 4 };
+  const driver = { kind: "pedestrian", index: 2, tileI: 100, tileJ: 100, tileK: 128, flags: 5 };
+  const window37 = { kind: "object", index: 3, tileI: 100, tileJ: 100, tileK: 128, flags: 7 };
+
+  it("separates the entities that the game draws from the ones in a tile 4 and the ones with the flag", () => {
+    assert.deepEqual(splitByGameDrawing([walker, inside, driver, window37], map), { drawn: [walker], hidden: [inside, driver, window37] });
+  });
+
+  it("follows the map: an entity is drawn again when its tile is no longer a tile 4", () => {
+    const open = new TileMap(2, 2, 1, [[5, 3], [5, 3]]);
+
+    assert.deepEqual(splitByGameDrawing([walker, inside], open), { drawn: [walker, inside], hidden: [] });
   });
 });

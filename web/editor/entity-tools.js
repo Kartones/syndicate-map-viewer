@@ -1,7 +1,7 @@
-import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "../../parsers/game-edit.js";
+import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, findCloneSlot, moveEntity } from "../../parsers/game-edit.js";
 import { checkEntityField, setEntityField } from "../../parsers/game-fields.js";
-import { KIND_PEDESTRIAN, KIND_WEAPON, LAST_PLAYER_SLOT, PEDESTRIAN_GROUP_AGENT } from "../../parsers/game-layout.js";
-import { countSlots, findFreeSlot } from "../../parsers/game-links.js";
+import { KIND_PEDESTRIAN, KIND_WEAPON, LAST_PLAYER_SLOT, PEDESTRIAN_GROUP_AGENT, PEDESTRIAN_SLOTS_PER_PLAYER } from "../../parsers/game-layout.js";
+import { countSlots } from "../../parsers/game-links.js";
 import { checkRetarget, setObjectiveTarget } from "../../parsers/game-objectives.js";
 import { checkWalkPoint, setWalkPoint } from "../../parsers/game-scripts.js";
 import { checkGiveWeapon, checkRemoveWeapon, giveWeapon, listCarriedWeapons, removeWeapon } from "../../parsers/game-weapons.js";
@@ -55,9 +55,9 @@ export const planMove = (level, mapSize, ref, position) =>
 
 export const planDelete = (level, ref) => plan(level, checkDelete(level, ref), () => deleteEntity(level, ref));
 
-// animation is the animation tables of the scene, for the picture of a pedestrian that turns, or null
+// animation is the animation tables of the scene, for the picture of an entity that turns, or null
 export const planField = (level, ref, field, value, animation) =>
-  plan(level, checkEntityField(level, ref, field, value), () => setEntityField(level, ref, field, value, animation));
+  plan(level, checkEntityField(level, ref, field, value, animation), () => setEntityField(level, ref, field, value, animation));
 
 export const planGiveWeapon = (level, ref, subtype) =>
   plan(level, checkGiveWeapon(level, ref, subtype), () => giveWeapon(level, ref, subtype).bytes);
@@ -120,18 +120,21 @@ export const planClone = (level, mapSize, entity) => {
   return { level: bytes, ref, reason: null };
 };
 
-// An agent in a slot of the players and a different pedestrian in a later slot are normal in the game files
-const describeSlotNote = (isAgent, slot) => (isAgent === slot <= LAST_PLAYER_SLOT ? null : cloneSlotNote(slot, isAgent));
+/*
+  A clone has a note in two cases. Its slot is in the block of the human player, where the game keeps only the
+  squad: this is possible only for a source of that block. Or it is an agent in a slot after the slots of the players.
+*/
+const needsSlotNote = (isAgent, slot) => slot < PEDESTRIAN_SLOTS_PER_PLAYER || (isAgent && slot > LAST_PLAYER_SLOT);
 
 /*
-  A note about the slot that a clone of the entity gets, or null: a clone goes to the lowest free slot, which is a
-  slot of the players for a pedestrian that is not an agent, or not such a slot for an agent. The editor does not
-  refuse the clone. entity is a parsed entity: a pedestrian has a group.
+  A note about the slot that a clone of the entity gets, or null (see findCloneSlot in parsers/game-edit.js). The
+  editor does not refuse the clone. entity is a parsed entity: a pedestrian has a group.
 */
 export const describeCloneSlot = (level, entity) => {
-  const slot = entity.kind === KIND_PEDESTRIAN ? findFreeSlot(level, KIND_PEDESTRIAN) : null;
+  const slot = entity.kind === KIND_PEDESTRIAN ? findCloneSlot(level, entity) : null;
+  const hasNote = slot !== null && needsSlotNote(entity.group === PEDESTRIAN_GROUP_AGENT, slot.index);
 
-  return slot === null ? null : describeSlotNote(entity.group === PEDESTRIAN_GROUP_AGENT, slot.index);
+  return hasNote ? cloneSlotNote(slot.index) : null;
 };
 
 export const formatSlotUsage = (level, kind) => {

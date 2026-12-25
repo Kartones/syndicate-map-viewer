@@ -2,7 +2,7 @@ import { OrthographicCamera, Scene, Vector2, WebGLRenderer } from "three";
 
 import { createOverlayLayer } from "./overlay-layer.js";
 import { createQuadLayer } from "./quad-layer.js";
-import { createHighlightMaterial, createWalkableMaterial } from "./quad-material.js";
+import { createGhostMaterial, createHighlightMaterial, createRoadMaterial, createWalkableMaterial } from "./quad-material.js";
 import { snapViewToPixels } from "./view-state.js";
 
 const BACKGROUND_COLOR = 0x000000;
@@ -44,16 +44,19 @@ export const createMapRenderer = (canvas) => {
   const scene = new Scene();
   const tiles = createQuadLayer();
   const entities = createQuadLayer();
+  const ghosts = createQuadLayer(createGhostMaterial());
   const walkable = createQuadLayer(createWalkableMaterial());
+  const roads = createQuadLayer(createRoadMaterial());
   const highlight = createQuadLayer(createHighlightMaterial());
   const selection = createQuadLayer(createHighlightMaterial());
   const overlay = createOverlayLayer();
 
   walkable.mesh.renderOrder = WALKABLE_RENDER_ORDER;
+  roads.mesh.renderOrder = WALKABLE_RENDER_ORDER;
   highlight.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
   selection.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
   renderer.setClearColor(BACKGROUND_COLOR);
-  scene.add(tiles.mesh, entities.mesh, walkable.mesh, highlight.mesh, selection.mesh, ...overlay.objects);
+  scene.add(tiles.mesh, entities.mesh, ghosts.mesh, walkable.mesh, roads.mesh, highlight.mesh, selection.mesh, ...overlay.objects);
 
   const resize = (width, height, pixelRatio) => {
     renderer.setPixelRatio(pixelRatio);
@@ -62,7 +65,7 @@ export const createMapRenderer = (canvas) => {
 
   const render = (view) => {
     updateCameraFrustum(camera, renderer, view);
-    updateCameraDepth(camera, Math.max(tiles.getMaxDepth(), entities.getMaxDepth()));
+    updateCameraDepth(camera, Math.max(tiles.getMaxDepth(), entities.getMaxDepth(), ghosts.getMaxDepth()));
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   };
@@ -70,5 +73,5 @@ export const createMapRenderer = (canvas) => {
   // The view that render() uses: the centre moves less than one pixel so that the source pixels stay crisp
   const getDrawnView = (view) => snapView(renderer, view);
 
-  return { tiles, entities, walkable, highlight, selection, overlay, resize, render, getDrawnView };
+  return { tiles, entities, ghosts, walkable, roads, highlight, selection, overlay, resize, render, getDrawnView };
 };

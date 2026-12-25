@@ -85,7 +85,8 @@ The address accepts parameters that set the first view, for example `http://127.
 - Scripts: the All scripts checkbox draws the script of each pedestrian. Without it, the editor draws only the script of the selected pedestrian. The level slice also hides the markers and the rings above it.
 - Minimap: the panel at the bottom shows the map from above. Click or drag on it to move the view. The white shape is the part of the ground that the window shows. Each dot is an entity.
 - Go to: type a column and a row, such as `64,48`, and press `Enter`. A third number is the level. Type an entity, such as `pedestrian 8`, to select it and to show it.
-- Walkable: this checkbox tints the tiles where a pedestrian can stand. The rule comes from the libsyndicate documentation and is not verified in the game. In the game files, 95% of the pedestrians stand on such a tile. The checkbox needs `COL01.DAT`.
+- Walkable: this checkbox tints the tiles where a pedestrian can stand, in green. The rule is the floor function from the code of the game. The road tiles are orange: only agents and vehicles use them. In the game files, 98% of the pedestrians stand on a floor of this function. The checkbox needs `COL01.DAT`.
+- Hidden in the game: this checkbox draws the entities that the game does not draw, with a blue tint. The game does not draw an entity that is in a tile 4, and an entity with the "not drawn" flag, such as a driver or a passenger. Without the checkbox, the editor hides them like the game, and you cannot select them.
 - Animate: this checkbox plays the animation of each entity, with 250 ms for each frame. The speed of the game is not known. A click still uses the frame of the level file.
 - View limits: this checkbox draws the limits of the view position of the level on the map and on the minimap. The game does not scroll the view outside these limits. The visible area is larger than this rectangle by the size of the screen.
 
@@ -99,9 +100,9 @@ The panel on the right shows the 256 tiles. Click a tile to select it. Then use 
 - Inspect (`I`): shows what is under the pointer. It changes nothing.
 - Paint (`P`): replaces the tile under the pointer with the selected tile. Drag to paint more tiles.
 - Stack (`S`): puts the selected tile one level above the tile under the pointer. It does nothing on the highest level.
-- Erase (`E`): replaces the tile under the pointer with tile 0. Drag to erase more tiles.
+- Erase (`E`): erases the tile under the pointer. It writes tile 3 (open air) when the tile above is tile 3 or the map ends there. At level 0 and in each other case it writes tile 0 (no floor). Drag to erase more tiles.
 - Eyedropper (`D`): selects the tile number of the tile under the pointer.
-- Fill (`F`): drag from one tile to a second tile. The tool fills the rectangle of columns between them with the selected tile, at the level of the first tile. With `Shift` it fills with tile 0.
+- Fill (`F`): drag from one tile to a second tile. The tool fills the rectangle of columns between them with the selected tile, at the level of the first tile. With `Shift` it erases that level of the rectangle, like Erase.
 - Block (`B`): drag a rectangle of columns to copy their stacks, with all the levels. Then each click stamps the copy with its top left column at the pointer. `Escape` drops the copy. Use this tool to copy a building. The tool does not copy entities, and the copy is lost when the page loads again.
 
 A click goes through the transparent part of a tile and hits the tile behind it. The status bar shows the column, the row, the level, the tile number and the tile type of the tile under the pointer. The tile type comes from `COL01.DAT`.
@@ -109,7 +110,7 @@ A click goes through the transparent part of a tile and hits the tile behind it.
 Limits of tile editing:
 
 - The game has 256 tiles and all the numbers are in use. You cannot add a new tile image.
-- Five tiles are fully transparent (0 to 4), and the game treats them in different ways. Tile 0 has no floor, tile 3 is open air, and the game does not draw an entity that is in a tile 4, which is the inside of a building. Erase writes tile 0. To write a different one, select it and use Paint.
+- Five tiles are fully transparent (0 to 4), and the game treats them in different ways. Tile 0 has no floor, tile 1 is a floor for trains, tile 2 is an invisible floor, tile 3 is open air, and the game does not draw an entity that is in a tile 4. The tile palette shows the number of each of these tiles, and its hint tells what the game does with it.
 - The size of a map is fixed: 128 columns, 96 rows and 12 levels for each map of the game.
 
 #### How to edit entities
@@ -118,7 +119,7 @@ Select the Entities tool (`N`) and click an entity of the level. The selection b
 
 - Move: drag the entity. It moves at its altitude. The arrow keys move it 32 units along a tile axis, and one whole tile with `Shift`. One tile is 256 units.
 - Change the altitude: `PageUp` and `PageDown` move the entity one level up or down.
-- Clone: the Clone button, the `C` key, or `Ctrl` or `Cmd` + `D`, puts a copy on a tile next to the entity and selects the copy.
+- Clone: the Clone button, the `C` key, or `Ctrl` or `Cmd` + `D`, puts a copy on a tile next to the entity and selects the copy. A copy of a pedestrian never goes to the slots 0 to 7, unless its source is in one of them. The game deletes the pedestrians of these slots that are not in the squad.
 - Delete: the Delete button, or the `Delete` or `Backspace` key.
 - Clear the selection: `Escape`.
 
@@ -128,7 +129,8 @@ The level file connects its entities with links. The editor refuses an edit that
 
 - Delete an entity that something in the level names. Examples are a pedestrian that owns a weapon, a pedestrian that is the target of an objective, and a vehicle that a script names.
 - Move or clone a pedestrian that is inside a vehicle, and a vehicle that carries a pedestrian.
-- Move or clone an entity to a position outside the map.
+- Move or clone an entity to a position outside the map, or to the border columns 0 and 127 and the border rows 0 and 95. The game moves an entity on the border to the other side of the map.
+- Move or turn one vehicle of a train.
 - Clone when the level has no free slot for the kind. A level holds 256 pedestrians, 64 vehicles and 400 objects. `GAME50.DAT` has no free pedestrian slot.
 - Edit an entity whose links in the original file are not consistent. Ten of the 60 level files have such entities.
 
@@ -141,18 +143,18 @@ Limits of entity editing:
 
 The panels on the left show the objectives of the level, the fields, the weapons and the script of the selected entity, and the level information. Click the title of a panel to close it or to open it.
 
-- Direction: click one of the 8 direction buttons, or type a number from 0 to 255 for a full turn. A pedestrian turns its picture. A vehicle, an object and a weapon keep their picture, because no rule for their picture is known.
-- Health: type a number. The editor accepts only the range that the game files use: -13 to 20 for a pedestrian, -1 to 600 for a vehicle, -2 to 100 for an object, and 0 to 9999 for the ammunition of a weapon.
-- Weapons: the Give button adds a copy of a weapon that a pedestrian of the level carries. The Remove button deletes a weapon. A pedestrian carries 6 weapons at most, which is the largest number in the game files. The editor does not remove the weapon that a pedestrian holds.
+- Direction: click a direction button or type a number. A pedestrian has 8 directions and takes 0 to 255. A vehicle has 4 directions (0, 64, 128, 192). An object such as a door or a window has 2 pictures. The editor writes the animation and the frame that the game uses for the direction, so the picture turns. A weapon, a traffic light, a tree and a vehicle of a train do not turn.
+- Health: type a number. The editor accepts only the range that the game files use: -13 to 20 for a pedestrian, -2 to 100 for an object, and 0 to 9999 for the ammunition of a weapon. The health of a vehicle is read-only, because the game sets it from the subtype when the level starts. The game also sets the health and the weapons of each agent of a computer player, and the panel says so.
+- Weapons: the Give button adds a copy of a weapon that a pedestrian of the level carries. The Remove button deletes a weapon. A pedestrian carries 8 weapons at most, which is the limit in the code of the game. The game files use 6 at most. The editor does not remove the weapon that a pedestrian holds. The panel shows the range and the full ammunition of each weapon, from the table of the game program.
 - Script: a script is the list of steps that a pedestrian follows, for example "walk to this point" and "use this vehicle". The map shows the steps that have a position as markers with lines between them. Select the Entities tool and drag a yellow marker to move a walk point. No other part of a script can change.
-- Objectives: an objective is a target of the mission, for example a pedestrian to kill. A red ring on the map shows each target. Click a target in the panel to select it and to show it in the center of the view. The Set target button makes the selected entity the target, if it is of the same kind as the old target.
+- Objectives: an objective is a target of the mission, for example a pedestrian to kill. A red ring on the map shows each target. Each objective shows the rule that completes it. Click a target in the panel to select it and to show it in the center of the view. The Set target button makes the selected entity the target, if it is of the same kind as the old target.
 
 Limits of the level data:
 
 - The editor cannot add or remove a step of a script or an objective.
 - The names of the step types come from the code of the game. A script repeats from its first step.
 - Level info: this panel shows the setup of the computer players and the number of task records in use. It is closed at the start, and the editor does not change these values.
-- The names of the vehicles and of the groups come from FreeSynd. The names of the weapons and the objectives in the panels come from the libsyndicate documentation. The entity panel also shows the name of the subtype of a vehicle or an object.
+- The names of the vehicles and of the groups come from FreeSynd. The names of the weapons, the objectives, the step types and the states of a vehicle come from the code of the game.
 - No change was tested in the game.
 
 #### Undo and save

@@ -11,6 +11,21 @@ const columnIndexOf = (map, { x, z }) => x + z * map.xSize;
 
 export const getTile = (map, position) => map.tilesData[columnIndexOf(map, position)][position.y];
 
+const GROUND_LEVEL = 0;
+
+/*
+  The tile that an erase writes at a position. The code of the game treats two transparent tiles in different
+  ways (see doc/level-file-research.md): tile 3 is open air, and tile 0 is a tile with no floor. In the 59 maps of
+  the game, 99.9% of the tiles 3 have a tile 3 or the top of the map above them, and no tile 3 is at level 0. So the
+  erase writes openAirTile when the tile above is openAirTile or the position is at the highest level, and not at
+  level 0. In each other case it writes eraseTile, the tile with no floor.
+*/
+export const chooseEraseTile = (map, { x, y, z }, eraseTile, openAirTile) => {
+  const isUnderOpenAir = y === map.ySize - 1 || getTile(map, { x, y: y + 1, z }) === openAirTile;
+
+  return y > GROUND_LEVEL && isUnderOpenAir ? openAirTile : eraseTile;
+};
+
 /*
   Returns a new map with one tile changed. The new map shares the stacks of the other columns with the old map,
   and the changed column gets its own copy of the stack, so no other column and no older map changes.

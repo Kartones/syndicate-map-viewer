@@ -38,8 +38,8 @@ export const isEditTool = (toolId) => findTool(toolId).isEditTool;
 /*
   The map after the tile change of a tool for a picked tile, or the same map for no change
 */
-export const applyTool = (toolId, map, pickedTile, selectedTile, eraseTile) => {
-  const edit = pickedTile === null ? null : findTool(toolId).edit(map, pickedTile, selectedTile, eraseTile);
+export const applyTool = (toolId, map, pickedTile, selectedTile, eraseTile, openAirTile = eraseTile) => {
+  const edit = pickedTile === null ? null : findTool(toolId).edit(map, pickedTile, selectedTile, eraseTile, openAirTile);
 
   return edit === null ? map : setTile(map, edit.position, edit.tileNumber);
 };

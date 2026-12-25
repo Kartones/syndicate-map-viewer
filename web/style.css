@@ -343,3 +343,9 @@ body:not([data-tool="inspect"]) #viewport {
   padding-left: 0;
   list-style: none;
 }
+
+/* The rule that completes an objective, under its line */
+.objective-rule {
+  flex-basis: 100%;
+  color: #aaa;
+}

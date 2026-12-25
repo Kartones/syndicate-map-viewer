@@ -16,8 +16,8 @@ import {
 } from "../test-support/game-level.js";
 import { checkLevel } from "./game-checks.js";
 
-// The type of the tiles 0 to 2: None, Ground, Wall
-const TILE_TYPES = [0, 5, 10];
+// The type of the tiles 0 to 5: none, ground, wall, a slope that rises along the rows, none (the tile 4), ground
+const TILE_TYPES = [0, 5, 10, 2, 0, 5];
 const GROUND = [1, 0, 0];
 const WALL = [2, 2, 0];
 
@@ -27,12 +27,12 @@ const buildMap = () => new TileMap(4, 3, 4, Array.from({ length: 16 }, (_, index
 /*
   Pedestrian 0 on the tile (1, 1) carries weapon 0. Its script starts with a walk to the half tile x 4, z 2.
   Each entity is at the centre of its tile at altitude 128, which is on the tile of level 0.
-  The pedestrians 0 to 7 are agents (group 2), like in each game file. The pedestrians 1 to 7 are on the tile (0, 0).
+  The pedestrians 0 to 7 are agents (group 2), like in each game file. The pedestrians 1 to 7 are on the tile (1, 2).
 */
 const buildLevel = () => {
   const bytes = buildEmptyLevel();
 
-  placeAgents(bytes, 0, 0, [1, 2, 3, 4, 5, 6, 7]);
+  placeAgents(bytes, 1, 2, [1, 2, 3, 4, 5, 6, 7]);
   placeList(bytes, 1, 1, [weaponAt(0), pedestrianAt(0)], [4, 1]);
   bytes[pedestrianAt(0) + 28] = 2;
   armPedestrian(bytes, pedestrianAt(0), [weaponAt(0)]);
@@ -127,7 +127,7 @@ describe("checkLevel: the positions", () => {
     assert.deepEqual(findingsOf(check(bytes), "outside-map"), []);
   });
 
-  it("tells, as information, which pedestrian stands on a tile that is not a floor", () => {
+  it("tells, as information, which pedestrian does not stand on a floor by the floor function of the game", () => {
     const bytes = buildLevel();
     placeList(bytes, 2, 2, [pedestrianAt(1)], [1]);
     const [finding] = findingsOf(check(bytes), "not-walkable");
@@ -135,20 +135,100 @@ describe("checkLevel: the positions", () => {
     assert.deepEqual(finding, {
       category: "not-walkable",
       severity: "info",
-      text: "pedestrian 1 stands on a tile that is not a floor by the libsyndicate rule: tile 2, 2, level 0",
+      text: "pedestrian 1 does not stand on a floor by the floor function of the game code: tile 2, 2, altitude 128, floor at 256",
       ref: { kind: "pedestrian", index: 1 },
     });
   });
 
-  it("does not check the floor of a pedestrian inside a vehicle, and of no pedestrian without the tile types", () => {
-    const bytes = buildLevel();
-    placeList(bytes, 2, 2, [pedestrianAt(1), vehicleAt(0)], [1, 2]);
-    writeUint16(bytes, pedestrianAt(1) + 36, linkTo(vehicleAt(0)));
-    const onWall = buildLevel();
-    placeList(onWall, 2, 2, [pedestrianAt(1)], [1]);
+  it("uses the exact position of a pedestrian on a slope", () => {
+    const slopeMap = new TileMap(4, 3, 4, Array.from({ length: 16 }, (_, index) => (index === 10 ? [1, 3, 0] : GROUND)));
+    const onSlope = (tileJ, tileK) => {
+      const bytes = buildLevel();
 
-    assert.deepEqual(findingsOf(check(bytes), "not-walkable"), []);
-    assert.deepEqual(findingsOf(checkLevel(onWall, { map: buildMap(), tileTypes: null, loaded: onWall }), "not-walkable"), []);
+      placeList(bytes, 2, 2, [pedestrianAt(1)], [1]);
+      writeUint16(bytes, pedestrianAt(1) + 6, tileJ);
+      writeUint16(bytes, pedestrianAt(1) + 8, tileK);
+
+      return textsOf(checkLevel(bytes, { map: slopeMap, tileTypes: TILE_TYPES, loaded: bytes }), "not-walkable");
+    };
+
+    assert.deepEqual(onSlope(2 * 256 + 100, 128 + 50), []);
+    assert.deepEqual(onSlope(2 * 256 + 100, 128 + 60), [
+      "info: pedestrian 1 does not stand on a floor by the floor function of the game code: tile 2, 2, altitude 188, floor at 178",
+    ]);
+  });
+
+  it("does not check a pedestrian that the game does not draw or that is not active, and no pedestrian without the tile types", () => {
+    const onWall = (flags) => {
+      const bytes = buildLevel();
+
+      placeList(bytes, 2, 2, [pedestrianAt(1)], [1]);
+      bytes[pedestrianAt(1) + 10] = flags;
+
+      return bytes;
+    };
+
+    assert.deepEqual([5, 12, 13].map((flags) => findingsOf(check(onWall(flags)), "not-walkable").length), [0, 0, 0]);
+    assert.equal(findingsOf(check(onWall(4)), "not-walkable").length, 1);
+    assert.deepEqual(findingsOf(checkLevel(onWall(4), { map: buildMap(), tileTypes: null, loaded: onWall(4) }), "not-walkable"), []);
+  });
+
+  it("warns about each entity on the border columns and rows of the map, and not about a carried weapon", () => {
+    const bytes = buildLevel();
+    placeList(bytes, 0, 3, [weaponAt(1), pedestrianAt(1)], [4, 1]);
+    armPedestrian(bytes, pedestrianAt(1), [weaponAt(1)]);
+    placeList(bytes, 2, 0, [vehicleAt(0)], [2]);
+    const report = check(bytes);
+
+    assert.deepEqual(textsOf(report, "border"), [
+      "warning: pedestrian 1 is on the border of the map, tile 0, 3. The game moves an entity outside the columns 1 to 126 and the rows 1 to 94 to the other side of the map.",
+      "warning: vehicle 0 is on the border of the map, tile 2, 0. The game moves an entity outside the columns 1 to 126 and the rows 1 to 94 to the other side of the map.",
+    ]);
+    assert.deepEqual(findingsOf(report, "border")[0].ref, { kind: "pedestrian", index: 1 });
+  });
+
+  it("does not name an entity outside the map as an entity on the border", () => {
+    const bytes = buildLevel();
+    placeList(bytes, 127, 1, [vehicleAt(0)], [2]);
+
+    assert.deepEqual(findingsOf(check(bytes), "border"), []);
+    assert.equal(findingsOf(check(bytes), "outside-map").length, 1);
+  });
+});
+
+describe("checkLevel: the entities in a tile 4", () => {
+  // The column (2, 2) holds the ground and two tiles 4 above it
+  const hidingMap = new TileMap(4, 3, 4, Array.from({ length: 16 }, (_, index) => (index === 10 ? [1, 4, 4] : GROUND)));
+  const checkHiding = (bytes) => checkLevel(bytes, { map: hidingMap, tileTypes: TILE_TYPES, loaded: bytes });
+
+  it("counts them in one line of information, by kind", () => {
+    const bytes = buildLevel();
+    placeList(bytes, 2, 2, [weaponAt(5), pedestrianAt(1), pedestrianAt(2)], [4, 1, 1]);
+
+    assert.deepEqual(findingsOf(checkHiding(bytes), "hidden-tile"), [
+      {
+        category: "hidden-tile",
+        severity: "info",
+        text: "3 entities are in a tile 4, where the game does not draw them: 2 pedestrians, 1 weapon",
+        ref: null,
+      },
+    ]);
+  });
+
+  it("does not count an entity that the game does not draw for its flags, and says nothing with no such entity", () => {
+    const bytes = buildLevel();
+    placeList(bytes, 2, 2, [pedestrianAt(1)], [1]);
+    bytes[pedestrianAt(1) + 10] = 5;
+
+    assert.deepEqual(findingsOf(checkHiding(bytes), "hidden-tile"), []);
+    assert.deepEqual(findingsOf(checkHiding(buildLevel()), "hidden-tile"), []);
+  });
+
+  it("uses singular words for one entity", () => {
+    const bytes = buildLevel();
+    placeList(bytes, 2, 2, [vehicleAt(3)], [2]);
+
+    assert.equal(findingsOf(checkHiding(bytes), "hidden-tile")[0].text, "1 entity is in a tile 4, where the game does not draw it: 1 vehicle");
   });
 });
 
@@ -209,15 +289,23 @@ describe("checkLevel: the weapons", () => {
     assert.deepEqual(finding.ref, { kind: "pedestrian", index: 0 });
   });
 
-  it("warns about a pedestrian with more than 6 weapons", () => {
+  const buildArmed = (count) => {
     const bytes = buildEmptyLevel();
-    const weapons = [0, 1, 2, 3, 4, 5, 6].map(weaponAt);
+    const weapons = Array.from({ length: count }, (_, slot) => weaponAt(slot));
 
-    placeList(bytes, 1, 1, [...weapons, pedestrianAt(0)], [4, 4, 4, 4, 4, 4, 4, 1]);
-    armPedestrian(bytes, pedestrianAt(0), weapons);
+    placeList(bytes, 1, 1, [...weapons, pedestrianAt(0)], [...weapons.map(() => 4), 1]);
 
-    assert.deepEqual(textsOf(check(bytes), "weapon-count"), ["warning: pedestrian 0 carries 7 weapons. The game files have 6 at most."]);
-    assert.deepEqual(textsOf(check(armPedestrian(bytes, pedestrianAt(0), weapons.slice(0, 6))), "weapon-count"), []);
+    return armPedestrian(bytes, pedestrianAt(0), weapons);
+  };
+
+  it("warns about a pedestrian with more than 8 weapons, the limit of the game code", () => {
+    assert.deepEqual(textsOf(check(buildArmed(9)), "weapon-count"), ["warning: pedestrian 0 carries 9 weapons. The game code permits 8."]);
+  });
+
+  it("tells, as information, about a pedestrian with 7 or 8 weapons, and says nothing for 6", () => {
+    assert.deepEqual(textsOf(check(buildArmed(7)), "weapon-count"), ["info: pedestrian 0 carries 7 weapons. The game code permits 8, and the game files have 6 at most."]);
+    assert.deepEqual(textsOf(check(buildArmed(8)), "weapon-count"), ["info: pedestrian 0 carries 8 weapons. The game code permits 8, and the game files have 6 at most."]);
+    assert.deepEqual(textsOf(check(buildArmed(6)), "weapon-count"), []);
   });
 });
 
