@@ -100,39 +100,91 @@ Class X for the use of each byte, class A for the values.
 
 | Offset | Content | Values in the 60 files |
 | --- | --- | --- |
-| 114082 | Number of players. Player `p` owns the pedestrian slots `8p` to `8p + 7` | 0 to 8 |
-| 114083 | The number of pedestrian slots of each computer player that the game sets up as agents | 8 (44 files), 4 (11), 6 (1), 0 (4) |
-| 114084 | A period, in game turns, of the update of the computer players | 0 to 22 |
+| 114082 | Number of players. Player 0 is the human player, and the players 1 and up are computer players | 0 to 8 |
+| 114083 | Number of pedestrian slots of each computer player that become agents, counted from the first agent slot of the player | 8 (44 files), 4 (11), 6 (1), 0 (4) |
+| 114084 | Number of game turns between two decisions of the computer agents. 0 and 1 mean each turn | 0 (20 files), then 2 to 22 |
 | 114085 | Level of the body modifications of the computer agents, 0 to 3 | 0 (43 files), 1 (13), 2 (3), 3 (1) |
-| 114086 | If not 0, each computer agent gets an item of subtype 12 | 1 in 5 files |
-| 114087 | If not 0, each computer agent gets an item of subtype 1 | 0 in each file |
-| 114088 | Copied to the record of each computer agent. The meaning is not known | 2, 3, 23, 31, 119 and more |
-| 114089 | Weapon subtype of the computer agents. If 0, the game selects a weapon from a table | 0 (38 files), 5 (8), 4 (5), 2 (4), 9 (3), 6 (1), 8 (1) |
+| 114086 | If not 0, each computer agent also gets a time bomb | 1 in 5 files |
+| 114087 | If not 0, each computer agent also gets a persuadertron | 0 in each file |
+| 114088 | A set of bits: the kinds of pedestrians that the computer agents shoot at | 2 (19 files), 0 (14), 3 (10), 31 (5), 23 (3), 119 (2) and more |
+| 114089 | Weapon subtype of the first weapon of the computer agents. If 0, the game selects the weapon | 0 (38 files), 5 (8), 4 (5), 2 (4), 9 (3), 6 (1), 8 (1) |
 
-Class A: the number of players is equal to the number of blocks of 8 pedestrian slots that hold a pedestrian of group 2, in 47 of the 50 campaign files. In most levels the enemy agents carry no weapon in the file. These two facts agree with the code: the game gives the weapons and the body modifications to the computer agents when the level starts.
+The bits of the byte at offset 114088 are: 1 for the police, 2 for the agents of the human player, 4 for the agents of other computer players, 16 for civilians, 32 for guards and 64 for criminals. The game does not read the bits 8 and 128.
 
-For an editor this means that the first 64 pedestrian slots are special. Each pedestrian of group 2 in the 60 files is in the slots 0 to 63, and the slots 0 to 7 hold agents in each file. The game uses the first 4 slots of the block of the human player for the squad, and it deletes each of the 8 slots of that block that is not in the squad.
+When the byte at offset 114089 is 0, the game selects the best weapon that the human player already has from research. The order from the worst to the best is pistol, long range, shotgun, uzi, minigun. So the enemy agents get better weapons when the player has better weapons.
+
+The first agent slot of player `p` is the first slot at or after slot `8p` that holds a pedestrian of group 2. For 118 of the 124 computer players in the 60 files, this is exactly the slot `8p`. The code that looks for the slot has no end check. In `GAME21.DAT` the setup names 6 players but two blocks have no such pedestrian, and the effect in the game is not known.
+
+For an editor this means that the first 64 pedestrian slots are special. Each pedestrian of group 2 in the 60 files is in the slots 0 to 63. The game uses the first 4 slots of the block of the human player for the squad, and it deletes each of the 8 slots of that block that is not in the squad. The slots 4 to 7 hold a pedestrian of group 2 in each file, and those pedestrians never show in play.
+
+### What the game gives to a computer agent
+
+Class X: when a level starts, the game does this for each computer agent:
+
+- It deletes each weapon that the agent has in the file. 121 of the 938 computer agents of the 60 files have such a weapon, and it has no effect.
+- It sets the health to 16 and the status to 0.
+- It sets the body modifications from the byte at offset 114085: none for 0, and each of the six parts at version 1, 2 or 3 for the values 1, 2 and 3.
+- It gives the first weapon from the byte at offset 114089, with a start ammunition from a table in the program: persuadertron 50, pistol 12, gauss gun 2, shotgun 11, uzi 49, minigun 499, laser 4, flamer 999, long range 29, time bomb 199.
+- In each turn it fills the ammunition of the first weapon again. So the first weapon of a computer agent never runs out.
+
+### How to make a level harder or easier
+
+These are the values of the level file that control the strength of the computer players. The list comes from the code, and no value was tested in the game.
+
+- More agents: the byte at offset 114083, with enough pedestrians of group 2 in the block of each computer player.
+- Faster decisions: a smaller byte at offset 114084.
+- Stronger bodies: a higher byte at offset 114085.
+- A stronger weapon: the byte at offset 114089.
+- More kinds of targets: more bits in the byte at offset 114088.
+- Time bombs: the byte at offset 114086, together with a task record of kind 2.
+- The orders: the task records.
 
 ## The task records at offset 114090
 
-Class X: the game reads 128 records of 15 bytes. Class A for the content.
+Class X: the game reads 128 records of 15 bytes. A task record is one order for the agents of a computer player. Class A for the counts.
 
 | Offset in the record | Size | Content |
 | --- | --- | --- |
-| 0 | 2 | Index of the next record of the list |
-| 2 | 2 | Index of the previous record |
-| 4 | 1 | A count that the game changes while it runs |
-| 5 | 1 | Player: 1 to 4, or 255 |
-| 6 | 1 | Flags. 64 marks a record that is not in use |
-| 7 | 1 | Kind |
-| 8 | 1 | Second kind |
-| 9 | 6 | Three numbers of 2 bytes |
+| 0 | 2 | Index of the next record of the list. 0 ends the list |
+| 2 | 2 | Index of the previous record. 0 marks the first record of a list |
+| 4 | 1 | A count of the agents that took the list. The game changes it and does not reset it. It is 0 in each file |
+| 5 | 1 | Player: 1 to 7 for one computer player, or 255 for each computer player |
+| 6 | 1 | Flags. 64: the game skips the record. 16: the list is complete (the game clears it at the start). 8: only for an agent that carries a time bomb |
+| 7 | 1 | Kind of the order |
+| 8 | 1 | Second kind. The game reads it only for kind 1 |
+| 9 | 6 | Three numbers of 2 bytes, here named a, b and c |
 
-296 records are in use in the 60 files, in 176 lists. The longest list has 6 records, and the largest use in one file is 29 records, in `GAME30.DAT`. Each player number from 1 to 4 is below the number of players of its file.
+How the game uses the records:
 
-The most frequent kinds are 3 (154 records, and 151 of the 176 lists end with it), 7 (76 records, with a first number of 10, 50, 100 or 200) and 1 with the second kind 3 (20 records, where the three numbers are a position). Each record of kind 8 or 9 names a pedestrian that an objective of the same file also names.
+- Nothing points to a list. An agent with no order looks through the records 1 to 127 for a first record of a list with its player number. It takes a list that no agent took before, if there is one.
+- At the start, the agents of one player work as a group: each one takes the list that the first one found. An order of kind 5 can end this.
+- A list runs one time in a level. When its last order is complete, the game marks each record of the list as complete.
+- Record 0 is the default order. An agent that finds no list runs record 0. In 57 of the 60 files, record 0 is "attack the agents of the human player".
+- A record with the player number 0 is never taken, because player 0 is the human player. For this reason a record that is all zero is a free record.
 
-A guess (class D) is that the records are lists of orders for the computer players, where kind 3 ends a list and kind 7 is a wait. The meaning of each kind is not known.
+| Kind | Order | Use of a, b and c | Complete when | Records in the 60 files |
+| --- | --- | --- | --- | --- |
+| 0 | Nothing. The list stops here | | Never | 6 |
+| 1, second kind 3 | Walk to a position | The position | The agent is there | 20 |
+| 1, second kind 4 | Go to an entity | a names the entity | Only when the entity is at the position a, b, c. This is probably an error in the game, and the orders after it do not run | 2 |
+| 1, second kind 9 | Get in a vehicle | a names the vehicle | The agent is in the vehicle | 2 |
+| 1, second kind 12 | Set a level of the adrenaline bar of the agent | b is the level | At once | 3 |
+| 1, second kind 25 | Leave the vehicle | | At once | 2 |
+| 2 | Use the time bomb of the agent | | At once | 6, each in a file where the byte at offset 114086 is 1 |
+| 3 | Attack the agents of player a | a is the player, and 0 is the human player | No agent of that player is alive | 154 |
+| 4 | Do the objectives of the level in their order | | Each objective by its own test | 0 |
+| 5 | Set the group mode. With a = 0, each agent takes its own list | a | At once | 10 |
+| 6 | Destroy itself. It needs a chest modification | | Never | 1 |
+| 7 | Wait. The count a goes down by one for each decision. The order also ends when each agent of the human player is near | a is the count | The count is 0 | 76 |
+| 8 | Kill the entity a | a names the entity | The target is dead | 10 |
+| 9 | Persuade the pedestrian a | a names the pedestrian | The target follows the agent | 1 |
+| 10 | Destroy the entity a | a names the entity | The target is destroyed | 2 |
+
+Kind 1 is special: the game sends the second kind as a command through the same code that handles the commands of the human player.
+
+Two examples from the files. The list "wait 10, then group mode 0" makes the agents wait together and then act alone. In `GAME08.DAT`, one list is "get in the vehicle, drive to a position, leave the vehicle, use the time bomb, attack the human player".
+
+For an editor, these fields are safe to change: the next and the previous index (keep both directions correct), the player, the kind, the second kind and the three numbers. The count must be 0, and the flags must be 0 or 64. Record 0 must hold only the default order.
 
 ## The script steps
 
@@ -274,6 +326,7 @@ Class X: the game does not reset the pedestrians in general. They start from the
 - The wind block: it writes each byte again.
 - The health of each vehicle: it comes from the subtype.
 - The agents of the computer players: the loader deletes their weapons from the file and gives them the health 16, the body modifications and the weapons from the setup bytes. It sets their status to 0.
+- The map number 0 becomes 1, and a minimum y of the view below 18 becomes 18.
 - The block of the human player: the loader deletes each of its 8 slots that is not in the squad, with its weapons.
 
 So an editor does not need to write a correct wind block or a correct vehicle health, and the weapons of enemy agents in the file have no effect.
@@ -355,7 +408,7 @@ The names in this table come from FreeSynd. They are class B: the counts agree w
 
 The 60 files have 2171 weapons. Byte 10 is 5 for a weapon that a pedestrian carries and 4 for a weapon on the ground.
 
-The field at offset 34 is 0 or one value for each subtype. A guess (class D) is that it is the range of the weapon, with 256 units for each tile. The libsyndicate table of ranges agrees for 7 subtypes and disagrees for 4. The field is set in only 464 weapons, mostly those of the agents, and the reason is not known.
+The field at offset 34 is 0 or one value for each subtype. A guess (class D) is that it is the range of the weapon, with 256 units for each tile. The program has its own table of ranges: 256, 1280, 5120, 1024, 1792, 2816, 4096, 512 and 6144 for the subtypes 1 to 9. The field agrees with this table for 5 of these subtypes and disagrees for the uzi, the minigun, the laser and the long range. The field is set in only 464 weapons, mostly those of the agents, and the reason is not known.
 
 | Subtype | Name in libsyndicate | Count | Ammunition in the files | Field 34 |
 | --- | --- | --- | --- | --- |
@@ -375,7 +428,26 @@ The field at offset 34 is 0 or one value for each subtype. A guess (class D) is 
 
 ## The effects array
 
-Class A: the 7680 bytes of the effects array at offset 89448 are zero in each of the 60 files. Class X: the game has a loop that goes through this array in each turn and handles 53 subtypes of effects. So the game fills the array while it runs, and a level file does not need to put anything there.
+Class A: the 7680 bytes of the effects array at offset 89448 are zero in each of the 60 files. Class X: the game has a loop that goes through this array in each turn and handles the subtypes 0 to 52. The game makes each effect itself, in a free slot. So a level file does not need to put anything there. A level file can hold an effect, and the game then runs it.
+
+The subtypes come in groups of three: start, run and delete. The names in this table are a guess from the weapon that makes the effect. What the code does is class X.
+
+| Subtypes | Effect | Made by |
+| --- | --- | --- |
+| 7 to 9 | Fire on the ground, for 40 to 49 turns | An explosion |
+| 10 to 12 | Large explosion that hits 4 x 4 tiles | A rocket |
+| 13 to 15 | Medium explosion that hits 2 x 2 tiles | A time bomb |
+| 16 to 18 | Small explosion | A time bomb |
+| 29 to 31 | Bullet | Pistol, shotgun, uzi, minigun, long range |
+| 32 to 34 | Flame, which the wind moves | Flamer |
+| 38 to 40 | Beam | Laser |
+| 41 to 43 | Particle of an explosion, which the wind moves | An explosion |
+| 44 to 46 | Rocket | Gauss gun |
+| 47 to 49 | Trail of a rocket | A rocket |
+| 50, 51 | Area of the persuadertron | Persuadertron |
+| 52 | Very large explosion | Time bomb |
+
+The subtypes 0, 19 to 28 and 35 to 37 have no handler. Nothing in the code makes the subtypes 1 to 6.
 
 ## The transparent tiles
 
@@ -391,6 +463,14 @@ The pedestrians of the 60 files stand in a tile 3 (3689 pedestrians), a tile 0 (
 
 For the Erase tool this means that tile 3 is the better choice above the ground in the open, and tile 0 is the better choice under a roof. This is a deduction from the use in the maps, not a rule of the game.
 
+## What the level file does not hold
+
+Class X: the code reads no other part of the file after the scenario array than the wind block, the map information, the objectives, the setup bytes and the task records. So the level file has no mission timer, no reward and no difficulty value. The 436 bytes after the wind block are not used.
+
+The program selects these things by the level number: the palette, the level file and the file with the mission text (`MISSxx.DAT`). It also holds a table of the 50 territories of the world map, where each territory names its level number.
+
+The three numbers at the start of the file do not need a special value. The seed sets the sequence of the random numbers of the level, so a different seed gives a different run of the same level.
+
 ## Other facts
 
 - `GAME92.DAT` has the map and the map information of `GAME02.DAT`, and `GAME93.DAT` has those of `GAME05.DAT`. Class A.
@@ -402,8 +482,6 @@ For the Erase tool this means that tile 3 is the better choice above the ground 
 - Vehicle: the fields at offsets 11, 12, 34, 36 and 41.
 - Object: the fields at offsets 12 and 13, the subtypes 11, 17, 28 and 38, and the difference between the subtypes 32 and 37.
 - Weapon: why the field at offset 34 is set in only some weapons.
-- Task records: the meaning of each kind.
-- Setup: the byte at offset 114088.
 - The palette of level 50.
 - Tile 1 and the tile type 16.
 
