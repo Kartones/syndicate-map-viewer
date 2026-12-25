@@ -21,7 +21,7 @@ The external sources are:
 - FreeSynd, an open source copy of the game engine. The files `leveldata.h`, `missionmanager.cpp`, `mapmanager.cpp`, `pedmanager.cpp`, `static.cpp` and `vehicle.cpp` of https://github.com/bni/freesynd , and `menumanager.cpp` of https://github.com/winterheart/freesynd .
 - The libsyndicate documentation: https://icculus.org/libsyndicate/
 
-The research scripts are not in this repository. They are in `/Users/kartones/Downloads/ai-playground/synd-research/` on the computer where the research ran.
+The research scripts and the listings of the game program are not kept. The section "How to repeat the research" at the end of this document gives the method and the addresses in the program.
 
 ## The corrected layout of the file
 
@@ -591,3 +591,72 @@ The three numbers at the start of the file do not need a special value. The seed
 - Weapon: the damage of each subtype, and who wrote the field at offset 34.
 
 The game program holds more code that reads these fields. The same method can decode them: find the code that uses the memory address of a field, and read what it does.
+
+## How to repeat the research
+
+This section lets a person find again the code behind a finding of class X.
+
+The program is `MAIN.EXE` in the `SYNDICAT` folder of the game, with a size of 518713 bytes. It is in the LE format (the format of 32-bit programs for DOS). The format has a table of fixups (the places in the code that hold the address of a piece of data).
+
+The method has four steps:
+
+1. Read the table of fixups of the program.
+2. Convert the file offset of a field to a memory address: the level file is loaded at the data object 4 plus 0x108, so the address is the file offset plus 0x108.
+3. Find the fixups that point to that address. Each one is a place in the code that uses the field.
+4. Disassemble the code around each place, for example with `ndisasm`, and read it. A linear disassembly loses its position at a jump table, so start again after each table.
+
+This method finds only the code that uses a fixed address. Code that gets the address of a slot as an argument does not show under the address of a field. Follow the callers to find it.
+
+The addresses in this table are addresses in the code object of the program. The offset in the file of the program is the address plus 0x5c00.
+
+| Address | Code |
+| --- | --- |
+| 0x10290 | Main loop: draws the background and the entities |
+| 0x104c0, 0x10510 | Set the "failed" flag and the "success" flag of the mission |
+| 0x105e0, 0x10750 | Mission end and the loop over the 8 objectives |
+| 0x10e20 | Random number from the seed |
+| 0x12400, 0x122d0 | Floor height of a tile, and the search for the floor |
+| 0x125f0 | Floor rule for roads |
+| 0x12880 | Area hit, which sets the hit flags |
+| 0x15560, 0x15660 | Setup of the computer players, and the setup of one player |
+| 0x15b10, 0x15c60 | Decision of the computer players, and of one agent |
+| 0x16e40, 0x16d20 | Search for a task list, and the end of a list |
+| 0x1d450, 0x1d532 | Draws the entities, and the position of a picture |
+| 0x1e300 | Keeps the view inside the view limits |
+| 0x1eb80 | Update of the effects, with one handler for each subtype |
+| 0x235d0 | Loads a map file |
+| 0x23650 | Sets the health of each vehicle from its subtype |
+| 0x24c80 | Gives health, body modifications and weapons to an agent |
+| 0x25020, 0x25232 | Loads a level, and writes the wind block |
+| 0x251ad | Selects the palette of the level |
+| 0x25a10 | Commands of a player, 58 cases |
+| 0x292d0, 0x29330 | Updates the wind, and adds it to a position |
+| 0x29530 | Sets the position of an entity and its place in the list of a tile |
+| 0x2b940 | Update of the objects, with one handler for each subtype |
+| 0x2fd20 | Test of one step of a pedestrian |
+| 0x30120, 0x30180 | Speed of a pedestrian |
+| 0x30250 | End of an action of a pedestrian: selects the next status |
+| 0x302a0 | Persuasion |
+| 0x30600 | Reaction of a pedestrian to a hit |
+| 0x31830 | Perception: what a pedestrian does about what it sees |
+| 0x31fc0 | Runs one step of a script |
+| 0x32300, 0x32480 | A pedestrian gets in a vehicle, and leaves it |
+| 0x34110 | Update of the pedestrians, with one handler for each status |
+| 0x36c20, 0x36730 | Road rules for a vehicle |
+| 0x39890 | Update of the vehicles, which sets the animation |
+| 0x39f10 | Adds a weapon to a pedestrian, with the limit of 8 |
+| 0x3a960 | Update of the weapons |
+| 0x43806 | Draws again the tiles in front of an entity |
+
+Tables in the data of the program, as offsets in the file of the program:
+
+| Offset | Table |
+| --- | --- |
+| 0x59d70 | Palette number of each level, 50 bytes |
+| 0x59ac0 | Order of the weapons that the game selects for the computer agents |
+| 0x60c60 | The 50 territories of the world map, 19 bytes each, with the level number at byte 17 |
+
+The tables of the weapons are in the data object 2 of the program: the range at 0xa6c2, the cost of ammunition at 0xa712, the full ammunition at 0xa73a, the price at 0xa764 and the weight at 0xa7b4.
+
+The measurements of class A need only the 60 level files and the parsers of this repository. The tests with `real-files` in their name hold many of the counts as fixed numbers, so they repeat those measurements in each test run.
+
