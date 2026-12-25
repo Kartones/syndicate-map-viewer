@@ -1,4 +1,5 @@
 import { assert } from "../utils/assert.js";
+import { assertGameBytes } from "./game-bytes.js";
 import { SEVERITY_ERROR, SEVERITY_INFO, SEVERITY_WARNING, finding } from "./game-findings.js";
 import { listComputerAgentSlots } from "./game-info.js";
 import {
@@ -9,9 +10,11 @@ import {
   LINK_BASE,
   NO_LINK,
   PEDESTRIAN_FLAGS_11_OFFSET,
+  PEDESTRIAN_NEXT_STATUS_OFFSET,
   PEDESTRIAN_SCRIPT_CURRENT_OFFSET,
   PEDESTRIAN_SCRIPT_START_OFFSET,
   PEDESTRIAN_SLOTS_PER_PLAYER,
+  PEDESTRIAN_STATUS_OFFSET,
   SCENARIOS,
   SCENARIO_LEVEL_OFFSET,
   SCENARIO_NEXT_OFFSET,
@@ -25,7 +28,8 @@ import {
   UNITS_PER_LEVEL,
   arrayOfKind,
 } from "./game-layout.js";
-import { entityOffset, entityRefAt, isUsed, readLink, readUint16, writeLink, writeUint16 } from "./game-links.js";
+import { checkSlotRef, entityOffset, entityRefAt, isUsed, readLink, readUint16, writeLink, writeUint16 } from "./game-links.js";
+import { FILE_MAP_SIZE, isAltitude } from "./game-lists.js";
 import {
   MAX_WAIT_COUNT,
   STEP_GO_TO_PEDESTRIAN,
@@ -45,6 +49,7 @@ import {
   readStep,
   stepCount,
 } from "./game-scripts.js";
+import { FLAG_DEAD, FLAG_WALKS_AROUND, STATUS_RUNS_SCRIPT, STATUS_STANDS, writeDefaultStatus } from "./game-status.js";
 
 /*
   The edits of the script of a pedestrian (see game-scripts.js and doc/level-file-research.md).
@@ -89,17 +94,10 @@ export const DEFAULT_WAIT_COUNT = 50;
 export const MOVE_UP = -1;
 export const MOVE_DOWN = 1;
 
-const PEDESTRIAN_STATUS_OFFSET = 25;
 const PEDESTRIAN_VEHICLE_OFFSET = 36;
 const PEDESTRIAN_TARGET_OFFSET = 44;
 const PEDESTRIAN_TARGET_X_OFFSET = 46;
 const PEDESTRIAN_TARGET_Z_OFFSET = 50;
-const PEDESTRIAN_NEXT_STATUS_OFFSET = 88;
-const FLAG_DEAD = 1;
-const FLAG_WALKS_AROUND = 16;
-const STATUS_STANDS = 0;
-const STATUS_RUNS_SCRIPT = 1;
-const STATUS_WALKS_AROUND = 29;
 const FILLER_OFFSET = 5;
 const UNITS_PER_HALF_TILE_SHIFT = 7;
 const FIRST_TRAIN_HEAD_SUBTYPE = 5;
@@ -107,14 +105,10 @@ const LAST_TRAIN_HEAD_SUBTYPE = 8;
 const FIRST_TYPE = STEP_TYPES[0].type;
 const LAST_TYPE = STEP_TYPES.at(-1).type;
 const MAX_LEVEL = 255;
-const FILE_MAP_SIZE = Object.freeze({ xSize: 128, ySize: MAX_LEVEL, zSize: 128 });
 const NO_FIELDS = Object.freeze({ link: NO_LINK, x: 0, z: 0, level: 0 });
 
-// What the pedestrian holds after the delete of its script: the status, byte 11 and the status that comes next
-const END_STATES = Object.freeze({
-  [END_STANDING]: Object.freeze({ status: STATUS_STANDS, flags11: 0, nextStatus: STATUS_STANDS }),
-  [END_WANDER]: Object.freeze({ status: STATUS_WALKS_AROUND, flags11: FLAG_WALKS_AROUND, nextStatus: STATUS_WALKS_AROUND }),
-});
+// Byte 11 of the pedestrian after the delete of its script. The default status follows from it.
+const END_FLAGS = Object.freeze({ [END_STANDING]: 0, [END_WANDER]: FLAG_WALKS_AROUND });
 
 // The kind of entity that the link of a step names, by step type
 const TARGET_KINDS = Object.freeze({
@@ -275,12 +269,13 @@ const defaultPlace = (bytes, ref, stepsBefore) => {
   return { x, z, level };
 };
 
-const isTargetOf = (type, link) => type in TARGET_KINDS && entityRefAt(link)?.kind === TARGET_KINDS[type];
+// The link field of a type that names no entity can hold a different number, such as the count of a wait step
+const isTargetOf = (type, old) => type in TARGET_KINDS && old.type in TARGET_KINDS && entityRefAt(old.link)?.kind === TARGET_KINDS[type];
 
 // The fields that a step of the type keeps from the step that it replaces
 const keptFields = (type, old) => ({
   ...(hasPosition({ type }) && hasPosition(old) ? { x: old.x, z: old.z, level: old.level } : {}),
-  ...(isTargetOf(type, old.link) ? { link: old.link } : {}),
+  ...(isTargetOf(type, old) ? { link: old.link } : {}),
 });
 
 /*
@@ -331,8 +326,8 @@ export const checkStepType = (bytes, index, type) => checkStep(bytes, index) ?? 
 
 /*
   Returns new level bytes where the step has the type. It writes each byte of the entry but the next field. The
-  step keeps its position when the old type and the new type have one, and its link when it names an entity of the
-  kind of the new type. In each other case it gets the fields of a new step. The edit must pass checkStepType.
+  step keeps its position when the old type and the new type have one, and its link when the old type names an entity
+  and it is of the kind of the new type. In each other case it gets the fields of a new step. The edit must pass checkStepType.
 */
 export const setStepType = (bytes, index, type) => {
   const reason = checkStepType(bytes, index, type);
@@ -351,7 +346,7 @@ export const setStepType = (bytes, index, type) => {
   return applyEdit(bytes, (changed) => writeStep(changed, index, { ...fields, type, next: toNext(script.steps[order + 1]?.index ?? 0) }));
 };
 
-const isLevel = (level, levels) => Number.isInteger(level) && level >= 0 && level <= Math.min(levels, MAX_LEVEL);
+const isLevel = (level, levels) => Number.isInteger(level) && isAltitude(level * UNITS_PER_LEVEL, Math.min(levels, MAX_LEVEL));
 
 const checkPlace = ({ x, z, level }, { xSize, ySize, zSize }) => {
   if (!isHalfTile(x, xSize) || !isHalfTile(z, zSize)) {
@@ -397,6 +392,12 @@ export const setStepPosition = (bytes, index, { x, z, level }) => {
 const withArticle = (kind) => `a ${kind}`;
 
 const checkTargetEntity = (bytes, index, type, target) => {
+  const reason = checkSlotRef(target);
+
+  if (reason !== null) {
+    return reason;
+  }
+
   if (!isUsed(bytes, entityOffset(target))) {
     return REASON_UNUSED;
   }
@@ -507,8 +508,13 @@ const writeScriptFields = (bytes, ref, start, current) => {
   writeUint16(bytes, pedestrianOffset(ref) + PEDESTRIAN_SCRIPT_CURRENT_OFFSET, toNext(current));
 };
 
-// The first step leaves: the script starts at the next step, and the current step is that step too
-const removeFirstStep = (bytes, ref, next) => writeScriptFields(bytes, ref, next, next);
+// The first step leaves: the script starts at the next step. The current step stays when it is one of the other steps.
+const removeFirstStep = (bytes, ref, { steps, current }) => {
+  const [, ...others] = steps;
+  const start = others[0].index;
+
+  writeScriptFields(bytes, ref, start, others.some(({ index }) => index === current) ? current : start);
+};
 
 const removeLaterStep = (bytes, ref, script, order) => {
   const { index } = script.steps[order];
@@ -535,7 +541,7 @@ export const removeStep = (bytes, index) => {
   const removed = bytes.slice();
 
   if (order === 0) {
-    removeFirstStep(removed, ref, script.steps[1].index);
+    removeFirstStep(removed, ref, script);
   } else {
     removeLaterStep(removed, ref, script, order);
   }
@@ -582,6 +588,12 @@ export const moveStep = (bytes, index, direction) => {
 };
 
 const checkPedestrian = (bytes, ref) => {
+  const reason = checkSlotRef(ref);
+
+  if (reason !== null) {
+    return reason;
+  }
+
   if (ref.kind !== KIND_PEDESTRIAN) {
     return REASON_NOT_A_PEDESTRIAN;
   }
@@ -610,7 +622,7 @@ export const checkCreateScript = (bytes, ref, type) =>
 export const createScript = (bytes, ref, type) => {
   const reason = checkCreateScript(bytes, ref, type);
 
-  assert(reason === null, `Cannot give a script to pedestrian ${ref.index}: ${reason}`);
+  assert(reason === null, `Cannot give a script to ${ref?.kind} ${ref?.index}: ${reason}`);
 
   const index = findFreeEntry(bytes);
   const created = bytes.slice();
@@ -654,7 +666,7 @@ export const checkReleaseScript = (bytes, ref) => {
 export const releaseScript = (bytes, ref) => {
   const reason = checkReleaseScript(bytes, ref);
 
-  assert(reason === null, `Cannot free the script of ${ref.kind} ${ref.index}: ${reason}`);
+  assert(reason === null, `Cannot free the script of ${ref?.kind} ${ref?.index}: ${reason}`);
 
   const script = readScript(bytes, ref);
 
@@ -677,7 +689,7 @@ export const checkDeleteScript = (bytes, ref, endState) =>
   checkPedestrian(bytes, ref) ??
   checkHasSoundScript(bytes, ref) ??
   checkOnTheMap(bytes, ref) ??
-  (endState in END_STATES ? null : REASON_END_STATE);
+  (endState in END_FLAGS ? null : REASON_END_STATE);
 
 const CLEARED_FIELDS = Object.freeze([
   PEDESTRIAN_SCRIPT_CURRENT_OFFSET,
@@ -696,16 +708,14 @@ const CLEARED_FIELDS = Object.freeze([
 export const deleteScript = (bytes, ref, endState) => {
   const reason = checkDeleteScript(bytes, ref, endState);
 
-  assert(reason === null, `Cannot delete the script of pedestrian ${ref.index}: ${reason}`);
+  assert(reason === null, `Cannot delete the script of ${ref?.kind} ${ref?.index}: ${reason}`);
 
   const deleted = releaseScript(bytes, ref);
   const offset = pedestrianOffset(ref);
-  const { status, flags11, nextStatus } = END_STATES[endState];
 
   CLEARED_FIELDS.forEach((field) => writeUint16(deleted, offset + field, 0));
-  deleted[offset + PEDESTRIAN_STATUS_OFFSET] = status;
-  deleted[offset + PEDESTRIAN_FLAGS_11_OFFSET] = flags11;
-  deleted[offset + PEDESTRIAN_NEXT_STATUS_OFFSET] = nextStatus;
+  deleted[offset + PEDESTRIAN_FLAGS_11_OFFSET] = END_FLAGS[endState];
+  writeDefaultStatus(deleted, offset);
 
   return deleted;
 };
@@ -763,7 +773,11 @@ const validateEntries = (bytes) => {
   - entry-zero: entry 0 has a type. Offset 0 means "no step", so entry 0 is never a step.
   The original game files have 756 orphans and nothing else. The editor must not add one.
 */
-export const validateScripts = (bytes) => [...listUsedPedestrians(bytes).flatMap((ref) => validatePedestrian(bytes, ref)), ...validateEntries(bytes)];
+export const validateScripts = (bytes) => {
+  assertGameBytes(bytes);
+
+  return [...listUsedPedestrians(bytes).flatMap((ref) => validatePedestrian(bytes, ref)), ...validateEntries(bytes)];
+};
 
 const isSquadBlock = (ref) => ref.index < PEDESTRIAN_SLOTS_PER_PLAYER;
 

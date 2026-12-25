@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { frameAtTick, listLoopFrames } from "./animation-frames.js";
+import { frameAtTick, isAnimated, listLoopFrames } from "./animation-frames.js";
 
 // The frames 10 to 13 are a loop. The frame 20 leads into it at 12. The frame 30 stands still. The frame 40 ends at a frame that is not in the file.
 const FRAMES = [];
@@ -40,5 +40,12 @@ describe("frameAtTick", () => {
     const loop = listLoopFrames(FRAMES, 20);
 
     assert.deepEqual([0, 1, 4, 5, 6, 8, 9].map((tick) => frameAtTick(loop, tick)), [20, 12, 11, 12, 13, 11, 12]);
+  });
+});
+
+describe("isAnimated", () => {
+  it("is true for a loop with more than one frame", () => {
+    assert.equal(isAnimated({ frames: [4, 5], loopStart: 0 }), true);
+    assert.equal(isAnimated({ frames: [4], loopStart: 0 }), false);
   });
 });

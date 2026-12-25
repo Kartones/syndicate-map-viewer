@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { listGameFiles, readLevels } from "../test-support/game-files.js";
+import { GAME_FILE_COUNT, listGameFiles, readLevels } from "../test-support/game-files.js";
 import { pedestrianAt, readUint16 } from "../test-support/game-level.js";
 import { stepAt } from "../test-support/scripts.js";
 import { validateLevelLinks } from "./game-links.js";
@@ -25,7 +25,7 @@ import {
 } from "./game-script-edit.js";
 import { listScripts } from "./game-scripts.js";
 
-const hasFiles = listGameFiles().length > 0;
+const hasFiles = listGameFiles().length === GAME_FILE_COUNT;
 const levels = hasFiles ? readLevels() : [];
 
 const count = (items, test) => items.filter(test).length;

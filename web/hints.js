@@ -13,6 +13,7 @@ import { VEHICLE_ORIENTATIONS } from "../parsers/game-vehicles.js";
 import { MAX_CARRIED_WEAPONS, MOST_WEAPONS_IN_FILES } from "../parsers/game-weapons.js";
 import { ENTITY_NUDGE_STEP, ZOOM_LEVELS } from "./constants.js";
 import { MAX_UNDO_STEPS } from "./editor/history.js";
+import { ZONE_TILES_X, ZONE_TILES_Z } from "./editor/script-zone.js";
 import { listDifficultyHintTexts } from "./hints/difficulty.js";
 import { listObjectivesHintTexts } from "./hints/objectives.js";
 import { ORDERS_HELP_LINES, listOrdersHintTexts } from "./hints/orders.js";
@@ -95,7 +96,7 @@ export const CONTROL_HINTS = Object.freeze({
   check: hint(
     "Check the level and show the report. The report lists the slot use, the broken links and the entities in places or slots that are not normal. A save runs the check too."
   ),
-  "check-close": hint("Close the check report."),
+  "check-close": hint("Close the check report. Key: Escape."),
   "minimap-summary": hint("Show or hide the minimap."),
   "minimap-canvas": hint(
     "The map from above. Click or drag to show that place. The white shape is the part of the ground that the window shows. Each dot is an entity. The green rectangle is the view limits of the level, with the View limits option.",
@@ -134,6 +135,13 @@ export const CONTROL_HINTS = Object.freeze({
   ),
   "help-button": hint("Show or hide the help. Key: Escape closes it.", "Help"),
   "help-close": hint("Close the help. Key: Escape."),
+});
+
+/*
+  The aria-label of a canvas that has no tooltip, by element id. A tooltip on the map hides the tiles under the pointer.
+*/
+export const CANVAS_LABELS = Object.freeze({
+  viewport: "Map view. Drag to move the view.",
 });
 
 const listNumbers = (numbers) => numbers.join(", ");
@@ -362,11 +370,12 @@ export const HELP_SECTIONS = Object.freeze([
       "Space and drag, or drag with the middle or right button: move the view when an edit tool is active.",
       "[ and ]: show one level less or one level more.",
       "Ctrl or Cmd + Z: undo. Ctrl or Cmd + Shift + Z, or Ctrl + Y: redo. Ctrl or Cmd + S: save.",
+      "In a field of a panel, only the save key goes to the editor. Undo and redo then change the text of the field.",
       `Arrow keys: move the selected entity ${ENTITY_NUDGE_STEP} units along a tile axis. With Shift: one whole tile.`,
       "PageUp and PageDown: move the selected entity one level up or down.",
       "C, or Ctrl or Cmd + D: clone the selected entity. Delete or Backspace: delete it.",
       "Shift and drag with the Fill tool: erase the rectangle, like Erase.",
-      "Escape: close this help, drop the copy of the Block tool, or clear the selection.",
+      "Escape: close this help or the check report, drop the copy of the Block tool, or clear the selection.",
     ]),
   }),
   Object.freeze({
@@ -391,7 +400,7 @@ export const HELP_SECTIONS = Object.freeze([
       "Weapons: the weapons of the selected pedestrian. Give copies a carried weapon of the level. Remove deletes a weapon.",
       "Entity: put a pedestrian in a vehicle with the menu, or take it out. The first one in a vehicle is the driver.",
       "Script: add, change, move and remove the steps of the selected pedestrian. A marker on the map is a point of a step. Drag it.",
-      "A step of type 8 shows its zone of 5 x 7 tiles on the map. A step of type 7 or 11 ends the mission.",
+      `A step of type 8 shows its zone of ${ZONE_TILES_X} x ${ZONE_TILES_Z} tiles on the map. A step of type 7 or 11 ends the mission.`,
       "Objectives: add, change, move and remove objectives. Click a target to select it. Each line gives the rule that completes it.",
       "A red ring on the map shows the target of each objective. Click the map sets the place of a go to a place objective.",
       ...ORDERS_HELP_LINES,
@@ -451,6 +460,7 @@ const STATE_HINT_TEXTS = [
 */
 export const listHintTexts = (facts) => [
   ...Object.values(CONTROL_HINTS).map((control) => control.hint),
+  ...Object.values(CANVAS_LABELS),
   ...Object.values(createToolHints(facts)),
   ...STATE_HINT_TEXTS,
   ...HELP_SECTIONS.flatMap((section) => section.lines),

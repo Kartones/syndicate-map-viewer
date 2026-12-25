@@ -1,7 +1,9 @@
 import { FIELD_DIRECTION, FIELD_HEALTH } from "../../parsers/game-fields.js";
 import { NO_SELECTION_REASON, giveWeaponHint, removeWeaponHint } from "../hints.js";
 import { setHint } from "../hints-ui.js";
+import { leaveFieldOnEnter } from "./field-focus.js";
 import { createFormPanel } from "./panel-form-ui.js";
+import { dataOf, patchChildren } from "./patch-nodes.js";
 
 const SELECTED_CLASS = "selected";
 const NO_ENTITY_NOTE = "Select an entity with the Entities tool.";
@@ -10,6 +12,7 @@ const NO_WEAPON_NOTE = "This pedestrian carries no weapon.";
 const NO_SCRIPT_NOTE = "Select a pedestrian to see its script or to make one.";
 const FORM_NAMES = Object.freeze(["seat", "script", "objectives", "orders", "difficulty"]);
 const NO_TEXT = "";
+const BUTTON_SELECTOR = "button";
 
 const find = (id) => document.querySelector(`#${id}`);
 
@@ -65,6 +68,15 @@ const createItem = (text, ...children) => {
   return item;
 };
 
+// The buttons change in place, because a press on one can first send the value of a field (see panel-form-ui.js)
+const createTurnNode = ({ value, label, hint }, direction) => ({
+  key: `direction-${value}`,
+  tag: "button",
+  props: { type: "button", title: hint, className: value === direction ? SELECTED_CLASS : NO_TEXT },
+  children: [label],
+  data: { direction: value },
+});
+
 // A section draws again only when its data changed, so that a move of the pointer does not replace a button under it
 const createSection = (render) => {
   let shownKey = null;
@@ -82,7 +94,7 @@ const createSection = (render) => {
     render(data);
   };
 
-  return { set, redraw: () => render(shownData) };
+  return { set, getData: () => shownData };
 };
 
 /*
@@ -96,15 +108,6 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onEdit, 
     FORM_NAMES.map((name) => [name, createFormPanel(find(`${name}-form`), { onEdit, onArm, onSelectEntity, onShowPlace })])
   );
 
-  const createTurnButton = ({ value, label, hint }, direction) => {
-    const button = createButton(label, hint, true, () => onField(FIELD_DIRECTION, value));
-
-    button.dataset.direction = value;
-    button.classList.toggle(SELECTED_CLASS, value === direction);
-
-    return button;
-  };
-
   const createLines = (lines) => lines.map((line) => createElement("div", line));
 
   const renderRows = (rows) => entityRows.replaceChildren(...createRowElements(rows));
@@ -116,7 +119,7 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onEdit, 
     directionInput.max = max;
     directionInput.disabled = reason !== null;
     directionNote.textContent = note;
-    directionButtons.replaceChildren(...buttons.map((button) => createTurnButton(button, direction)));
+    patchChildren(directionButtons, buttons.map((button) => createTurnNode(button, direction)));
   };
 
   // A note tells why the game does not keep the health of the file: the field is then read-only
@@ -180,22 +183,35 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onEdit, 
   });
 
   const showOpenPanel = (openPanel) => {
-    tabs.forEach((tab) => tab.classList.toggle(SELECTED_CLASS, tab.dataset.panel === openPanel));
+    tabs.forEach((tab) => {
+      const isOpen = tab.dataset.panel === openPanel;
+
+      tab.classList.toggle(SELECTED_CLASS, isOpen);
+      tab.setAttribute("aria-selected", String(isOpen));
+    });
     tabPanels.forEach((panel) => { panel.hidden = panel.dataset.panel !== openPanel; });
   };
 
   tabs.forEach((tab) => tab.addEventListener("click", () => onPanel(tab.dataset.panel)));
 
-  // A refused value stays in the field after the edit, so the field takes the value of the level again
-  const followField = (input, field) =>
+  // After the edit the field has the value of the level: the new one, or the old one when the editor refuses
+  const followField = (input, field, readShown) => {
+    input.addEventListener("keydown", leaveFieldOnEnter);
     input.addEventListener("change", () => {
-      input.blur();
       onField(field, Number(input.value));
-      entitySection.redraw();
+      input.value = readShown(entitySection.getData());
     });
+  };
 
-  followField(directionInput, FIELD_DIRECTION);
-  followField(healthInput, FIELD_HEALTH);
+  followField(directionInput, FIELD_DIRECTION, (entity) => entity?.direction ?? NO_TEXT);
+  followField(healthInput, FIELD_HEALTH, (entity) => entity?.health.value ?? NO_TEXT);
+  directionButtons.addEventListener("click", (event) => {
+    const button = event.target.closest(BUTTON_SELECTOR);
+
+    if (button !== null) {
+      onField(FIELD_DIRECTION, dataOf(button).direction);
+    }
+  });
   giveButton.addEventListener("click", () => onGiveWeapon(Number(giveSelect.value)));
 
   // panels is the data of describePanels (panels.js), or null for a map with no level

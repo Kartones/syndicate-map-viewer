@@ -4,6 +4,9 @@ const MIN_ZOOM = ZOOM_LEVELS[0];
 const HALF_PIXEL = 0.5;
 const PERCENT = 100;
 
+export const ZOOM_IN = 1;
+export const ZOOM_OUT = -1;
+
 export const ZOOM_ACTION_IN = "in";
 export const ZOOM_ACTION_OUT = "out";
 export const ZOOM_ACTION_FIT = "fit";
@@ -86,9 +89,17 @@ export const stepZoom = (zoom, direction) => {
   return ZOOM_LEVELS[clampedIndex];
 };
 
+// The position on one axis, or the middle of the bounds for a position that is farther from them than their own size
+const startOnAxis = (position, min, max) => {
+  const size = max - min;
+  const isNear = position !== null && position >= min - size && position <= max + size;
+
+  return isNear ? position : (min + max) / 2;
+};
+
 export const createInitialView = (params, bounds, viewport) => ({
-  x: params.x ?? (bounds.minX + bounds.maxX) / 2,
-  y: params.y ?? (bounds.minY + bounds.maxY) / 2,
+  x: startOnAxis(params.x, bounds.minX, bounds.maxX),
+  y: startOnAxis(params.y, bounds.minY, bounds.maxY),
   zoom: params.zoom ?? fitZoom(bounds, viewport),
 });
 

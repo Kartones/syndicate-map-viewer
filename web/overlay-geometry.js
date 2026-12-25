@@ -20,7 +20,7 @@ const PIN_HEIGHT = 32;
 const LINE_WIDTH = 3;
 const OUTLINE_EXTRA_WIDTH = 2;
 const OUTLINE_COLOR = Object.freeze([0.05, 0.05, 0.05]);
-const OVERLAY_Z = 0;
+export const OVERLAY_Z = 0;
 export const OVERLAY_ITEM_SIZE = 3;
 
 // The corners of a diamond around a world point: left, top, right, bottom

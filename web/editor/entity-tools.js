@@ -5,6 +5,7 @@ import { countSlots } from "../../parsers/game-links.js";
 import { checkGiveWeapon, checkRemoveWeapon, giveWeapon, listCarriedWeapons, removeWeapon } from "../../parsers/game-weapons.js";
 import { ENTITY_UNITS_PER_TILE } from "../constants.js";
 import { cloneSlotNote } from "../hints.js";
+import { planChange } from "./plan-change.js";
 
 const CAN_EDIT = "can move and be deleted";
 
@@ -42,23 +43,17 @@ export const formatLock = (moveReason, deleteReason) => {
 export const describeLock = (level, mapSize, entity) =>
   formatLock(checkMove(level, entity, offsetPosition(entity, {}), mapSize), checkDelete(level, entity));
 
-/*
-  An edit of the level that the rules of parsers/game-edit.js can refuse: { level, reason }.
-  With a reason the level is the one that came in.
-*/
-const plan = (level, reason, edit) => ({ level: reason === null ? edit() : level, reason });
-
 export const planMove = (level, mapSize, ref, position) =>
-  plan(level, checkMove(level, ref, position, mapSize), () => moveEntity(level, ref, position));
+  planChange(level, checkMove(level, ref, position, mapSize), () => moveEntity(level, ref, position));
 
-export const planDelete = (level, ref) => plan(level, checkDelete(level, ref), () => deleteEntity(level, ref));
+export const planDelete = (level, ref) => planChange(level, checkDelete(level, ref), () => deleteEntity(level, ref));
 
 // animation is the animation tables of the scene, for the picture of an entity that turns, or null
 export const planField = (level, ref, field, value, animation) =>
-  plan(level, checkEntityField(level, ref, field, value, animation), () => setEntityField(level, ref, field, value, animation));
+  planChange(level, checkEntityField(level, ref, field, value, animation), () => setEntityField(level, ref, field, value, animation));
 
 export const planGiveWeapon = (level, ref, subtype) =>
-  plan(level, checkGiveWeapon(level, ref, subtype), () => giveWeapon(level, ref, subtype).bytes);
+  planChange(level, checkGiveWeapon(level, ref, subtype), () => giveWeapon(level, ref, subtype).bytes);
 
 const checkCarriedBy = (level, ref, weaponIndex) => {
   const isCarried = listCarriedWeapons(level, ref).some((weapon) => weapon.index === weaponIndex);
@@ -67,10 +62,10 @@ const checkCarriedBy = (level, ref, weaponIndex) => {
 };
 
 export const planRemoveWeapon = (level, ref, weaponIndex) =>
-  plan(level, checkCarriedBy(level, ref, weaponIndex), () => removeWeapon(level, { kind: KIND_WEAPON, index: weaponIndex }));
+  planChange(level, checkCarriedBy(level, ref, weaponIndex), () => removeWeapon(level, { kind: KIND_WEAPON, index: weaponIndex }));
 
-// Where a copy can go, from its source: one tile along tileI, along tileJ, back along tileI, back along tileJ
-const CLONE_OFFSETS = Object.freeze([
+// Where a clone can go, from its source, and a pedestrian, from its vehicle: one tile along tileI, along tileJ, back along tileI, back along tileJ
+export const NEXT_TILE_OFFSETS = Object.freeze([
   { tileI: ENTITY_UNITS_PER_TILE },
   { tileJ: ENTITY_UNITS_PER_TILE },
   { tileI: -ENTITY_UNITS_PER_TILE },
@@ -78,7 +73,7 @@ const CLONE_OFFSETS = Object.freeze([
 ]);
 
 const listCloneAttempts = (level, mapSize, entity) =>
-  CLONE_OFFSETS.map((offset) => {
+  NEXT_TILE_OFFSETS.map((offset) => {
     const position = offsetPosition(entity, offset);
 
     return { position, reason: checkClone(level, entity, position, mapSize) };

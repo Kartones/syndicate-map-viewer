@@ -1,39 +1,21 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 
-import { DATA_FOLDER } from "../constants.js";
-import { parseTileTypes } from "./col-parser.js";
+import { GAME_FILE_COUNT, listGameFiles, readLevels, readTileTypes } from "../test-support/game-files.js";
 import { checkLevel } from "./game-checks.js";
-import { mapFileName, parseGame } from "./game-parser.js";
-import { parseMap } from "./map-parser.js";
-import { decompressRnc } from "./rnc-decompressor.js";
-
-const DATA_PATH = join(import.meta.dirname, "..", DATA_FOLDER);
-const GAME_FILE_PATTERN = /^GAME\d+\.DAT$/;
-const TILE_TYPES_FILE = "COL01.DAT";
-
-const readData = (name) => decompressRnc(new Uint8Array(readFileSync(join(DATA_PATH, name))));
-
-const listGameFiles = () =>
-  existsSync(join(DATA_PATH, TILE_TYPES_FILE)) ? readdirSync(DATA_PATH).filter((name) => GAME_FILE_PATTERN.test(name)).sort() : [];
 
 // The findings of the original file of a level, as { category: count }
-const countFindings = (name, tileTypes) => {
-  const bytes = readData(name);
-  const map = parseMap(readData(mapFileName(parseGame(bytes).mapNumber)));
+const countFindings = ({ bytes, map }, tileTypes) => {
   const { findings } = checkLevel(bytes, { map, tileTypes, loaded: bytes });
 
   return Object.fromEntries([...Map.groupBy(findings, ({ category }) => category)].map(([category, group]) => [category, group.length]));
 };
 
-const gameFiles = listGameFiles();
-const skip = gameFiles.length !== 60 && "the data folder does not hold the 60 GAMExx.DAT files and COL01.DAT";
+const skip = listGameFiles().length !== GAME_FILE_COUNT && "the data folder does not hold the 60 GAMExx.DAT files, COL01.DAT and the animation files";
 
 describe("the check report of the 60 level files of the game", { skip }, () => {
-  const tileTypes = skip ? null : parseTileTypes(readData(TILE_TYPES_FILE));
-  const counts = skip ? {} : Object.fromEntries(gameFiles.map((name) => [name, countFindings(name, tileTypes)]));
+  const tileTypes = skip ? null : readTileTypes();
+  const counts = skip ? {} : Object.fromEntries(readLevels().map((level) => [level.name, countFindings(level, tileTypes)]));
   const totalOf = (category) => Object.values(counts).reduce((sum, count) => sum + (count[category] ?? 0), 0);
   const filesWith = (category) => Object.keys(counts).filter((name) => counts[name][category] !== undefined);
 
@@ -52,8 +34,8 @@ describe("the check report of the 60 level files of the game", { skip }, () => {
     ]);
   });
 
-  it("finds 140 pedestrians that do not stand on a floor by the floor function of the game, in 25 files", () => {
-    assert.deepEqual([totalOf("not-walkable"), filesWith("not-walkable").length], [140, 25]);
+  it("finds 142 pedestrians that do not stand on a floor by the floor function of the game, in 25 files", () => {
+    assert.deepEqual([totalOf("not-walkable"), filesWith("not-walkable").length], [142, 25]);
   });
 
   it("finds 140 pedestrians that are more than 8 tiles from the first point of their script, in 30 files", () => {
@@ -81,7 +63,7 @@ describe("the check report of the 60 level files of the game", { skip }, () => {
   it("has these lines for the setup, the task records, the objectives, the scripts and the seats of the original files", () => {
     const table = ["setup-no-agent", "setup-agent-slots", "tasks-new", "tasks-loaded", "task-order", "task-target", "objective-none", "objective-protect",
       "objective-target", "objective-order", "objective-handler", "script-new", "script-loaded", "script-mission", "script-ignored", "script-step",
-      "script-status", "seat-chain", "seat-place", "seat-state"].map((category) => `${category}: ${totalOf(category)} lines in ${filesWith(category).length} files`);
+      "script-status", "seat-chain", "seat-place", "seat-state", "status-without-script"].map((category) => `${category}: ${totalOf(category)} lines in ${filesWith(category).length} files`);
 
     assert.deepEqual(table, [
       "setup-no-agent: 2 lines in 1 files",
@@ -104,6 +86,7 @@ describe("the check report of the 60 level files of the game", { skip }, () => {
       "seat-chain: 0 lines in 0 files",
       "seat-place: 0 lines in 0 files",
       "seat-state: 0 lines in 0 files",
+      "status-without-script: 0 lines in 0 files",
     ]);
     assert.deepEqual(
       [filesWith("setup-no-agent"), filesWith("setup-agent-slots"), filesWith("tasks-loaded"), filesWith("objective-target"), filesWith("objective-protect"), filesWith("script-ignored")],

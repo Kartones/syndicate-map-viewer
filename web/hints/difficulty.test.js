@@ -31,6 +31,9 @@ describe("the hints of the Difficulty panel", () => {
       SETUP_FIELD_HINTS.players,
       "Set the number of players, from 0 to 8. Player 0 is the human player. From the game code, each computer player p needs a pedestrian of group 2 at or after slot 8p. This change is unverified in the game."
     );
+    assert.match(SETUP_FIELD_HINTS.agents, /^Set the number of pedestrian slots of each computer player that become agents, from 0 to 8\./);
+    assert.match(SETUP_FIELD_HINTS.decisionTurns, /^Set the number of game turns between two decisions of the computer agents, from 0 to 255\./);
+    assert.match(SETUP_FIELD_HINTS.bodyModifications, /^Set the level of the body modifications of the computer agents, from 0 to 3\. From the game code, 0 gives none and 3 gives/);
     assert.match(SETUP_FIELD_HINTS.decisionTurns, /From the game code, 0 and 1 mean each turn\./);
     assert.match(SETUP_FIELD_HINTS.weapon, /With 0 the game selects the best weapon that the human player has researched\./);
     assert.equal(

@@ -63,8 +63,15 @@ describe("the edits of the orders", () => {
     assert.deepEqual(readTaskBytes(level, 3).slice(9), [0x80, 12, 0x80, 34, 0x80, 2]);
   });
 
-  it("refuses a text that is not three whole numbers, and a tile outside the map of the level", () => {
-    assert.equal(run("order-tile", { index: 3, text: "12, 34" }).reason, "type a column, a row and a level, such as 71, 40, 2");
+  it("reads the same tile with spaces, and keeps the level of the order for two numbers", () => {
+    const typed = run("order-tile", { index: 3, text: "12,34,5" }).level;
+
+    assert.deepEqual(run("order-tile", { index: 3, text: "12 34 5" }).level, typed);
+    assert.deepEqual(readTaskBytes(run("order-tile", { index: 3, text: "12, 34" }).level, 3).slice(9), [0x80, 12, 0x80, 34, 0, 1]);
+  });
+
+  it("refuses a text that is not a tile, and a tile outside the map of the level", () => {
+    assert.equal(run("order-tile", { index: 3, text: "12" }).reason, "type a column, a row and a level, such as 71, 40, 2");
     assert.equal(run("order-tile", { index: 3, text: "a, b, c" }).reason, "type a column, a row and a level, such as 71, 40, 2");
     assert.equal(run("order-tile", { index: 3, text: "12, 96, 2" }).reason, "the position is outside the map");
     assert.equal(run("order-tile", { index: 3, text: "12, 95, 13" }).reason, "the position is outside the map");

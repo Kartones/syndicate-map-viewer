@@ -57,6 +57,7 @@ describe("the hints of the Objectives panel", () => {
       objectiveMoveUpHint(null),
       "Move this objective one place up. From the game code, a go to a place objective must be the last one. This change is unverified in the game."
     );
+    assert.match(OBJECTIVES_PANEL_HINT, /The game reads 8 objectives at most\.$/);
     assert.match(objectiveMoveDownHint(null), /^Move this objective one place down\./);
     assert.equal(
       OBJECTIVE_PLACE_HINT,

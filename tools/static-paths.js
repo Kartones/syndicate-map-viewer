@@ -62,7 +62,8 @@ const isAllowed = (path) =>
 
 /*
   Returns the file path relative to the repository root, or null when the request must be rejected.
-  The check is lexical on the decoded path: node_modules/three is a symlink, so a realpath check would reject it.
+  The check is lexical on the decoded path and does not read the disk, so it does not see symlinks:
+  resolveInsideRoot of root-folder.js refuses a symlink that leads out of the repository.
 */
 export const resolveRequestPath = (urlPath) => {
   if (urlPath === "/") {

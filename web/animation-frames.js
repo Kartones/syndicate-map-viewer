@@ -30,3 +30,8 @@ export const frameAtTick = ({ frames, loopStart }, tick) => {
 
   return frames[loopStart + ((tick - loopStart) % (frames.length - loopStart))];
 };
+
+/*
+  True when a loop of listLoopFrames has more than one frame, so the picture of the entity changes with the time
+*/
+export const isAnimated = ({ frames }) => frames.length > 1;

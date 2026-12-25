@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, SRGBColorSpace } from "three";
 
-import { OVERLAY_ITEM_SIZE } from "./overlay-geometry.js";
+import { OVERLAY_ITEM_SIZE, OVERLAY_Z } from "./overlay-geometry.js";
 
 const OVERLAY_RENDER_ORDER = 3;
 
@@ -48,5 +48,5 @@ export const createOverlayLayer = () => {
     fills.visible = geometry.fills.count > 0;
   };
 
-  return { objects: [fills], setGeometry };
+  return { objects: [fills], setGeometry, getMaxDepth: () => OVERLAY_Z };
 };

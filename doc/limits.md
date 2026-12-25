@@ -47,7 +47,7 @@ Limits of the fields of an entity:
 
 - Position, format: `tileI` and `tileJ` are numbers of 2 bytes with 256 units for each tile. Thus the largest column or row is 255, and a position has 256 steps inside one tile. The table of 128 x 128 entries limits the useful range to 0 to 127.
 - Altitude, format: `tileK` is a number of 2 bytes with 128 units for each level.
-- Altitude, measured: the maps have 12 levels, but 109 of the 16653 entities in the 60 levels have an altitude of level 12 or more. 101 of them, in 3 files, are at level 13 or more, which is above the top of the highest tile. The largest is level 31. The meaning of these values is not known. One possible cause is that the game stores entities that are not on the map there.
+- Altitude, measured: the maps have 12 levels, but 109 of the 16653 entities in the 60 levels have an altitude of level 12 or more. 101 of them, in 3 files, are at level 13 or more, which is above the top of the highest tile. The largest is level 31. The meaning of these values is not known. One possible cause is that the game stores entities that are not on the map there. The editor accepts an altitude from 0 to 1536, the top of the highest tile. 8 of the 109 entities are at exactly 1536, and the other 101 are above it.
 - Animation and frame, format: an entity names its frame and its animations with numbers of 2 bytes. The files hold 8948 frames and 1970 animations (measured), so a valid frame index is below 8948.
 - Links, format: an entity points to a different entity with a number of 2 bytes, which is the offset in the file minus 32774. Thus a link can reach an offset up to 98309. This range covers the pedestrians, the vehicles, the objects, the weapons and the effects. It also covers the first part of the scenario array.
 - Orientation, measured: the value 0 to 255 is a full turn. A pedestrian has 8 drawn directions of 32 units each. Each vehicle in the files uses 0, 64, 128 or 192.
@@ -67,21 +67,22 @@ Limits of the fields of an entity:
 
 These limits belong to this project, not to the game.
 
-- The editor changes tiles, and it moves, deletes and clones entities. It sets the direction and the health, gives and removes weapons, moves a walk step of a script and sets the target of an objective. It adds an entity only as a clone of an entity of the level. A clone has no weapon, no vehicle and no script. It adds, removes and changes the steps of a script, the objectives, the orders of the computer players and the setup bytes. It puts a pedestrian in a vehicle and takes it out.
+- The editor changes tiles, and it moves, deletes and clones entities. It sets the direction and the health, gives and removes weapons, moves a walk step of a script and sets the target of an objective. It adds an entity only as a clone of an entity of the level. A clone has no weapon, no vehicle and no script. A clone of a pedestrian with a script stands, or walks around when bit 16 of byte 11 is set. A clone of a dead body stays dead. It adds, removes and changes the steps of a script, the objectives, the orders of the computer players and the setup bytes. It puts a pedestrian in a vehicle and takes it out.
 - A turn changes the picture of a pedestrian, a vehicle and an object. The editor refuses a turn of a weapon, a traffic light, an object with one picture, an object of the subtypes 11, 17 and 28, and a vehicle of a train.
 - The editor draws an entity that the game hides (in a tile 4, or with the "not drawn" flag) with a blue tint, or hides it with the Hidden in the game option.
 - The editor refuses to move or turn one vehicle of a train.
 - The editor refuses to remove the weapon that a pedestrian holds.
 - The editor refuses to move a pedestrian whose weapon is not at its position. Three pedestrians in the game files are like this.
+- The editor refuses to move a carried weapon alone. It moves with its owner.
 - The Block tool copies whole stacks and no entity. The copy is lost when the page loads again.
 - The highlights of the Fill tool and the Block tool draw over the buildings in front of them.
 - No edited file was tested in the game.
 - The editor refuses to delete an entity that a link field, a scenario entry or an objective names, and an entity that names a different entity. In `GAME01.DAT`, 31 of the 38 drawn entities can be deleted and all 38 can be moved.
-- The editor refuses to move a pedestrian that is inside a vehicle. A vehicle moves with the pedestrians inside it. The editor also refuses to move an entity whose list has broken links or that a second list names.
+- The editor refuses to move a pedestrian that is inside a vehicle. A vehicle moves with the pedestrians inside it. The editor also refuses to move an entity whose list has broken links or that a second list names. The same is true for an entity when a second list names the entity after it.
 - The editor does not put a pedestrian of the slots 0 to 7 in a vehicle, and it does not put a pedestrian in a train, in a wreck or in a vehicle that burns. The game files have no pedestrian in a train car.
 - A new script starts with the field at offset 88 equal to 0, like 15 of the 66 pedestrians with the status 1 in the game files. The other 51 hold 1 there, and it is not known which value the game needs.
 - The editor cannot delete the script of a dead pedestrian.
-- The editor refuses a clone of a pedestrian inside a vehicle, of a vehicle that carries a pedestrian and of a carried weapon. It also refuses a clone when the array of the kind has no free slot. Only `GAME50.DAT` has no free pedestrian slot.
+- The editor refuses a clone of a pedestrian inside a vehicle, of a vehicle that carries a pedestrian and of a carried weapon. It also refuses a clone when the array of the kind has no free slot. A slot that a list or a link names is not free, also when each of its bytes is 0. Only `GAME50.DAT` has no free pedestrian slot.
 - A clone keeps each byte of its source that the editor does not understand, such as the health and the group. The effect in the game of one more pedestrian of a group is not known.
 - A moved entity must stay inside the map, and it cannot go to a tile of the border columns 0 and 127 or the border rows 0 and 95. 16 pedestrians of 5 game files are on the border.
 - A move does not change the scenario entries of the entity. A pedestrian or a vehicle with a path keeps its old path points, and the result in the game is not known.
@@ -102,7 +103,7 @@ These limits belong to this project, not to the game.
 - The Walkable overlay uses the floor function of the game. It fits 7664 of the 7804 pedestrians that walk on the map (98%). The editor leaves out two special cases of the step rule of the game.
 - The minimap and the Go to field use the ground plane of level 0. The ground of most maps is level 1, so the place is half a column off.
 - The zoom has 7 fixed steps: 12.5%, 25%, 50%, 100%, 200%, 400% and 800%.
-- The server listens on `127.0.0.1` only. It answers `GET` and `HEAD` requests and the `PUT` request that saves an edited map.
+- The server listens on `127.0.0.1` only. It answers `GET` and `HEAD` requests and the `PUT` request that saves an edited map or level. It refuses a request with a `Host` header that is not its own address, and it does not serve a file through a symlink that leads out of the repository.
 - The modules that need a browser have no unit test. They were checked in headless Chrome. No test ran in Firefox or Safari.
 - The RNC decompressor has unit tests for its checksum and for a stream without compressed data only. Its main path is checked through the real game files, which decompress to the expected sizes.
 

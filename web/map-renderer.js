@@ -1,14 +1,19 @@
 import { OrthographicCamera, Scene, Vector2, WebGLRenderer } from "three";
 
+import { assertAtlasFits } from "./atlas-size.js";
+import { toCameraDepth } from "./camera-depth.js";
 import { createOverlayLayer } from "./overlay-layer.js";
 import { createQuadLayer } from "./quad-layer.js";
-import { createGhostMaterial, createHighlightMaterial, createRoadMaterial, createWalkableMaterial } from "./quad-material.js";
+import {
+  createAtlasTexture,
+  createGhostMaterial,
+  createHighlightMaterial,
+  createRoadMaterial,
+  createWalkableMaterial,
+} from "./quad-material.js";
 import { snapViewToPixels } from "./view-state.js";
 
 const BACKGROUND_COLOR = 0x000000;
-const CAMERA_NEAR = 0.5;
-// Instances use z = depth key in [0, maxDepth]. The camera sits one unit in front of the nearest one.
-const CAMERA_DISTANCE_TO_NEAREST = 1;
 const WALKABLE_RENDER_ORDER = 1;
 const HIGHLIGHT_RENDER_ORDER = 2;
 
@@ -32,13 +37,32 @@ const updateCameraFrustum = (camera, renderer, view) => {
   camera.position.y = snappedView.y;
 };
 
-const updateCameraDepth = (camera, maxDepth) => {
-  camera.near = CAMERA_NEAR;
-  camera.position.z = maxDepth + CAMERA_DISTANCE_TO_NEAREST;
-  camera.far = camera.position.z + CAMERA_DISTANCE_TO_NEAREST;
+const updateCameraDepth = (camera, layers) => {
+  const { z, near, far } = toCameraDepth(layers.map((layer) => layer.getMaxDepth()));
+
+  camera.position.z = z;
+  camera.near = near;
+  camera.far = far;
 };
 
-export const createMapRenderer = (canvas) => {
+/*
+  Returns a function that shows an atlas on all the given layers with one texture, and disposes the texture before it
+*/
+const createAtlasSetter = (layers) => {
+  let texture = null;
+
+  return (atlas) => {
+    texture?.dispose();
+    texture = createAtlasTexture(atlas);
+    layers.forEach((layer) => layer.setTexture(texture));
+  };
+};
+
+/*
+  onContextLost() and onContextRestored() follow the WebGL context of the canvas. three.js restores its own state, but
+  the canvas stays black until the next resize and render.
+*/
+export const createMapRenderer = (canvas, { onContextLost, onContextRestored }) => {
   const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false });
   const camera = new OrthographicCamera();
   const scene = new Scene();
@@ -50,12 +74,15 @@ export const createMapRenderer = (canvas) => {
   const highlight = createQuadLayer(createHighlightMaterial());
   const selection = createQuadLayer(createHighlightMaterial());
   const overlay = createOverlayLayer();
+  const layers = [tiles, entities, ghosts, walkable, roads, highlight, selection, overlay];
 
   walkable.mesh.renderOrder = WALKABLE_RENDER_ORDER;
   roads.mesh.renderOrder = WALKABLE_RENDER_ORDER;
   highlight.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
   selection.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
   renderer.setClearColor(BACKGROUND_COLOR);
+  canvas.addEventListener("webglcontextlost", onContextLost);
+  canvas.addEventListener("webglcontextrestored", onContextRestored);
   scene.add(tiles.mesh, entities.mesh, ghosts.mesh, walkable.mesh, roads.mesh, highlight.mesh, selection.mesh, ...overlay.objects);
 
   const resize = (width, height, pixelRatio) => {
@@ -65,7 +92,7 @@ export const createMapRenderer = (canvas) => {
 
   const render = (view) => {
     updateCameraFrustum(camera, renderer, view);
-    updateCameraDepth(camera, Math.max(tiles.getMaxDepth(), entities.getMaxDepth(), ghosts.getMaxDepth()));
+    updateCameraDepth(camera, layers);
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
   };
@@ -73,5 +100,20 @@ export const createMapRenderer = (canvas) => {
   // The view that render() uses: the centre moves less than one pixel so that the source pixels stay crisp
   const getDrawnView = (view) => snapView(renderer, view);
 
-  return { tiles, entities, ghosts, walkable, roads, highlight, selection, overlay, resize, render, getDrawnView };
+  return {
+    tiles,
+    entities,
+    ghosts,
+    walkable,
+    roads,
+    highlight,
+    selection,
+    overlay,
+    setTileAtlas: createAtlasSetter([tiles, walkable, roads, highlight]),
+    setEntityAtlas: createAtlasSetter([entities, ghosts, selection]),
+    assertAtlasFits: (size) => assertAtlasFits(size, renderer.capabilities.maxTextureSize),
+    resize,
+    render,
+    getDrawnView,
+  };
 };

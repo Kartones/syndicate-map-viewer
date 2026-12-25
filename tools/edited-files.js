@@ -1,33 +1,28 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { EDITED_OUTPUT_FOLDER } from "../constants.js";
 import { GAME_FILE_BYTES } from "../parsers/game-layout.js";
 import { STATUS_BAD_REQUEST, STATUS_FORBIDDEN, STATUS_NOT_FOUND, STATUS_OK, STATUS_TOO_LARGE, STATUS_UNSUPPORTED_TYPE } from "./http-status.js";
+import { listFileNames } from "./list-files.js";
+import { MAX_MAP_BYTES, isMapBody } from "./map-body.js";
+import { NO_BYTES, readBody } from "./read-body.js";
+import { ensureFolderInsideRoot } from "./root-folder.js";
 import { isEditedGameFileName, resolveEditedFileName } from "./static-paths.js";
 
 export const EDITED_API_PREFIX = "/api/edited/";
 
 const SAVE_CONTENT_TYPE = "application/octet-stream";
-const LOCAL_HOST_NAMES = ["127.0.0.1", "localhost"];
 const ORIGIN_SCHEME = "http://";
-
-// The larger of the two file formats: the largest map of the game sizes, with no shared stack: header + 128 x 96 offsets of 4 bytes + 128 x 96 stacks of 12 levels
-const MAX_SAVE_BYTES = 12 + 128 * 96 * 4 + 128 * 96 * 12;
-const MAX_DISCARDED_BYTES = 8 * 1024 * 1024;
-const NO_BYTES = 0;
-
+const MAX_SAVE_BYTES = Math.max(MAX_MAP_BYTES, GAME_FILE_BYTES);
 
 const reject = (status, message) => ({ status, message });
 
 /*
   A page of another site can send a request to this server from the browser of the user. The browser then sends the
-  Origin of that page. With DNS rebinding the page uses its own host name for 127.0.0.1, and the Host header shows it.
+  Origin of that page.
 */
-const isOwnHost = (request) =>
-  LOCAL_HOST_NAMES.some((name) => request.headers.host === `${name}:${request.socket.localPort}`);
-
 const isOwnOrigin = (request) =>
   request.headers.origin === undefined || request.headers.origin === `${ORIGIN_SCHEME}${request.headers.host}`;
 
@@ -35,7 +30,7 @@ const isOwnOrigin = (request) =>
   Returns the reason to refuse a save as { status, message }, or null when the request can write the file `name`
 */
 const checkSaveRequest = (request, name) => {
-  if (!isOwnHost(request) || !isOwnOrigin(request)) {
+  if (!isOwnOrigin(request)) {
     return reject(STATUS_FORBIDDEN, "Forbidden");
   }
 
@@ -51,29 +46,18 @@ const checkSaveRequest = (request, name) => {
 };
 
 /*
-  Reads the request to its end and returns the body, or null when it is larger than maxBytes. A client gets the answer
-  only after the server read its whole body, so a larger body is read and dropped. Above MAX_DISCARDED_BYTES the
-  connection is closed with no answer.
+  Returns the reason to refuse the body as { status, message }, or null when it is a file of the format that `name` needs
 */
-export const readBody = async (request, maxBytes) => {
-  const chunks = [];
-  let size = 0;
-
-  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
-    size += chunk.length;
-
-    if (size > MAX_DISCARDED_BYTES) {
-      request.destroy();
-
-      return null;
-    }
-
-    if (size <= maxBytes) {
-      chunks.push(chunk);
-    }
+const checkSaveBody = (name, body) => {
+  if (body === null) {
+    return reject(STATUS_TOO_LARGE, "Body too large");
   }
 
-  return size > maxBytes ? null : Buffer.concat(chunks);
+  if (isEditedGameFileName(name)) {
+    return body.length === GAME_FILE_BYTES ? null : reject(STATUS_BAD_REQUEST, `Expected a level file of ${GAME_FILE_BYTES} bytes`);
+  }
+
+  return isMapBody(body) ? null : reject(STATUS_BAD_REQUEST, "Expected a map file");
 };
 
 /*
@@ -82,8 +66,6 @@ export const readBody = async (request, maxBytes) => {
 */
 const writeAtomically = async (folder, name, bytes) => {
   const temporaryPath = join(folder, `.${name}.${randomUUID()}.tmp`);
-
-  await mkdir(folder, { recursive: true });
 
   try {
     await writeFile(temporaryPath, bytes);
@@ -94,29 +76,38 @@ const writeAtomically = async (folder, name, bytes) => {
   }
 };
 
+const writeEditedFile = async (rootFolder, name, body) => {
+  const folder = await ensureFolderInsideRoot(rootFolder, EDITED_OUTPUT_FOLDER);
+
+  if (folder === null) {
+    return reject(STATUS_FORBIDDEN, `The folder ${EDITED_OUTPUT_FOLDER} is outside the repository`);
+  }
+
+  await writeAtomically(folder, name, body);
+
+  return { status: STATUS_OK, message: "Saved" };
+};
+
 /*
   Handles PUT /api/edited/<name>: writes the body to output/edited/<name>. Returns { status, message } to send.
 */
 export const saveEditedFile = async (request, urlPath, rootFolder) => {
   const name = resolveEditedFileName(urlPath, EDITED_API_PREFIX);
-  const rejection = checkSaveRequest(request, name);
-  const body = await readBody(request, rejection === null ? MAX_SAVE_BYTES : NO_BYTES);
+  const requestRejection = checkSaveRequest(request, name);
+  const body = await readBody(request, requestRejection === null ? MAX_SAVE_BYTES : NO_BYTES);
+  const rejection = requestRejection ?? checkSaveBody(name, body);
 
-  if (rejection !== null) {
-    return rejection;
-  }
-
-  if (body === null) {
-    return reject(STATUS_TOO_LARGE, "Body too large");
-  }
-
-  if (isEditedGameFileName(name) && body.length !== GAME_FILE_BYTES) {
-    return reject(STATUS_BAD_REQUEST, `Expected a level file of ${GAME_FILE_BYTES} bytes`);
-  }
-
-  await writeAtomically(join(rootFolder, EDITED_OUTPUT_FOLDER), name, body);
-
-  return { status: STATUS_OK, message: "Saved" };
+  return rejection ?? writeEditedFile(rootFolder, name, body);
 };
 
-export const listEditedFiles = (rootFolder) => readdir(join(rootFolder, EDITED_OUTPUT_FOLDER)).catch(() => []);
+export const listEditedFiles = async (rootFolder) => {
+  try {
+    return await listFileNames(rootFolder, EDITED_OUTPUT_FOLDER);
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return [];
+    }
+
+    throw error;
+  }
+};

@@ -1,4 +1,4 @@
-import { assert } from "../utils/assert.js";
+import { assertGameBytes } from "./game-bytes.js";
 import {
   KIND_PEDESTRIAN,
   LINK_BASE,
@@ -12,6 +12,8 @@ import {
   SCENARIO_X_OFFSET,
   SCENARIO_Z_OFFSET,
   UNITS_PER_LEVEL,
+  ZONE_TILES_X,
+  ZONE_TILES_Z,
   arrayOfKind,
 } from "./game-layout.js";
 import { describeEntityAt, entityOffset, isUsed, readLink, readUint16 } from "./game-links.js";
@@ -47,11 +49,6 @@ const UNITS_PER_HALF_TILE_SHIFT = 7;
 const HALF_TILE_CENTRE = 0x40;
 const MAX_HALF_TILE = 255;
 const HALF_TILES_PER_TILE_SHIFT = 1;
-const REASON_NOT_A_WALK_STEP = `only a walk step (type ${STEP_WALK}) can move`;
-const REASON_OUTSIDE = "the position is outside the map";
-
-// The table of the level file has 128 x 128 tiles
-const FILE_MAP_SIZE = Object.freeze({ xSize: 128, zSize: 128 });
 
 export const entryOffset = (index) => SCENARIOS.offset + index * SCENARIOS.entrySize;
 
@@ -91,6 +88,8 @@ const readSteps = (bytes, start) => {
   link is the file offset of an entity or 0. isSound is false when the chain does not end with 0: it stops there.
 */
 export const readScript = (bytes, ref) => {
+  assertGameBytes(bytes);
+
   if (ref.kind !== KIND_PEDESTRIAN) {
     return null;
   }
@@ -106,6 +105,8 @@ export const readScript = (bytes, ref) => {
   The scripts of the level: [{ ref, start, current, isSound, steps }] for each pedestrian in use that has one
 */
 export const listScripts = (bytes) => {
+  assertGameBytes(bytes);
+
   const { count } = arrayOfKind(KIND_PEDESTRIAN);
 
   return Array.from({ length: count }, (_, index) => ({ kind: KIND_PEDESTRIAN, index }))
@@ -169,7 +170,7 @@ const TYPE_NAMES = Object.freeze({
   [STEP_WAIT]: (step) => describeWait(stepCount(step)),
   [STEP_GO_TO_PEDESTRIAN]: ({ link }) => `go to ${describeLinked(link, "the linked pedestrian")}, by car if that pedestrian drives`,
   [STEP_MISSION_FAILS]: () => "the mission fails",
-  [STEP_WAIT_FOR_AGENT]: () => "wait until an agent is in the zone of 5 x 7 tiles from this point",
+  [STEP_WAIT_FOR_AGENT]: () => `wait until an agent is in the zone of ${ZONE_TILES_X} x ${ZONE_TILES_Z} tiles from this point`,
   [STEP_WALK_AROUND]: () => "walk around with no target",
   [STEP_TRAIN_STOP]: () => "the train stops and waits, and pedestrians can get in",
   [STEP_MISSION_SUCCEEDS]: () => "the mission succeeds at once",
@@ -179,38 +180,3 @@ export const stepTypeName = (step) => TYPE_NAMES[step.type]?.(step) ?? NAME_NO_H
 
 export const isHalfTile = (value, tiles) =>
   Number.isInteger(value) && value >= 0 && value <= MAX_HALF_TILE && value >> HALF_TILES_PER_TILE_SHIFT < tiles;
-
-/*
-  Returns the reason why the step cannot move to the half tile { x, z }, or null when it can.
-  mapSize is { xSize, zSize } of the map of the level, in tiles.
-*/
-export const checkWalkPoint = (bytes, index, { x, z }, mapSize) => {
-  if (!isEntry(index) || readStep(bytes, index).type !== STEP_WALK) {
-    return REASON_NOT_A_WALK_STEP;
-  }
-
-  return isHalfTile(x, mapSize.xSize) && isHalfTile(z, mapSize.zSize) ? null : REASON_OUTSIDE;
-};
-
-/*
-  Returns new level bytes with the step of type 1 at the half tile { x, z }: it writes the two position bytes only.
-  The edit must pass checkWalkPoint. The editor checks the size of the loaded map itself.
-*/
-export const setWalkPoint = (bytes, index, { x, z }) => {
-  const reason = checkWalkPoint(bytes, index, { x, z }, FILE_MAP_SIZE);
-
-  assert(reason === null, `Cannot move step ${index}: ${reason}`);
-
-  const offset = entryOffset(index);
-
-  if (bytes[offset + SCENARIO_X_OFFSET] === x && bytes[offset + SCENARIO_Z_OFFSET] === z) {
-    return bytes;
-  }
-
-  const changed = bytes.slice();
-
-  changed[offset + SCENARIO_X_OFFSET] = x;
-  changed[offset + SCENARIO_Z_OFFSET] = z;
-
-  return changed;
-};

@@ -2,23 +2,18 @@ import { readPosition } from "../../parsers/game-edit.js";
 import { KIND_PEDESTRIAN, KIND_VEHICLE } from "../../parsers/game-layout.js";
 import { entityOffset } from "../../parsers/game-links.js";
 import { checkEnterVehicle, checkLeaveVehicle, enterVehicle, leaveVehicle, readSeat } from "../../parsers/game-occupants.js";
-import { ENTITY_UNITS_PER_TILE } from "../constants.js";
+import { NEXT_TILE_OFFSETS, offsetPosition } from "./entity-tools.js";
 
 /*
   The edits that put a pedestrian in a vehicle and take it out (see parsers/game-occupants.js). Each plan returns
   { level, reason }: with a reason the level is the one that came in.
 */
+export const EDIT_SEAT_ENTER = "seat-enter";
+export const EDIT_SEAT_LEAVE = "seat-leave";
+
 const REASON_NO_PEDESTRIAN = "select a pedestrian with the Entities tool first";
 const REASON_NO_VEHICLE = "select a vehicle of the list";
 const WHOLE_NUMBER = /^\d+$/;
-
-// Where a pedestrian can go, from its vehicle: the four tiles of a clone, in the same order (see entity-tools.js)
-const LEAVE_OFFSETS = Object.freeze([
-  { tileI: ENTITY_UNITS_PER_TILE, tileJ: 0 },
-  { tileI: 0, tileJ: ENTITY_UNITS_PER_TILE },
-  { tileI: -ENTITY_UNITS_PER_TILE, tileJ: 0 },
-  { tileI: 0, tileJ: -ENTITY_UNITS_PER_TILE },
-]);
 
 const refused = (level, reason) => ({ level, reason });
 
@@ -48,10 +43,10 @@ const planEnter = (level, { vehicle }, { selection }) => {
 
 // The pedestrian has the position of its vehicle, so the tiles next to the pedestrian are those next to the vehicle
 const listLeaveAttempts = (level, ref, mapSize) => {
-  const { tileI, tileJ, tileK } = readPosition(level, entityOffset(ref));
+  const start = readPosition(level, entityOffset(ref));
 
-  return LEAVE_OFFSETS.map((offset) => {
-    const position = { tileI: tileI + offset.tileI, tileJ: tileJ + offset.tileJ, tileK };
+  return NEXT_TILE_OFFSETS.map((offset) => {
+    const position = offsetPosition(start, offset);
 
     return { position, reason: checkLeaveVehicle(level, ref, position, mapSize) };
   });
@@ -90,6 +85,6 @@ const planLeave = (level, { pedestrian }, { selection, map }) => {
 };
 
 export const SEAT_EDITS = Object.freeze({
-  "seat-enter": Object.freeze({ verb: "put the pedestrian in the vehicle", plan: planEnter }),
-  "seat-leave": Object.freeze({ verb: "take the pedestrian out of the vehicle", plan: planLeave }),
+  [EDIT_SEAT_ENTER]: Object.freeze({ verb: "put the pedestrian in the vehicle", plan: planEnter }),
+  [EDIT_SEAT_LEAVE]: Object.freeze({ verb: "take the pedestrian out of the vehicle", plan: planLeave }),
 });

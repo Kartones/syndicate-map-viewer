@@ -253,6 +253,16 @@ describe("the check report", () => {
     assert.equal(view(run(checked, [{ type: EVENT_REPORT_CLOSE }]).state).report, null);
   });
 
+  it("closes with Escape before the selection is cleared, and after the help", () => {
+    const open = run(checked, [{ type: "entity-select", ref: PEDESTRIAN }, { type: "help-toggle" }]).state;
+    const [once, twice, thrice] = [1, 2, 3].map((count) => run(open, new Array(count).fill(action("selection-clear"))).state);
+    const shown = (state) => [state.isHelpOpen, state.isReportOpen, state.selection];
+
+    assert.deepEqual(shown(once), [false, true, PEDESTRIAN]);
+    assert.deepEqual(shown(twice), [false, false, PEDESTRIAN]);
+    assert.deepEqual(shown(thrice), [false, false, null]);
+  });
+
   it("says that a map with no level has nothing to check", () => {
     const { report } = view(run(start(buildScene(null)), [action("check")]).state);
 

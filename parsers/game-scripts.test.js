@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 
 import {
   buildEmptyLevel,
-  listChangedPositions,
   pedestrianAt,
   placeList,
   vehicleAt,
@@ -11,11 +10,9 @@ import {
   writeUint16,
 } from "../test-support/game-level.js";
 import {
-  checkWalkPoint,
   hasPosition,
   listScripts,
   readScript,
-  setWalkPoint,
   stepCount,
   stepPosition,
   stepTypeName,
@@ -23,7 +20,6 @@ import {
 
 const PEDESTRIAN_0 = { kind: "pedestrian", index: 0 };
 const PEDESTRIAN_1 = { kind: "pedestrian", index: 1 };
-const MAP_SIZE = { xSize: 128, ySize: 12, zSize: 96 };
 
 /*
   Pedestrian 0 has a script that starts at entry 1 (field +40 = 8) and is now at entry 3 (field +38 = 24):
@@ -150,50 +146,5 @@ describe("stepCount", () => {
     writeUint16(bytes, 32776 + 38, 32);
 
     assert.deepEqual(readScript(bytes, PEDESTRIAN_0).steps.map(stepCount), [4000]);
-  });
-});
-
-describe("setWalkPoint", () => {
-  it("writes only the two position bytes of the step", () => {
-    const bytes = buildLevel();
-
-    const changed = setWalkPoint(bytes, 1, { x: 110, z: 70 });
-
-    assert.deepEqual(listChangedPositions(bytes, changed), [97140, 97141]);
-    assert.deepEqual([changed[97140], changed[97141]], [110, 70]);
-  });
-
-  it("returns the bytes it received for the same position, and never changes them", () => {
-    const bytes = buildLevel();
-    const copy = bytes.slice();
-
-    assert.equal(setWalkPoint(bytes, 1, { x: 101, z: 60 }), bytes);
-    setWalkPoint(bytes, 1, { x: 1, z: 2 });
-    assert.deepEqual(bytes, copy);
-  });
-
-  it("throws when checkWalkPoint refuses", () => {
-    assert.throws(() => setWalkPoint(buildLevel(), 3, { x: 1, z: 2 }), /Cannot move step 3: only a walk step \(type 1\) can move/);
-  });
-});
-
-describe("checkWalkPoint", () => {
-  it("accepts a half tile inside the map for a step of type 1", () => {
-    assert.equal(checkWalkPoint(buildLevel(), 1, { x: 0, z: 0 }, MAP_SIZE), null);
-    assert.equal(checkWalkPoint(buildLevel(), 1, { x: 255, z: 191 }, MAP_SIZE), null);
-  });
-
-  it("refuses a position outside the columns and the rows of the map", () => {
-    assert.equal(checkWalkPoint(buildLevel(), 1, { x: 255, z: 192 }, MAP_SIZE), "the position is outside the map");
-    assert.equal(checkWalkPoint(buildLevel(), 1, { x: 8, z: 4 }, { xSize: 4, ySize: 2, zSize: 4 }), "the position is outside the map");
-    assert.equal(checkWalkPoint(buildLevel(), 1, { x: -1, z: 4 }, MAP_SIZE), "the position is outside the map");
-    assert.equal(checkWalkPoint(buildLevel(), 1, { x: 1.5, z: 4 }, MAP_SIZE), "the position is outside the map");
-    assert.equal(checkWalkPoint(buildLevel(), 1, { x: 256, z: 4 }, { xSize: 200, ySize: 2, zSize: 200 }), "the position is outside the map");
-  });
-
-  it("refuses a step that is not of type 1, and an index that is not an entry", () => {
-    assert.equal(checkWalkPoint(buildLevel(), 3, { x: 1, z: 2 }, MAP_SIZE), "only a walk step (type 1) can move");
-    assert.equal(checkWalkPoint(buildLevel(), 2, { x: 1, z: 2 }, MAP_SIZE), "only a walk step (type 1) can move");
-    assert.equal(checkWalkPoint(buildLevel(), 2048, { x: 1, z: 2 }, MAP_SIZE), "only a walk step (type 1) can move");
   });
 });

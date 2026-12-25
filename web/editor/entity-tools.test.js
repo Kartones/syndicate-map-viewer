@@ -82,8 +82,10 @@ describe("describeLock", () => {
   });
 
   it("locks the move of an entity that is outside the map", () => {
-    const outside = { ...pedestrian, tileK: 12 * 128 };
+    const atTop = { ...pedestrian, tileK: 12 * 128 };
+    const outside = { ...pedestrian, tileK: 12 * 128 + 1 };
 
+    assert.equal(describeLock(buildLevel(), MAP_SIZE, atTop), "can move and be deleted");
     assert.equal(describeLock(buildLevel(), MAP_SIZE, outside), "move locked: the position is outside the map");
   });
 });
@@ -160,12 +162,13 @@ describe("planClone and checkCloneNear", () => {
 
   it("give the level that came in, no slot and the first reason when no tile next to the source accepts the copy", () => {
     const bytes = buildLevel();
-    const oneTileMap = { xSize: 4, ySize: 1, zSize: 3 };
+    const oneLevelMap = { xSize: 4, ySize: 1, zSize: 3 };
+    const aboveTop = { ...pedestrian, tileK: 129 };
     writeUint16(bytes, 32776 + 36, 23596);
 
     assert.deepEqual(planClone(bytes, MAP_SIZE, pedestrian), { level: bytes, ref: null, reason: "it is inside vehicle 1" });
     assert.equal(checkCloneNear(bytes, MAP_SIZE, pedestrian), "it is inside vehicle 1");
-    assert.equal(checkCloneNear(buildLevel(), oneTileMap, pedestrian), "the position is outside the map");
+    assert.equal(checkCloneNear(buildLevel(), oneLevelMap, aboveTop), "the position is outside the map");
   });
 });
 

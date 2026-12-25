@@ -3,11 +3,11 @@ import { toEntityOffset } from "../../projection.js";
 import { offsetPosition, planMove } from "../entity-tools.js";
 import { pickStepMarker } from "../level-overlay.js";
 import { HIT_ENTITY, HIT_MARKER, HIT_STEP, pickEntity } from "../picking.js";
+import { EDIT_STEP_POSITION } from "../script-edits.js";
 import { defineTool } from "./tool.js";
 
 const NO_TEXT = "";
 const TOOL_ID = "entities";
-const EDIT_STEP_POSITION = "script-step-position";
 const REASON_NO_POSITION = "only a step with a position can move";
 
 const pickEntityAt = ({ visibleEntities, scene, point }) =>

@@ -1,3 +1,5 @@
+import { assert } from "../utils/assert.js";
+import { assertGameBytes } from "./game-bytes.js";
 import {
   ENTITY_ARRAYS,
   KIND_WEAPON,
@@ -10,6 +12,8 @@ import {
   PEDESTRIAN_FIRST_WEAPON_OFFSET,
   PREV_OFFSET,
   SCENARIOS,
+  SCENARIO_TYPES_WITHOUT_LINK,
+  SCENARIO_TYPE_OFFSET,
   TABLE_OFFSET,
   TABLE_SIDE,
   TASKS,
@@ -70,10 +74,26 @@ export const writeLink = (bytes, offset, targetOffset) =>
 
 export const entitySize = (kind) => arrayOfKind(kind).entrySize;
 
-export const entityOffset = ({ kind, index }) => {
-  const array = arrayOfKind(kind);
+export const REASON_NOT_A_SLOT = "it is not a slot of the level file";
 
-  return array.offset + index * array.entrySize;
+const isSlotRef = (ref) => {
+  const count = arrayOfKind(ref?.kind)?.count ?? 0;
+
+  return Number.isInteger(ref?.index) && ref.index >= 0 && ref.index < count;
+};
+
+/*
+  Returns the reason why ref is not { kind, index } of a slot of the four arrays, or null when it is. Each check of an
+  edit starts with it: an index after the last slot gives an offset in the next array.
+*/
+export const checkSlotRef = (ref) => (isSlotRef(ref) ? null : REASON_NOT_A_SLOT);
+
+export const entityOffset = (ref) => {
+  assert(isSlotRef(ref), `${ref?.kind} ${ref?.index}: ${REASON_NOT_A_SLOT}`);
+
+  const array = arrayOfKind(ref.kind);
+
+  return array.offset + ref.index * array.entrySize;
 };
 
 const isSlotOf = (array, offset) =>
@@ -120,6 +140,8 @@ const listRefs = ({ kind, count }) => Array.from({ length: count }, (_, index) =
   The number of slots in use and of all the slots of the array of a kind: { used, total }
 */
 export const countSlots = (bytes, kind) => {
+  assertGameBytes(bytes);
+
   const array = arrayOfKind(kind);
   const used = listRefs(array).filter((ref) => isUsed(bytes, entityOffset(ref))).length;
 
@@ -132,12 +154,14 @@ const isAllZero = (bytes, offset, size) => bytes.subarray(offset, offset + size)
   The lowest slot of a kind that is free, as { kind, index }, or null. A free slot is all 0, like each slot that is
   not in use in the game files. The used slots of the game files have holes, so a hole is a normal place for an entity.
   Some game files have a stale table entry that names a slot that is all 0: an entity in that slot would be in the
-  list of that tile too, so such a slot is not free. firstIndex is the first slot of the search.
+  list of that tile too. In others a script step names such a slot: an entity in it would be the target of that step.
+  So a slot that something names is not free. firstIndex is the first slot of the search.
 */
 export const findFreeSlot = (bytes, kind, firstIndex = 0) => {
+  assertGameBytes(bytes);
+
   const array = arrayOfKind(kind);
-  const isFree = (ref) =>
-    isAllZero(bytes, entityOffset(ref), array.entrySize) && countListLinksTo(bytes, entityOffset(ref)) === 0;
+  const isFree = (ref) => isAllZero(bytes, entityOffset(ref), array.entrySize) && !isNamed(bytes, entityOffset(ref));
 
   return listRefs(array).slice(firstIndex).find(isFree) ?? null;
 };
@@ -169,17 +193,6 @@ const walkList = (bytes, column, row, visit) => {
   }
 
   return null;
-};
-
-/*
-  The file offsets of the entities of a tile, in list order
-*/
-export const readEntityList = (bytes, column, row) => {
-  const offsets = [];
-
-  walkList(bytes, column, row, (offset) => offsets.push(offset));
-
-  return offsets;
 };
 
 const checkListEntity = (bytes, tile, offset, previous) => {
@@ -239,6 +252,8 @@ const TILES = Object.freeze(
   The original game files have some of these. The editor must not add one.
 */
 export const validateLevelLinks = (bytes) => {
+  assertGameBytes(bytes);
+
   const reached = new Set();
   const inLists = TILES.flatMap((tile) => checkList(bytes, tile, reached));
   const unreachable = SLOT_OFFSETS
@@ -270,10 +285,15 @@ const listUsedRefs = (bytes) =>
 /*
   The links of an entity to other entities, without the list links of its tile: [{ name, target }] with file offsets
 */
-export const readEntityLinks = (bytes, ref) =>
-  LINK_FIELDS[ref.kind]
-    .map(([fieldOffset, name]) => ({ name, target: readLink(bytes, entityOffset(ref) + fieldOffset) }))
+export const readEntityLinks = (bytes, ref) => {
+  assertGameBytes(bytes);
+
+  const offset = entityOffset(ref);
+
+  return LINK_FIELDS[ref.kind]
+    .map(([fieldOffset, name]) => ({ name, target: readLink(bytes, offset + fieldOffset) }))
     .filter(({ target }) => target !== NO_LINK);
+};
 
 const findEntityReferences = (bytes, targetOffset) =>
   listUsedRefs(bytes).flatMap((ref) =>
@@ -282,10 +302,19 @@ const findEntityReferences = (bytes, targetOffset) =>
       .map(({ name }) => `${describeRef(ref)} (${name})`)
   );
 
-const findRecordReferences = (bytes, { offset, count, entrySize, linkOffset }, name, targetOffset) =>
+const hasLinkField = () => true;
+
+const findRecordReferences = (bytes, { offset, count, entrySize, linkOffset }, name, targetOffset, hasLink = hasLinkField) =>
   Array.from({ length: count }, (_, index) => index)
-    .filter((index) => readLink(bytes, offset + index * entrySize + linkOffset) === targetOffset)
+    .filter((index) => readLink(bytes, offset + index * entrySize + linkOffset) === targetOffset && hasLink(offset + index * entrySize))
     .map((index) => `${name} ${index}`);
+
+/*
+  The entries whose type names no entity are not in the search. The entries with a type that the game code does not
+  handle are in it, because what their bytes mean is not known.
+*/
+const findScenarioReferences = (bytes, targetOffset) =>
+  findRecordReferences(bytes, SCENARIOS, "scenario", targetOffset, (offset) => !SCENARIO_TYPES_WITHOUT_LINK.includes(bytes[offset + SCENARIO_TYPE_OFFSET]));
 
 const DEFAULT_TASK = 0;
 
@@ -325,12 +354,18 @@ const findTaskReferences = (bytes, targetOffset) =>
   Returns a description of each known link field of the file that names the entity at targetOffset:
   the link fields of the used entities, the scenario entries, the objectives and the task records
 */
-export const findReferences = (bytes, targetOffset) => [
-  ...findEntityReferences(bytes, targetOffset),
-  ...findRecordReferences(bytes, SCENARIOS, "scenario", targetOffset),
-  ...findRecordReferences(bytes, OBJECTIVES, "objective", targetOffset),
-  ...findTaskReferences(bytes, targetOffset),
-];
+export const findReferences = (bytes, targetOffset) => {
+  assertGameBytes(bytes);
+
+  return [
+    ...findEntityReferences(bytes, targetOffset),
+    ...findScenarioReferences(bytes, targetOffset),
+    ...findRecordReferences(bytes, OBJECTIVES, "objective", targetOffset),
+    ...findTaskReferences(bytes, targetOffset),
+  ];
+};
+
+const isNamed = (bytes, offset) => countListLinksTo(bytes, offset) > 0 || findReferences(bytes, offset).length > 0;
 
 export const REASON_BROKEN_INVENTORY = "the list of its weapons has broken links";
 
@@ -347,6 +382,8 @@ const isInventoryMember = (bytes, offset, ownerOffset, previous) =>
   Each of the 1897 lists of the game files, with 2110 weapons, is sound.
 */
 export const readInventory = (bytes, ownerOffset) => {
+  assertGameBytes(bytes);
+
   const weapons = [];
   let previous = ownerOffset;
   let current = readLink(bytes, ownerOffset + PEDESTRIAN_FIRST_WEAPON_OFFSET);

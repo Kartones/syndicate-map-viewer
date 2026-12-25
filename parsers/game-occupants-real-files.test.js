@@ -2,9 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { GAME_FILE_COUNT, listGameFiles, readAnimation, readLevels } from "../test-support/game-files.js";
+import { readTileList } from "../test-support/game-level.js";
 import { checkMove, moveEntity } from "./game-edit.js";
 import { checkEntityField, setEntityField } from "./game-fields.js";
-import { readEntityList, validateLevelLinks } from "./game-links.js";
+import { validateLevelLinks } from "./game-links.js";
 import {
   checkEnterVehicle,
   checkLeaveVehicle,
@@ -91,7 +92,7 @@ const weaponsOf = (bytes, offset) => {
   return weapons;
 };
 
-const listOfTile = (bytes, offset) => readEntityList(bytes, u16(bytes, offset + 4) >> 8, u16(bytes, offset + 6) >> 8);
+const listOfTile = (bytes, offset) => readTileList(bytes, u16(bytes, offset + 4) >> 8, u16(bytes, offset + 6) >> 8);
 
 describe("the 112 drivers of the 60 level files", { skip }, () => {
   it("are 112, each with byte 10 = 5, +36 = its vehicle, the vehicle +28 = the driver, and +85 = byte 40 of the vehicle", () => {
@@ -304,11 +305,11 @@ describe("moving and turning the vehicles of the level files that carry pedestri
     assert.deepEqual(reasons, [
       "GAME03.DAT vehicle 1: it is part of a train: vehicle 2 follows it",
       "GAME06.DAT vehicle 1: it is part of a train: vehicle 2 follows it",
-      "GAME06.DAT vehicle 10: pedestrian 116 inside it: it is also in the entity list of another tile",
-      "GAME06.DAT vehicle 11: pedestrian 131 inside it: it is also in the entity list of another tile",
-      "GAME06.DAT vehicle 14: pedestrian 146 inside it: it is also in the entity list of another tile",
+      "GAME06.DAT vehicle 10: pedestrian 116, the next entity of its tile, is also in the entity list of another tile",
+      "GAME06.DAT vehicle 11: pedestrian 131, the next entity of its tile, is also in the entity list of another tile",
+      "GAME06.DAT vehicle 14: pedestrian 146, the next entity of its tile, is also in the entity list of another tile",
       "GAME06.DAT vehicle 16: pedestrian 171 inside it: weapon 91: it is also in the entity list of another tile",
-      "GAME06.DAT vehicle 18: pedestrian 159 inside it: it is also in the entity list of another tile",
+      "GAME06.DAT vehicle 18: pedestrian 159, the next entity of its tile, is also in the entity list of another tile",
       "GAME14.DAT vehicle 0: it is part of a train: vehicle 1 follows it",
       "GAME22.DAT vehicle 0: it is part of a train: vehicle 1 follows it",
       "GAME35.DAT vehicle 1: it is part of a train: vehicle 2 follows it",
@@ -355,8 +356,8 @@ describe("putting pedestrians of the level files in a vehicle and taking them ou
   const findVehicle = (bytes, slots) =>
     listEmptyVehicles(bytes).find((vehicle) => slots.some((slot) => checkEnterVehicle(bytes, ped(slot), veh(vehicle)) === null)) ?? null;
 
-  // A run with each pedestrian gave 2633 round trips in 27 files, 532 of them with each byte, and 5 that cannot return
-  it("661 pedestrians of 27 files get in an empty vehicle as its driver and come back: the same bytes but for the list order and what the game code clears, 132 with each byte", () => {
+  // A run with each pedestrian gave 2635 round trips in 27 files, 534 of them with each byte, and none that cannot return
+  it("663 pedestrians of 27 files get in an empty vehicle as its driver and come back: the same bytes but for the list order and what the game code clears, 134 with each byte", () => {
     const totals = { files: 0, pedestrians: 0, identical: 0, cannotReturn: 0 };
 
     levels.forEach(({ name, bytes }) => {
@@ -408,7 +409,7 @@ describe("putting pedestrians of the level files in a vehicle and taking them ou
       });
     });
 
-    assert.deepEqual(totals, { files: 27, pedestrians: 661, identical: 132, cannotReturn: 3 });
+    assert.deepEqual(totals, { files: 27, pedestrians: 663, identical: 134, cannotReturn: 0 });
   });
 
   it("a driver and two passengers get in one vehicle and leave in the reverse order: the level has its bytes again but for the list order and +84", () => {

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mapFileName, parseGame } from "./game-parser.js";
 
 // File layout, written here as literals on purpose: the tests must not follow a wrong constant of the parser
-const GAME_FILE_SIZE = 113970;
+const GAME_FILE_SIZE = 116010;
 const MAP_NUMBER_POSITION = 113960;
 const PEDESTRIANS = { position: 32776, entrySize: 92 };
 const VEHICLES = { position: 56328, entrySize: 42 };
@@ -186,9 +186,11 @@ describe("parseGame", () => {
     assert.deepEqual(game.objects.map(({ index, tileI, currentFrame }) => [index, tileI, currentFrame]), [[5, 18900, 4718]]);
   });
 
-  it("accepts a file that ends right after the mapinfos and rejects one that is a byte shorter", () => {
-    assert.doesNotThrow(() => parseGame(new Uint8Array(113970)));
-    assert.throws(() => parseGame(new Uint8Array(113969)), /GAME file/);
+  it("accepts a file of 116010 bytes only", () => {
+    assert.doesNotThrow(() => parseGame(new Uint8Array(116010)));
+    [0, 113970, 116009, 116011].forEach((size) =>
+      assert.throws(() => parseGame(new Uint8Array(size)), { message: `Expected a GAME file of 116010 bytes, got ${size}` })
+    );
   });
 });
 

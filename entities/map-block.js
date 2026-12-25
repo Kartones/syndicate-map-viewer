@@ -1,4 +1,4 @@
-import { chooseEraseTile } from "./map-edit.js";
+import { assertLevel, assertTileNumber, chooseEraseTile } from "./map-edit.js";
 import { Map } from "./map.js";
 
 /*
@@ -48,14 +48,22 @@ const replaceStacks = (map, rect, stackOf) => {
   return isChanged ? new Map(map.xSize, map.ySize, map.zSize, tilesData) : map;
 };
 
-export const fillRect = (map, rect, level, tileNumber) =>
-  replaceStacks(map, rect, (x, z, stack) => stack.with(level, tileNumber));
+export const fillRect = (map, rect, level, tileNumber) => {
+  assertLevel(map, level);
+  assertTileNumber(tileNumber);
+
+  return replaceStacks(map, rect, (x, z, stack) => stack.with(level, tileNumber));
+};
 
 /*
   Erases one level of each column of the rectangle: each column gets the tile of chooseEraseTile (map-edit.js)
 */
-export const eraseRect = (map, rect, level, eraseTile, openAirTile) =>
-  replaceStacks(map, rect, (x, z, stack) => stack.with(level, chooseEraseTile(map, { x, y: level, z }, eraseTile, openAirTile)));
+export const eraseRect = (map, rect, level, eraseTile, openAirTile) => {
+  assertLevel(map, level);
+  [eraseTile, openAirTile].forEach(assertTileNumber);
+
+  return replaceStacks(map, rect, (x, z, stack) => stack.with(level, chooseEraseTile(map, { x, y: level, z }, eraseTile, openAirTile)));
+};
 
 export const copyBlock = (map, rect) => {
   const { minX, maxX, minZ, maxZ } = clampRect(rect, map);

@@ -130,3 +130,22 @@ describe("eraseRect", () => {
     assert.deepEqual(eraseRect(map, { minX: 0, maxX: 2, minZ: 0, maxZ: 0 }, 0, 0, 3).tilesData, [[0, 8, 3], [0, 8, 9], [0, 3, 3]]);
   });
 });
+
+describe("the level and the tile number of fillRect and eraseRect", () => {
+  const RECT = { minX: 0, maxX: 1, minZ: 0, maxZ: 1 };
+
+  it("must be a level of the map", () => {
+    [-1, 2, 0.5, undefined].forEach((level) => {
+      assert.throws(() => fillRect(buildMap(), RECT, level, 9), /Expected a level below 2/, String(level));
+      assert.throws(() => eraseRect(buildMap(), RECT, level, 0, 3), /Expected a level below 2/, String(level));
+    });
+  });
+
+  it("must be a tile number from 0 to 255", () => {
+    [-1, 256, 999, 1.5].forEach((tileNumber) => {
+      assert.throws(() => fillRect(buildMap(), RECT, 1, tileNumber), /Expected a tile number below 256/, String(tileNumber));
+      assert.throws(() => eraseRect(buildMap(), RECT, 1, tileNumber, tileNumber), /Expected a tile number below 256/, String(tileNumber));
+    });
+    assert.equal(fillRect(buildMap(), RECT, 1, 255).tilesData[0][1], 255);
+  });
+});

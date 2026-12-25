@@ -1,4 +1,4 @@
-const RNC_SIGNATURE = 0x524E4301; // "RNC\1" — bytes 0x52 0x4E 0x43 0x01 (big-endian)
+const RNC_SIGNATURE = 0x524E4301; // "RNC\1", the bytes 0x52 0x4E 0x43 0x01 (big-endian)
 const HEADER_SIZE = 18;
 
 // CRC-16/ARC: poly 0xA001 (bit-reversed 0x8005), init=0, no final XOR
@@ -22,7 +22,7 @@ export const computeCrc = (data, offset, length) => {
 };
 
 // Bitstream: consumes bits LSB-first from a sequence of bytes.
-// Maintains a 32-bit buffer with 16–31 valid bits (count tracks how many).
+// Maintains a 32-bit buffer with 16 to 31 valid bits (count tracks how many).
 // New bytes are ORed in at position `count` (little-endian bit accumulation).
 class Bitstream {
   constructor(data, offset, length) {

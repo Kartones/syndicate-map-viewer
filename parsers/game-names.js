@@ -79,21 +79,8 @@ const GROUP_TABLE = Object.freeze({
 const PEDESTRIAN_FLAGS_10 = Object.freeze([[1, "in a vehicle or a dead body"], [4, "in the list of a tile"], [8, "hidden or busy"]]);
 const PEDESTRIAN_FLAGS_11 = Object.freeze([[1, "dead"], [16, "walks around by default"]]);
 
-// The bits of the setup byte at offset 114088: the kinds of pedestrians that the computer agents shoot at
-const TARGET_BITS = Object.freeze([
-  [1, "police"],
-  [2, "agents of the human player"],
-  [4, "agents of other computer players"],
-  [16, "civilians"],
-  [32, "guards"],
-  [64, "criminals"],
-]);
-
-// The game does not read these bits of the target byte
-const UNREAD_TARGET_BITS = 8 | 128;
 const BYTE_BITS = Object.freeze([1, 2, 4, 8, 16, 32, 64, 128]);
 const NO_FLAG = "no flag";
-const NO_TARGET = "no target";
 
 const withSource = (name, source) => (source === null ? name : `${name}, ${source}`);
 
@@ -109,12 +96,12 @@ const nameOfBit = (bit, names) => names.find(([named]) => named === bit)?.[1] ??
 
 /*
   A byte of flags as a text, for example "5 (in a vehicle or a dead body, in the list of a tile)". names is
-  [[bit, name]], none is the text for a byte with no bit, and the bits of unread are not named.
+  [[bit, name]].
 */
-const describeBits = (value, names, none, unread = 0) => {
-  const parts = BYTE_BITS.filter((bit) => (value & ~unread & bit) !== 0).map((bit) => nameOfBit(bit, names));
+const describeBits = (value, names) => {
+  const parts = BYTE_BITS.filter((bit) => (value & bit) !== 0).map((bit) => nameOfBit(bit, names));
 
-  return `${value} (${parts.length === 0 ? none : parts.join(", ")})`;
+  return `${value} (${parts.length === 0 ? NO_FLAG : parts.join(", ")})`;
 };
 
 /*
@@ -127,8 +114,6 @@ export const describeSubtype = (kind, subtype) => describeValue(subtype, SUBTYPE
 export const describeGroup = (group) => (group === PEDESTRIAN_GROUP_AGENT ? `${group} (agent)` : describeValue(group, GROUP_TABLE));
 
 // The meaning of each bit comes from the code of the game
-export const describePedestrianFlags10 = (flags) => describeBits(flags, PEDESTRIAN_FLAGS_10, NO_FLAG);
+export const describePedestrianFlags10 = (flags) => describeBits(flags, PEDESTRIAN_FLAGS_10);
 
-export const describePedestrianFlags11 = (flags) => describeBits(flags, PEDESTRIAN_FLAGS_11, NO_FLAG);
-
-export const describeTargets = (bits) => describeBits(bits, TARGET_BITS, NO_TARGET, UNREAD_TARGET_BITS);
+export const describePedestrianFlags11 = (flags) => describeBits(flags, PEDESTRIAN_FLAGS_11);

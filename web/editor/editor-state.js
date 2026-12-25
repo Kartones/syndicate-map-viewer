@@ -213,10 +213,10 @@ export const buildSession = (state, context, point = state.hoverPoint) => {
 
 /*
   What a press of the pointer starts in this state: a pan of the view or an edit with the active tool (view-state.js).
-  press is { button, isSpaceDown }.
+  press is { button, isSpaceDown }. A press during a gesture stays an edit, so that the release ends that gesture.
 */
 export const gestureForPress = (state, press) =>
-  gestureForPointer({ ...press, isEditToolActive: findTool(state.tool).isEditTool });
+  state.gesture === null ? gestureForPointer({ ...press, isEditToolActive: findTool(state.tool).isEditTool }) : GESTURE_EDIT;
 
 const toRef = (entity) => (entity === null ? null : { kind: entity.kind, index: entity.index });
 
@@ -252,6 +252,12 @@ const startScene = (state, { scene, notice = NO_TEXT }) => {
 };
 
 const canEditLevel = (state) => state.scene !== null && state.gesture === null && state.history.present.level !== null;
+
+// The notice of an armed edit goes away with the edit
+const disarm = (state) => (state.armedEdit === null ? state : { ...state, armedEdit: null, notice: NO_TEXT });
+
+// The save note stays until the history changes
+const withHistory = (state, history) => (history === state.history ? state : { ...state, history, saveNote: NO_TEXT });
 
 // One edit of the level is one undo step. A refused edit changes nothing but the notice, which gives the reason.
 const applyLevelEdit = (state, edit, context) => {
@@ -298,7 +304,7 @@ const pressArmed = (state, point, context) => {
 };
 
 const pressPointer = (state, { point, button, isSpaceDown, isShiftDown = false }, context) => {
-  if (state.scene === null || gestureForPress(state, { button, isSpaceDown }) !== GESTURE_EDIT) {
+  if (state.scene === null || state.gesture !== null || gestureForPress(state, { button, isSpaceDown }) !== GESTURE_EDIT) {
     return state;
   }
 
@@ -323,7 +329,7 @@ const releasePointer = (state, event, context) => {
   }
 
   const patch = findTool(state.gesture.toolId).release(buildSession(state, context));
-  const released = { ...state, gesture: null, saveNote: NO_TEXT, history: commit(state.history, state.gesture.state) };
+  const released = withHistory({ ...state, gesture: null }, commit(state.history, state.gesture.state));
 
   return applyPatch(released, patch);
 };
@@ -333,35 +339,52 @@ const stepHistory = (step) => (state) => {
     return state;
   }
 
-  return { ...state, armedEdit: null, notice: NO_TEXT, saveNote: NO_TEXT, history: step(state.history) };
+  return withHistory({ ...state, armedEdit: null, notice: NO_TEXT }, step(state.history));
 };
 
 const stepLevel = (delta) => (state) => {
-  if (state.scene === null) {
+  if (state.scene === null || state.gesture !== null) {
     return state;
   }
 
   return { ...state, display: { ...state.display, maxLevel: stepMaxLevel(state.display.maxLevel, delta, state.scene.map) } };
 };
 
+// The tool stays the same until the release, because the gesture belongs to it
+const selectTool = (state, { tool }) => (state.gesture === null ? { ...disarm(state), tool } : state);
+
 const isStamping = (state) => state.tool === TOOL_BLOCK && state.clipboard !== null;
 
-// The Escape key closes the help first. The next press drops an armed edit, leaves the stamp mode of the Block tool
-// or clears the selection.
+// The Escape key closes the help first, then the check report. The next press drops an armed edit, leaves the stamp
+// mode of the Block tool or clears the selection.
 const clearSelection = (state) => {
   if (state.isHelpOpen) {
     return { ...state, isHelpOpen: false };
   }
 
+  if (state.isReportOpen) {
+    return { ...state, isReportOpen: false };
+  }
+
   if (state.armedEdit !== null) {
-    return { ...state, armedEdit: null, notice: NO_TEXT };
+    return disarm(state);
   }
 
   return isStamping(state) ? { ...state, clipboard: null } : { ...state, selection: null, notice: NO_TEXT };
 };
 
-const editEntity = (edit) => (state, action, context) =>
-  state.scene === null ? state : applyPatch(state, edit(buildSession(state, context), action));
+const isEmptyPatch = (patch) => Object.keys(patch).length === 0;
+
+// An edit that does nothing, for example with no selection, keeps an armed edit
+const editEntity = (edit) => (state, action, context) => {
+  if (state.scene === null) {
+    return state;
+  }
+
+  const patch = edit(buildSession(state, context), action);
+
+  return isEmptyPatch(patch) ? state : applyPatch(disarm(state), patch);
+};
 
 /*
   The check report of the level that the page shows (level-report.js), or null without a level.
@@ -370,14 +393,17 @@ const editEntity = (edit) => (state, action, context) =>
 export const reportOf = (state, context) =>
   buildReport(currentState(state), state.scene.level, context.tileTypes ?? null);
 
+// A save writes the committed state, so it waits for the release of a gesture
+const canSave = (state) => state.history !== null && state.gesture === null;
+
 // A save runs the check. The report opens when the check finds an error or a warning.
 const checkBeforeSave = (state, action, context) =>
-  state.history !== null && needsAttention(reportOf(state, context)) ? { ...state, isReportOpen: true } : state;
+  canSave(state) && needsAttention(reportOf(state, context)) ? { ...state, isReportOpen: true } : state;
 
 const openReport = (state) => (state.scene === null ? state : { ...state, isReportOpen: true });
 
 const ACTION_REDUCERS = Object.freeze({
-  [ACTION_TOOL]: (state, { tool }) => ({ ...state, tool, armedEdit: null }),
+  [ACTION_TOOL]: selectTool,
   [ACTION_UNDO]: stepHistory(undo),
   [ACTION_REDO]: stepHistory(redo),
   [ACTION_SAVE]: checkBeforeSave,
@@ -400,10 +426,10 @@ const selectEntity = (state, { ref }) => {
   }
 
   if (findEntity(listVisibleEntities(state), ref) === null) {
-    return { ...state, notice: `Cannot select ${ref.kind} ${ref.index}: it is not shown. Show its kind and its level first.` };
+    return { ...disarm(state), notice: `Cannot select ${ref.kind} ${ref.index}: it is not shown. Show its kind and its level first.` };
   }
 
-  return { ...state, selection: toRef(ref), tool: TOOL_ENTITIES, notice: NO_TEXT };
+  return { ...disarm(state), selection: toRef(ref), tool: TOOL_ENTITIES, notice: NO_TEXT };
 };
 
 const describeMapSize = ({ xSize, ySize, zSize }) => `the map has ${xSize} columns, ${zSize} rows and ${ySize} levels`;
@@ -450,7 +476,7 @@ const goTo = (state, { text }) => {
 
   const { ref, notice = NO_TEXT } = resolveGoTo(state, text);
 
-  return ref === undefined ? { ...state, notice } : selectEntity(state, { ref });
+  return ref === undefined ? { ...disarm(state), notice } : selectEntity(state, { ref });
 };
 
 const setViewOption = (state, { option, isOn }) => ({ ...state, viewOptions: { ...state.viewOptions, [option]: isOn } });
@@ -547,7 +573,7 @@ const planGoToEffect = (state, newState, { text }) => {
   and the view moves to an entity or to a place
 */
 const listEffects = (state, event, newState, context) => {
-  const isSave = event.type === EVENT_ACTION && event.action.type === ACTION_SAVE && state.history !== null;
+  const isSave = event.type === EVENT_ACTION && event.action.type === ACTION_SAVE && canSave(state);
 
   if (isSave) {
     return [planSaveEffect(state, context)];

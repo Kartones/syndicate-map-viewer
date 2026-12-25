@@ -272,7 +272,7 @@ Class X: the game updates each pedestrian in each turn with a handler for its st
 
 The game has more statuses for the reactions to a hit, for a fight, for a persuaded pedestrian that follows its leader and for a pedestrian that waits for a train. A level file does not need them.
 
-No pedestrian with the status 0 has a script in the 60 files. So a pedestrian with a script must not have the status 0.
+No pedestrian with the status 0 has a script in the 60 files. The 7821 pedestrians with no script have only the status 0, 14, 15, 26, 29, 36 or 41. So a pedestrian with a script must not have the status 0.
 
 The safe values for an editor are:
 
@@ -502,7 +502,7 @@ Roads have a second rule. A pedestrian that is not an agent cannot step on a til
 
 A vehicle drives only on roads, and the type gives the direction: type 8 to larger rows, 9 to smaller rows, 7 to larger columns, 6 to smaller columns. Type 11 permits each direction.
 
-Class A: the floor function puts 7664 of 7804 pedestrians on a floor, which is 98.2%. The rule of the libsyndicate documentation gives 7471.
+Class A: the floor function puts 7664 of 7804 pedestrians on a floor, which is 98.2%. The rule of the libsyndicate documentation gives 7471. The count leaves out the pedestrians at altitude 1536 or above. Two of those are at exactly 1536, in `GAME32.DAT`, and the floor function does not put them on a floor.
 
 ## The five transparent tiles
 

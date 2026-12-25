@@ -20,6 +20,8 @@ import {
   setStepType,
 } from "../../parsers/game-script-edit.js";
 import { STEP_USE_VEHICLE, readStep } from "../../parsers/game-scripts.js";
+import { parsePlaceText } from "./place-text.js";
+import { planChange } from "./plan-change.js";
 
 /*
   The edits of the script panel, by edit type: { verb, plan }. plan(level, args, context) returns { level, reason }:
@@ -37,11 +39,8 @@ export const EDIT_CREATE = "script-create";
 export const EDIT_DELETE = "script-delete";
 
 const UNITS_PER_HALF_TILE_SHIFT = 7;
-const PLACE_PATTERN = /^\s*(\d+)\s*[, ]\s*(\d+)\s*[, ]\s*(\d+)\s*$/;
-const REASON_PLACE_TEXT = "type three whole numbers: x, z, level";
+const REASON_PLACE_TEXT = "type two or three whole numbers: x, z, level";
 const REASON_NO_PEDESTRIAN = "select a pedestrian first";
-
-const plan = (level, reason, edit) => ({ level: reason === null ? edit() : level, reason });
 
 const toHalfTilePlace = ({ tileI, tileJ, tileK }) => ({
   x: tileI >> UNITS_PER_HALF_TILE_SHIFT,
@@ -50,19 +49,17 @@ const toHalfTilePlace = ({ tileI, tileJ, tileK }) => ({
 });
 
 const planPlace = (level, index, place, map) =>
-  plan(level, checkStepPosition(level, index, place, map), () => setStepPosition(level, index, place));
+  planChange(level, checkStepPosition(level, index, place, map), () => setStepPosition(level, index, place));
 
-// The text of the position field: "x, z, level", with the x and the z in half tiles
-const parsePlace = (text) => {
-  const match = PLACE_PATTERN.exec(String(text));
-
-  return match === null ? null : { x: Number(match[1]), z: Number(match[2]), level: Number(match[3]) };
-};
-
+// The x and the z of the text are in half tiles. A text with no level keeps the level of the step.
 const planTypedPlace = (level, { index, text }, { map }) => {
-  const place = parsePlace(text);
+  const place = parsePlaceText(text);
 
-  return place === null ? { level, reason: REASON_PLACE_TEXT } : planPlace(level, index, place, map);
+  if (place === null) {
+    return { level, reason: REASON_PLACE_TEXT };
+  }
+
+  return planPlace(level, index, { ...place, level: place.level ?? readStep(level, index).level }, map);
 };
 
 // A step of type 2 names a vehicle, and the other steps with a link name a pedestrian
@@ -74,7 +71,7 @@ const targetOf = (level, index, target) => ({
 const planTarget = (level, { index, target }) => {
   const ref = targetOf(level, index, target);
 
-  return plan(level, checkStepTarget(level, index, ref), () => setStepTarget(level, index, ref));
+  return planChange(level, checkStepTarget(level, index, ref), () => setStepTarget(level, index, ref));
 };
 
 const selectedPedestrian = ({ selection }) => (selection?.kind === KIND_PEDESTRIAN ? selection : null);
@@ -82,13 +79,13 @@ const selectedPedestrian = ({ selection }) => (selection?.kind === KIND_PEDESTRI
 const planForPedestrian = (level, context, check, edit) => {
   const ref = selectedPedestrian(context);
 
-  return ref === null ? { level, reason: REASON_NO_PEDESTRIAN } : plan(level, check(ref), () => edit(ref));
+  return ref === null ? { level, reason: REASON_NO_PEDESTRIAN } : planChange(level, check(ref), () => edit(ref));
 };
 
 export const SCRIPT_EDITS = Object.freeze({
   [EDIT_STEP_TYPE]: {
     verb: "change the type of the step",
-    plan: (level, { index, stepType }) => plan(level, checkStepType(level, index, Number(stepType)), () => setStepType(level, index, Number(stepType))),
+    plan: (level, { index, stepType }) => planChange(level, checkStepType(level, index, Number(stepType)), () => setStepType(level, index, Number(stepType))),
   },
   [EDIT_STEP_POSITION]: {
     verb: "move the step there",
@@ -98,19 +95,19 @@ export const SCRIPT_EDITS = Object.freeze({
   [EDIT_STEP_TARGET]: { verb: "set the target of the step", plan: planTarget },
   [EDIT_STEP_COUNT]: {
     verb: "set the count of the step",
-    plan: (level, { index, count }) => plan(level, checkStepCount(level, index, Number(count)), () => setStepCount(level, index, Number(count))),
+    plan: (level, { index, count }) => planChange(level, checkStepCount(level, index, Number(count)), () => setStepCount(level, index, Number(count))),
   },
   [EDIT_STEP_ADD]: {
     verb: "add a step",
-    plan: (level, { after, stepType }) => plan(level, checkAddStep(level, after, Number(stepType)), () => addStep(level, after, Number(stepType)).bytes),
+    plan: (level, { after, stepType }) => planChange(level, checkAddStep(level, after, Number(stepType)), () => addStep(level, after, Number(stepType)).bytes),
   },
   [EDIT_STEP_REMOVE]: {
     verb: "remove the step",
-    plan: (level, { index }) => plan(level, checkRemoveStep(level, index), () => removeStep(level, index)),
+    plan: (level, { index }) => planChange(level, checkRemoveStep(level, index), () => removeStep(level, index)),
   },
   [EDIT_STEP_MOVE]: {
     verb: "move the step",
-    plan: (level, { index, direction }) => plan(level, checkMoveStep(level, index, direction), () => moveStep(level, index, direction)),
+    plan: (level, { index, direction }) => planChange(level, checkMoveStep(level, index, direction), () => moveStep(level, index, direction)),
   },
   [EDIT_CREATE]: {
     verb: "create a script",

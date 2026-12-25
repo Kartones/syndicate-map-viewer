@@ -52,6 +52,22 @@ export const placeAgents = (bytes, column, row, slots) => {
   return bytes;
 };
 
+/*
+  The file offsets of the entities of a tile, in list order: the table entry names the first one, and each entity
+  starts with the link to the next one
+*/
+export const readTileList = (bytes, column, row) => {
+  const offsets = [];
+  let link = readUint16(bytes, tableEntryAt(column, row));
+
+  while (link !== 0 && !offsets.includes(link + 32774)) {
+    offsets.push(link + 32774);
+    link = readUint16(bytes, link + 32774);
+  }
+
+  return offsets;
+};
+
 export const listChangedPositions = (before, after) =>
   before.keys().filter((position) => before[position] !== after[position]).toArray();
 

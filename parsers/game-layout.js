@@ -43,6 +43,16 @@ export const SCENARIO_Z_OFFSET = 5;
 export const SCENARIO_LEVEL_OFFSET = 6;
 export const SCENARIO_TYPE_OFFSET = 7;
 
+/*
+  The step types of the game code that read no entity from the link field. The type 5 holds a count there, and some
+  entries of the type 3 hold an old number.
+*/
+export const SCENARIO_TYPES_WITHOUT_LINK = Object.freeze([1, 3, 5, 7, 8, 9, 10, 11]);
+
+// The zone of a step of type 8, from the code of the game: its size in tiles from the tile of the step
+export const ZONE_TILES_X = 5;
+export const ZONE_TILES_Z = 7;
+
 // Fields of an objective. The game sets the status to 1 when the objective is complete.
 export const OBJECTIVE_STATUS_OFFSET = 0;
 export const OBJECTIVE_TYPE_OFFSET = 4;
@@ -118,6 +128,9 @@ export const FLAG_NOT_DRAWN = 1;
 export const FLAG_NOT_ACTIVE = 8;
 export const PEDESTRIAN_FLAGS_10_OFFSET = FLAGS_OFFSET;
 export const PEDESTRIAN_FLAGS_11_OFFSET = 11;
+// The byte of the subtype holds the status of a pedestrian, and byte 88 the status that comes next
+export const PEDESTRIAN_STATUS_OFFSET = SUBTYPE_OFFSET;
+export const PEDESTRIAN_NEXT_STATUS_OFFSET = 88;
 export const PEDESTRIAN_GROUP_OFFSET = 28;
 export const PEDESTRIAN_SCRIPT_CURRENT_OFFSET = 38;
 export const PEDESTRIAN_SCRIPT_START_OFFSET = 40;

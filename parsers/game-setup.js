@@ -1,4 +1,5 @@
 import { assert } from "../utils/assert.js";
+import { assertGameBytes } from "./game-bytes.js";
 import { SEVERITY_ERROR, SEVERITY_WARNING, finding } from "./game-findings.js";
 import {
   KIND_PEDESTRIAN,
@@ -109,7 +110,11 @@ export const findSetupField = (id) => SETUP_FIELDS.find((candidate) => candidate
   The 8 bytes of the setup as numbers, by field id: { players, agents, decisionTurns, bodyModifications, timeBomb,
   persuadertron, targets, weapon }
 */
-export const readSetup = (bytes) => Object.fromEntries(SETUP_FIELDS.map(({ id, offset }) => [id, bytes[offset]]));
+export const readSetup = (bytes) => {
+  assertGameBytes(bytes);
+
+  return Object.fromEntries(SETUP_FIELDS.map(({ id, offset }) => [id, bytes[offset]]));
+};
 
 const isWholeBetween = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 

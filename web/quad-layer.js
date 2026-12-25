@@ -1,10 +1,11 @@
 import { BufferGeometry, Mesh } from "three";
 
 import { createQuadGeometry } from "./quad-geometry.js";
-import { createAtlasTexture, createQuadMaterial } from "./quad-material.js";
+import { createQuadMaterial } from "./quad-material.js";
 
 /*
-  A set of instanced quads that sample one atlas. Tiles and entities are one layer each.
+  A set of instanced quads that sample one atlas. Tiles and entities are one layer each. The layers of one atlas share
+  its texture, so a layer does not own or dispose it.
 */
 export const createQuadLayer = (material = createQuadMaterial()) => {
   const mesh = new Mesh(new BufferGeometry(), material);
@@ -14,10 +15,9 @@ export const createQuadLayer = (material = createQuadMaterial()) => {
   mesh.frustumCulled = false;
   mesh.visible = false;
 
-  const setAtlas = (atlas) => {
-    material.uniforms.atlas.value?.dispose();
-    material.uniforms.atlas.value = createAtlasTexture(atlas);
-    material.uniforms.atlasSize.value.set(atlas.width, atlas.height);
+  const setTexture = (texture) => {
+    material.uniforms.atlas.value = texture;
+    material.uniforms.atlasSize.value.set(texture.image.width, texture.image.height);
   };
 
   const setInstances = (instances) => {
@@ -27,5 +27,5 @@ export const createQuadLayer = (material = createQuadMaterial()) => {
     maxDepth = instances.maxDepth;
   };
 
-  return { mesh, setAtlas, setInstances, getMaxDepth: () => maxDepth };
+  return { mesh, setTexture, setInstances, getMaxDepth: () => maxDepth };
 };

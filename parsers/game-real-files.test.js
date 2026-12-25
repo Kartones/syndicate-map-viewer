@@ -1,22 +1,20 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 
-import { DATA_FOLDER } from "../constants.js";
-import { parseSpriteAnims, parseSpriteFrames } from "./ani-parser.js";
+import { GAME_FILE_COUNT, listGameFiles, readAnimation, readDataFile } from "../test-support/game-files.js";
+import { readTileList } from "../test-support/game-level.js";
 import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "./game-edit.js";
 import { checkEntityField, describeTurn, readEntityFields, setEntityField } from "./game-fields.js";
-import { readLevelInfo, readViewLimits } from "./game-info.js";
-import { entityOffset, findReferences, readEntityList, readInventory, readPrev, validateLevelLinks } from "./game-links.js";
+import { readViewLimits } from "./game-info.js";
+import { entityOffset, findReferences, readInventory, readPrev, validateLevelLinks } from "./game-links.js";
 import { checkRetarget, parseObjectives, setObjectiveTarget } from "./game-objectives.js";
 import { parseGame } from "./game-parser.js";
-import { checkWalkPoint, listScripts, setWalkPoint } from "./game-scripts.js";
+import { checkStepPosition, setStepPosition } from "./game-script-edit.js";
+import { listScripts } from "./game-scripts.js";
+import { readSetup } from "./game-setup.js";
+import { parseTaskRecords } from "./game-tasks.js";
 import { checkGiveWeapon, checkRemoveWeapon, giveWeapon, listWeaponSources, removeWeapon } from "./game-weapons.js";
-import { decompressRnc } from "./rnc-decompressor.js";
 
-const DATA_PATH = join(import.meta.dirname, "..", DATA_FOLDER);
-const GAME_FILE_PATTERN = /^GAME\d+\.DAT$/;
 const MAP_SIZE = { xSize: 128, ySize: 12, zSize: 96 };
 
 // The violations of the list rules that the files of the Good Old Games version have, by file
@@ -32,11 +30,6 @@ const KNOWN_VIOLATIONS = {
   "GAME93.DAT": { "wrong-tile": 1, "unused-in-list": 1 },
   "GAME95.DAT": { "wrong-tile": 2, "unused-in-list": 2 },
 };
-
-const listGameFiles = () =>
-  existsSync(DATA_PATH) ? readdirSync(DATA_PATH).filter((name) => GAME_FILE_PATTERN.test(name)).sort() : [];
-
-const readLevel = (name) => decompressRnc(new Uint8Array(readFileSync(join(DATA_PATH, name))));
 
 const countByType = (violations) =>
   violations.reduce((counts, { type }) => ({ ...counts, [type]: (counts[type] ?? 0) + 1 }), {});
@@ -66,19 +59,19 @@ const isHead = (bytes, entity) => readPrev(bytes, entityOffset(entity)) === 0;
 const canMoveAway = (bytes, entity) => checkMove(bytes, toRef(entity), shifted(entity), MAP_SIZE) === null;
 
 const gameFiles = listGameFiles();
-const skip = gameFiles.length === 0 && "no GAMExx.DAT file in the data folder";
+const skip = gameFiles.length !== GAME_FILE_COUNT && "the 60 GAMExx.DAT files, COL01.DAT and the animation files are not all in the data folder";
 
 describe("the level files of the game", { skip }, () => {
   gameFiles.forEach((name) => {
     it(`${name}: 116010 bytes, the known violations of the list rules, and no used entity outside the lists`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
 
       assert.equal(bytes.length, 116010);
       assert.deepEqual(countByType(validateLevelLinks(bytes)), KNOWN_VIOLATIONS[name] ?? {});
     });
 
     it(`${name}: the first entity of a list moves away and back and the bytes are the original bytes`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const entity = listEntities(bytes).find((candidate) => isHead(bytes, candidate) && canMoveAway(bytes, candidate));
       const away = moveEntity(bytes, toRef(entity), shifted(entity));
       const back = moveEntity(away, toRef(entity), entity);
@@ -91,9 +84,9 @@ describe("the level files of the game", { skip }, () => {
 });
 
 describe("edits of the level files of the game", { skip }, () => {
-  ["GAME01.DAT", "GAME02.DAT", "GAME10.DAT"].filter((name) => gameFiles.includes(name)).forEach((name) => {
+  ["GAME01.DAT", "GAME02.DAT", "GAME10.DAT"].forEach((name) => {
     it(`${name}: a move of each entity that can move adds no violation and changes only that entity for the parser`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const before = describeViolations(bytes);
       const movable = listEntities(bytes).filter((entity) => canMoveAway(bytes, entity));
 
@@ -105,10 +98,7 @@ describe("edits of the level files of the game", { skip }, () => {
 
         assertNoNewViolation(away, before, label);
 
-        // In a file with stale lists the old tile can refuse the entity: its new first entity starts a second list
-        if (checkMove(away, toRef(entity), entity, MAP_SIZE) !== null) {
-          return;
-        }
+        assert.equal(checkMove(away, toRef(entity), entity, MAP_SIZE), null, label);
 
         const back = moveEntity(away, toRef(entity), entity);
 
@@ -118,7 +108,7 @@ describe("edits of the level files of the game", { skip }, () => {
     });
 
     it(`${name}: a delete of each entity that can be deleted adds no violation and removes only that entity`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const before = describeViolations(bytes);
       const entities = listEntities(bytes);
       const deletable = entities.filter((entity) => checkDelete(bytes, toRef(entity)) === null);
@@ -134,7 +124,7 @@ describe("edits of the level files of the game", { skip }, () => {
     });
 
     it(`${name}: all the deletes one after the other, then all the moves, add no violation`, () => {
-      const original = readLevel(name);
+      const original = readDataFile(name);
       const deleteIfPossible = (bytes, entity) =>
         checkDelete(bytes, toRef(entity)) === null && entity.index % 2 === 0 ? deleteEntity(bytes, toRef(entity)) : bytes;
       const moveIfPossible = (bytes, entity) => (canMoveAway(bytes, entity) ? moveEntity(bytes, toRef(entity), shifted(entity)) : bytes);
@@ -152,10 +142,10 @@ describe("edits of the level files of the game", { skip }, () => {
 const nextTile = ({ tileI, tileJ, tileK }) => ({ tileI: tileI + 256, tileJ, tileK });
 
 describe("clones in the level files of the game", { skip }, () => {
-  ["GAME01.DAT", "GAME02.DAT", "GAME10.DAT"].filter((name) => gameFiles.includes(name)).forEach((name) => {
+  ["GAME01.DAT", "GAME02.DAT", "GAME10.DAT"].forEach((name) => {
     ["pedestrian", "object"].forEach((kind) => {
       it(`${name}: a clone of a ${kind} is in the list of its tile, has no reference, adds no violation and deletes cleanly`, () => {
-        const bytes = readLevel(name);
+        const bytes = readDataFile(name);
         const source = listEntities(bytes).find(
           (entity) => entity.kind === kind && checkClone(bytes, toRef(entity), nextTile(entity), MAP_SIZE) === null
         );
@@ -166,7 +156,7 @@ describe("clones in the level files of the game", { skip }, () => {
         const parsed = listEntities(clone.bytes).find((entity) => entity.kind === kind && entity.index === clone.ref.index);
 
         assertNoNewViolation(clone.bytes, describeViolations(bytes), name);
-        assert.ok(readEntityList(clone.bytes, position.tileI >> 8, position.tileJ >> 8).includes(offset));
+        assert.ok(readTileList(clone.bytes, position.tileI >> 8, position.tileJ >> 8).includes(offset));
         assert.deepEqual(findReferences(clone.bytes, offset), []);
         assert.deepEqual(
           [parsed.tileI, parsed.tileJ, parsed.tileK, parsed.currentFrame, parsed.subtype],
@@ -178,8 +168,8 @@ describe("clones in the level files of the game", { skip }, () => {
     });
   });
 
-  it("GAME50.DAT: each pedestrian slot is in use, so a clone of a pedestrian is refused and a clone of an object is not", { skip: !gameFiles.includes("GAME50.DAT") }, () => {
-    const bytes = readLevel("GAME50.DAT");
+  it("GAME50.DAT: each pedestrian slot is in use, so a clone of a pedestrian is refused and a clone of an object is not", () => {
+    const bytes = readDataFile("GAME50.DAT");
     const entities = listEntities(bytes);
     const reasons = entities
       .filter((entity) => entity.kind === "pedestrian")
@@ -196,22 +186,18 @@ describe("clones in the level files of the game", { skip }, () => {
 /*
   The fields, the weapons, the scripts and the objectives. The totals are the measurements of doc/input-files.md.
 */
-const ANIMATION_FILES = ["HSTA-0.ANI", "HFRA-0.ANI"];
-const hasAnimation = ANIMATION_FILES.every((name) => existsSync(join(DATA_PATH, name)));
-const skipTotals = (gameFiles.length !== 60 || !hasAnimation) && "the 60 GAMExx.DAT files and the animation files are not all in the data folder";
-const EDITED_FILES = ["GAME01.DAT", "GAME02.DAT", "GAME10.DAT"].filter((name) => gameFiles.includes(name));
-
-const readAnimation = () => ({
-  anims: parseSpriteAnims(readLevel("HSTA-0.ANI")),
-  frames: parseSpriteFrames(readLevel("HFRA-0.ANI")),
-});
+const EDITED_FILES = ["GAME01.DAT", "GAME02.DAT", "GAME10.DAT"];
 
 const sum = (numbers) => numbers.reduce((total, value) => total + value, 0);
 
+// A record with no flag 64 that holds something else than the count, which the game changes while it runs
+const isTaskInUse = ({ next, prev, player, flags, kind, secondKind, a, b, c }) =>
+  (flags & 64) === 0 && [next, prev, player, flags, kind, secondKind, a, b, c].some((value) => value !== 0);
+
 const assertSameBytes = (actual, expected, label) => assert.equal(Buffer.compare(actual, expected), 0, label);
 
-describe("measurements of the 60 level files", { skip: skipTotals }, () => {
-  const levels = gameFiles.map(readLevel);
+describe("measurements of the 60 level files", { skip }, () => {
+  const levels = gameFiles.map(readDataFile);
 
   it("7977 of the 8311 pedestrians follow the rule that turns the picture with the direction", () => {
     const animation = readAnimation();
@@ -289,14 +275,15 @@ describe("measurements of the 60 level files", { skip: skipTotals }, () => {
   });
 
   it("296 task records are in use, 29 at most in a file, and the files have 0 to 8 players", () => {
-    const infos = levels.map(readLevelInfo);
-    const players = infos.map((info) => info.players);
+    const setups = levels.map(readSetup);
+    const players = setups.map((setup) => setup.players);
+    const inUse = levels.map((bytes) => parseTaskRecords(bytes).filter(isTaskInUse).length);
 
-    assert.deepEqual([sum(infos.map((info) => info.tasksInUse)), Math.max(...infos.map((info) => info.tasksInUse))], [296, 29]);
+    assert.deepEqual([sum(inUse), Math.max(...inUse)], [296, 29]);
     assert.deepEqual([Math.min(...players), Math.max(...players)], [0, 8]);
-    assert.equal(infos.filter((info) => info.givesPersuadertron).length, 0);
-    assert.equal(infos.filter((info) => info.givesTimeBomb).length, 5);
-    assert.equal(infos.filter((info) => info.targets === 2).length, 19);
+    assert.equal(setups.filter((setup) => setup.persuadertron !== 0).length, 0);
+    assert.equal(setups.filter((setup) => setup.timeBomb !== 0).length, 5);
+    assert.equal(setups.filter((setup) => setup.targets === 2).length, 19);
   });
 
   it("the view limits of each file have a minimum below the maximum", () => {
@@ -307,10 +294,10 @@ describe("measurements of the 60 level files", { skip: skipTotals }, () => {
   });
 });
 
-describe("edits of the fields, weapons, scripts and objectives of the level files", { skip: skip || (!hasAnimation && "no animation file") }, () => {
+describe("edits of the fields, weapons, scripts and objectives of the level files", { skip }, () => {
   EDITED_FILES.forEach((name) => {
     it(`${name}: a turn of each pedestrian and the turn back give the original bytes, with no new violation`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const animation = readAnimation();
       const before = describeViolations(bytes);
       const entities = parseGame(bytes).pedestrians.filter((entity) => entity.orientation <= 255 && checkEntityField(bytes, toRef(entity), "direction", 0) === null);
@@ -328,7 +315,7 @@ describe("edits of the fields, weapons, scripts and objectives of the level file
     });
 
     it(`${name}: a turn of a pedestrian that follows the rule gives it a frame of its new animation`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const animation = readAnimation();
       const followers = parseGame(bytes).pedestrians.filter((entity) => describeTurn(bytes, entity, animation).turnsPicture);
 
@@ -352,7 +339,7 @@ describe("edits of the fields, weapons, scripts and objectives of the level file
     });
 
     it(`${name}: a change of the health of each entity, but a vehicle that the game resets, and the change back give the original bytes`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const entities = listEntities(bytes).filter((entity) => checkEntityField(bytes, toRef(entity), "health", 1) === null);
 
       assert.ok(entities.length > 20);
@@ -367,7 +354,7 @@ describe("edits of the fields, weapons, scripts and objectives of the level file
     });
 
     it(`${name}: each pedestrian that can get a weapon gets one and loses it again: the original bytes, and no new violation`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const before = describeViolations(bytes);
       const [source] = listWeaponSources(bytes);
       const owners = parseGame(bytes).pedestrians.filter((entity) => checkGiveWeapon(bytes, toRef(entity), source.subtype) === null);
@@ -388,7 +375,7 @@ describe("edits of the fields, weapons, scripts and objectives of the level file
     });
 
     it(`${name}: each carried weapon that can be removed leaves a sound list with one weapon less, and no new violation`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const before = describeViolations(bytes);
       const carried = parseGame(bytes).weapons.filter((weapon) => weapon.ownerOffset !== 0 && checkRemoveWeapon(bytes, toRef(weapon)) === null);
 
@@ -408,7 +395,7 @@ describe("edits of the fields, weapons, scripts and objectives of the level file
     });
 
     it(`${name}: the weapons of each pedestrian that moves away have its new position`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const armed = parseGame(bytes).pedestrians.filter(
         (entity) => readInventory(bytes, entityOffset(entity)).weapons.length > 0 && canMoveAway(bytes, entity)
       );
@@ -426,24 +413,24 @@ describe("edits of the fields, weapons, scripts and objectives of the level file
     });
 
     it(`${name}: a move of each walk point changes one byte, and the move back gives the original bytes`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const steps = listScripts(bytes).flatMap(({ steps: chain }) => chain).filter((step) => step.type === 1);
 
       assert.ok(steps.length > 3);
 
       steps.forEach((step) => {
-        const moved = setWalkPoint(bytes, step.index, { x: step.x + 1, z: step.z });
+        const moved = setStepPosition(bytes, step.index, { x: step.x + 1, z: step.z, level: step.level });
         const changed = bytes.keys().filter((position) => bytes[position] !== moved[position]).toArray();
 
-        assert.equal(checkWalkPoint(bytes, step.index, { x: step.x + 1, z: step.z }, MAP_SIZE), null);
+        assert.equal(checkStepPosition(bytes, step.index, { x: step.x + 1, z: step.z, level: step.level }, MAP_SIZE), null);
         assert.deepEqual(changed, [97128 + step.index * 8 + 4]);
         assert.deepEqual(describeViolations(moved), describeViolations(bytes));
-        assertSameBytes(setWalkPoint(moved, step.index, { x: step.x, z: step.z }), bytes, `step ${step.index}`);
+        assertSameBytes(setStepPosition(moved, step.index, { x: step.x, z: step.z, level: step.level }), bytes, `step ${step.index}`);
       });
     });
 
     it(`${name}: each objective with an entity takes a new target of the same kind and its old one again: the original bytes`, () => {
-      const bytes = readLevel(name);
+      const bytes = readDataFile(name);
       const withEntity = parseObjectives(bytes).filter(({ target }) => target !== null);
       const retargeted = withEntity.map((objective) => {
         const other = listEntities(bytes).find((entity) => checkRetarget(bytes, objective.index, toRef(entity)) === null);
@@ -459,5 +446,24 @@ describe("edits of the fields, weapons, scripts and objectives of the level file
       });
       assert.equal(retargeted.length, withEntity.length);
     });
+  });
+});
+
+describe("the edits that a stale link of a level file makes unsafe", { skip }, () => {
+  const refuses = (name, ref) => checkMove(readDataFile(name), ref, shifted(parseGame(readDataFile(name))[`${ref.kind}s`].find(({ index }) => index === ref.index)), MAP_SIZE);
+
+  it("refuses to move pedestrian 222 of GAME03 and weapon 20 of GAME10, because a second list holds the next entity", () => {
+    assert.match(refuses("GAME03.DAT", { kind: "pedestrian", index: 222 }), /the next entity of its tile, is also in the entity list of another tile/);
+    assert.match(refuses("GAME10.DAT", { kind: "weapon", index: 20 }), /the next entity of its tile, is also in the entity list of another tile/);
+  });
+
+  it("GAME08.DAT: the clone of a vehicle does not go to slot 8, which script entry 79 names, and its delete gives back the bytes", () => {
+    const bytes = readDataFile("GAME08.DAT");
+    const source = parseGame(bytes).vehicles.find((entity) => checkClone(bytes, toRef(entity), nextTile(entity), MAP_SIZE) === null);
+    const clone = cloneEntity(bytes, toRef(source), nextTile(source), MAP_SIZE);
+
+    assert.deepEqual(findReferences(bytes, 56328 + 8 * 42), ["scenario 79"]);
+    assert.notEqual(clone.ref.index, 8);
+    assertSameBytes(deleteEntity(clone.bytes, clone.ref), bytes);
   });
 });

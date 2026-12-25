@@ -7,7 +7,6 @@ import {
   entityRefAt,
   findFreeSlot,
   findReferences,
-  readEntityList,
   validateLevelLinks,
 } from "./game-links.js";
 import {
@@ -44,6 +43,13 @@ describe("entityOffset and entityRefAt", () => {
     assert.equal(entityOffset({ kind: "weapon", index: 3 }), 71124);
   });
 
+  it("refuse a kind that does not exist and an index that is not a whole number from 0 to the last slot", () => {
+    const bad = [["pedestrian", 256], ["vehicle", 64], ["object", 400], ["weapon", 512], ["pedestrian", -1], ["pedestrian", 1.5], ["pedestrian", "1"], ["tree", 0]];
+
+    bad.forEach(([kind, index]) => assert.throws(() => entityOffset({ kind, index }), /not a slot of the level file/, `${kind} ${index}`));
+    assert.throws(() => entityOffset(null), /not a slot of the level file/);
+  });
+
   it("find the slot of a file offset, and nothing for an offset that is not the start of a slot", () => {
     assert.deepEqual(entityRefAt(32960), { kind: "pedestrian", index: 2 });
     assert.deepEqual(entityRefAt(56328), { kind: "vehicle", index: 0 });
@@ -52,14 +58,6 @@ describe("entityOffset and entityRefAt", () => {
     assert.equal(entityRefAt(32775), null);
     assert.equal(entityRefAt(89448), null);
     assert.equal(entityRefAt(0), null);
-  });
-});
-
-describe("readEntityList", () => {
-  it("returns the offsets of the entities of a tile in list order", () => {
-    assert.deepEqual(readEntityList(buildLevel(), 3, 2), [32776, 56370, 59076]);
-    assert.deepEqual(readEntityList(buildLevel(), 5, 7), [71160]);
-    assert.deepEqual(readEntityList(buildLevel(), 0, 0), []);
   });
 });
 

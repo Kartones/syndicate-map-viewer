@@ -90,7 +90,7 @@ The address accepts parameters that set the first view, for example `http://127.
 - Entities: the Pedestrians, Vehicles, Objects and Weapons checkboxes hide or show those entities. The Weapons checkbox is for the weapons on the ground. You cannot select a hidden entity.
 - Scripts: the All scripts checkbox draws the script of each pedestrian. Without it, the editor draws only the script of the selected pedestrian. The level slice also hides the markers and the rings above it.
 - Minimap: the panel at the bottom shows the map from above. Click or drag on it to move the view. The white shape is the part of the ground that the window shows. Each dot is an entity.
-- Go to: type a column and a row, such as `64,48`, and press `Enter`. A third number is the level. Type an entity, such as `pedestrian 8`, to select it and to show it.
+- Go to: type a column and a row, such as `64,48` or `64 48`, and press `Enter`. A third number is the level. Type an entity, such as `pedestrian 8`, to select it and to show it.
 - Walkable: this checkbox tints the tiles where a pedestrian can stand, in green. The rule is the floor function from the code of the game. The road tiles are orange: only agents and vehicles use them. In the game files, 98% of the pedestrians stand on a floor of this function. The checkbox needs `COL01.DAT`.
 - Hidden in the game: this checkbox draws the entities that the game does not draw, with a blue tint. The game does not draw an entity that is in a tile 4, and an entity with the "not drawn" flag, such as a driver or a passenger. Without the checkbox, the editor hides them like the game, and you cannot select them.
 - Animate: this checkbox plays the animation of each entity, with 250 ms for each frame. The speed of the game is not known. A click still uses the frame of the level file.
@@ -129,7 +129,7 @@ Select the Entities tool (`N`) and click an entity of the level. The selection b
 - Delete: the Delete button, or the `Delete` or `Backspace` key.
 - Clear the selection: `Escape`.
 
-A clone is the only way to add an entity. The copy keeps each byte of its source, because the meaning of many bytes of an entity is not known. Thus the copy has the same kind, look, health and group as its source. The copy has no weapon, no vehicle and no script (the path and the orders of a pedestrian or a vehicle), so it stands still.
+A clone is the only way to add an entity. The copy keeps each byte of its source, because the meaning of many bytes of an entity is not known. Thus the copy has the same kind, look, health and group as its source. The copy has no weapon, no vehicle and no script (the path and the orders of a pedestrian or a vehicle). A copy of a pedestrian that had a script stands, or walks around with no target.
 
 The level file connects its entities with links. The editor refuses an edit that breaks a link, and the button of an action that is not possible is disabled. The hint of the button and the status bar give the reason. The editor refuses these edits:
 
@@ -151,7 +151,9 @@ Limits of entity editing:
 
 #### How to edit the level data
 
-The panels on the left are tabs: Entity, Weapons, Script, Objectives, Orders and Difficulty. One panel shows at a time.
+The panels on the left are tabs: Entity, Weapons, Script, Objectives, Orders and Difficulty. One panel shows at a time. In a window narrower than 1024 px or lower than 560 px, the bars and the panels are one column, and the page scrolls.
+
+Type a value and press `Enter` or `Tab`, or click a different control. A place field takes two or three numbers with a comma or a space between them. With two numbers, the level stays the same. In a field, `Ctrl` or `Cmd` + `Z` changes only the text of the field.
 
 - Direction: click a direction button or type a number. A pedestrian has 8 directions and takes 0 to 255. A vehicle has 4 directions (0, 64, 128, 192). An object such as a door or a window has 2 pictures. The editor writes the animation and the frame that the game uses for the direction, so the picture turns. A weapon, a traffic light, a tree and a vehicle of a train do not turn.
 - Health: type a number. The editor accepts only the range that the game files use: -13 to 20 for a pedestrian, -2 to 100 for an object, and 0 to 9999 for the ammunition of a weapon. The health of a vehicle is read-only, because the game sets it from the subtype when the level starts. The game also sets the health and the weapons of each agent of a computer player, and the panel says so.
@@ -171,9 +173,9 @@ Limits of the level data:
 
 #### Undo and save
 
-- Undo: `Ctrl` or `Cmd` + `Z`. Redo: `Ctrl` or `Cmd` + `Shift` + `Z`, or `Ctrl` + `Y`. Tile changes and entity changes are in one history of 200 steps. One drag is one step.
+- Undo: `Ctrl` or `Cmd` + `Z`. Redo: `Ctrl` or `Cmd` + `Shift` + `Z`, or `Ctrl` + `Y`. Tile changes and entity changes are in one history of 200 steps. One drag is one step. Undo, redo and save do nothing during a drag.
 - Save: the Save button, or `Ctrl` or `Cmd` + `S`. Save writes the files that have changes: the map to `output/edited/MAPxx.DAT` and the level to `output/edited/GAMExx.DAT`. With no change, it writes a copy of each loaded file.
-- Check: the Check button opens a report with the slot use of each kind and the problems of the level, for example an entity above the top of the map or a weapon that is not at the position of its owner. Click a line to select its entity. The report warns when a pedestrian slot from 0 to 7 holds no agent, and it lists an agent in a slot above 63. A save runs the check, and the report opens when it finds an error or a warning. The editor asks before it saves a level with a new broken link.
+- Check: the Check button opens a report with the slot use of each kind and the problems of the level, for example an entity above the top of the map or a weapon that is not at the position of its owner. Click a line to select its entity. `Escape` closes the report. The report warns when a pedestrian slot from 0 to 7 holds no agent, and it lists an agent in a slot above 63. A save runs the check, and the report opens when it finds an error or a warning. The editor asks before it saves a level with a new broken link.
 - The text "Unsaved changes" shows when the map or the level is different from the last saved state. The browser asks before it closes a page with changes that are not saved.
 
 After a save, the Map and Level selectors have a second entry for the file, for example `MAP01.DAT (edited)` and `GAME01.DAT (edited)`. A level uses the original of its map, unless the Map selector shows the edited copy of that map.
@@ -182,7 +184,7 @@ To use an edited file in the game, copy it from `output/edited/` to the `DATA` f
 
 #### Hints and help
 
-Each control has a hint: put the pointer on the control and wait. The `?` button opens a help panel with the tools, the keys and the limits. `Escape` closes the panel.
+Each control has a hint: put the pointer on the control and wait. The `?` button opens a help panel with the tools, the keys and the limits. `Escape` closes the panel first, then the check report, and then clears the selection.
 
 ![GAME02 in the level editor](doc/level-viewer-screenshot.png)
 

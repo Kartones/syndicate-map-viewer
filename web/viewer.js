@@ -1,5 +1,5 @@
 import { GIF_FRAME_DELAY_MS } from "../constants.js";
-import { frameAtTick, listLoopFrames } from "./animation-frames.js";
+import { frameAtTick, isAnimated, listLoopFrames } from "./animation-frames.js";
 import { attachControls } from "./controls.js";
 import { createFloorWorld } from "../parsers/game-floor.js";
 import { filterEntities, splitByGameDrawing } from "./display-options.js";
@@ -9,11 +9,13 @@ import { createMapRenderer } from "./map-renderer.js";
 import { buildOverlayGeometry } from "./overlay-geometry.js";
 import { projectPosition } from "./projection.js";
 import { layoutSpriteAtlas, paintSpriteAtlas } from "./sprite-atlas.js";
-import { listFloorTiles } from "./walkable-tiles.js";
 import { buildTileAtlas, findEmptyTiles } from "./tile-atlas.js";
+import { clampViewToMap } from "./view-clamp.js";
 import {
   ZOOM_ACTION_FIT,
   ZOOM_ACTION_IN,
+  ZOOM_IN,
+  ZOOM_OUT,
   createInitialView,
   gestureForPointer,
   panView,
@@ -21,15 +23,25 @@ import {
   stepZoom,
   zoomAtPoint,
 } from "./view-state.js";
+import { listFloorTiles } from "./walkable-tiles.js";
 
 const NO_VIEW_PARAMS = Object.freeze({ zoom: null, x: null, y: null });
-const ZOOM_IN = 1;
-const ZOOM_OUT = -1;
 const SHOW_ALL = Object.freeze({ maxLevel: Infinity, hiddenKinds: new Set() });
 const NO_OVERLAY = Object.freeze({ lines: [], markers: [], rings: [] });
 const NO_VIEW_OPTIONS = Object.freeze({ walkable: false, animate: false, hidden: true });
 const NO_FLOOR_TILES = Object.freeze({ floors: [], roads: [] });
 const STILL = null;
+const NO_STATUS = "";
+const CONTEXT_LOST_STATUS = "The graphics stopped. The map comes back when the browser restarts them.";
+const NOTHING_STALE = Object.freeze({
+  spriteAtlas: false,
+  tiles: false,
+  entities: false,
+  walkable: false,
+  highlight: false,
+  selection: false,
+  overlay: false,
+});
 const NO_EDIT_HANDLERS = Object.freeze({
   gestureFor: (press) => gestureForPointer({ ...press, isEditToolActive: false }),
   onHover: () => {},
@@ -51,13 +63,17 @@ const isSameTileList = (a, b) => a.length === b.length && a.every((tile, index) 
   the entities, the display, the highlight, the selection or the overlay.
   tileTypes is the parsed COL01.DAT, or null: the viewer then cannot tint the floors.
   onViewChange(view, viewport) follows each change of the view and of the size of the window.
-  With the animate option a timer asks for one frame at each step of the animations, while the page is visible.
-  Without it no timer runs.
+  onStatus(text) gets a text for the user when the browser stops the graphics, and an empty text when they are back.
+  With the animate option a timer asks for one frame at each step of the animations, while the page is visible and
+  an entity of the level has an animation. Without them no timer runs.
 */
-export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtlasChange }) => {
-  const renderer = createMapRenderer(canvas);
+export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtlasChange, onStatus }) => {
+  const renderer = createMapRenderer(canvas, {
+    onContextLost: () => onStatus(CONTEXT_LOST_STATUS),
+    onContextRestored: () => handleContextRestored(),
+  });
   const emptyTiles = findEmptyTiles(tiles);
-  const stale = { tiles: false, entities: false, walkable: false, highlight: false, selection: false, overlay: false };
+  const stale = { ...NOTHING_STALE };
   const loops = new Map();
 
   let view = { x: 0, y: 0, zoom: 1 };
@@ -117,6 +133,10 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
   };
 
   const refreshStaleLayers = () => {
+    if (stale.spriteAtlas) {
+      paintEntityAtlas();
+    }
+
     if (stale.tiles) {
       renderer.tiles.setInstances(buildMapInstances(map, emptyTiles, display.maxLevel));
     }
@@ -134,14 +154,14 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
     }
 
     if (stale.selection) {
-      renderer.selection.setInstances(buildInstancesOf(selectedEntity === null ? [] : [selectedEntity]));
+      renderer.selection.setInstances(buildInstancesOf(selectedEntity === null ? [] : [selectedEntity], drawnFrameOf));
     }
 
     if (stale.overlay) {
       renderer.overlay.setGeometry(buildOverlayGeometry(overlay, map));
     }
 
-    Object.assign(stale, { tiles: false, entities: false, walkable: false, highlight: false, selection: false, overlay: false });
+    Object.assign(stale, NOTHING_STALE);
   };
 
   const renderFrame = () => {
@@ -177,7 +197,7 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
   const emitHover = () => editHandlers.onHover(pointer === null ? null : toWorld(pointer));
 
   const setView = (newView) => {
-    view = newView;
+    view = map === null ? newView : clampViewToMap(newView, map);
     onViewChange(view, getViewport());
     requestRender();
     emitHover();
@@ -188,44 +208,41 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
       return;
     }
 
-    const atlas = paintSpriteAtlas(scene.layout, scene.composedFrames, palette);
-
-    renderer.entities.setAtlas(atlas);
-    renderer.ghosts.setAtlas(atlas);
-    renderer.selection.setAtlas(atlas);
+    renderer.setEntityAtlas(paintSpriteAtlas(scene.layout, scene.composedFrames, palette));
   };
 
   const setPalette = (newPalette) => {
     const tileAtlas = buildTileAtlas(tiles, newPalette);
 
     palette = newPalette;
-    renderer.tiles.setAtlas(tileAtlas);
-    renderer.walkable.setAtlas(tileAtlas);
-    renderer.roads.setAtlas(tileAtlas);
-    renderer.highlight.setAtlas(tileAtlas);
-    paintEntityAtlas();
+    renderer.setTileAtlas(tileAtlas);
     onTileAtlasChange(tileAtlas);
-    requestRender();
+    markStale({ spriteAtlas: true });
   };
 
+  // Raises an error, and keeps the scene of before, when the images of the new scene do not fit in one texture
   const setScene = (newScene, viewParams = NO_VIEW_PARAMS) => {
+    const layout = layoutSpriteAtlas(newScene.composedFrames);
+
+    renderer.assertAtlasFits(layout);
+
     const isNewMap = newScene.mapName !== scene?.mapName;
     const bounds = computeInstanceBounds(buildMapInstances(newScene.map, emptyTiles));
 
-    scene = { ...newScene, layout: layoutSpriteAtlas(newScene.composedFrames), bounds };
+    scene = { ...newScene, layout, bounds };
     map = newScene.map;
     entities = newScene.entities;
     highlights = NO_TILES;
     selectedEntity = null;
     overlay = NO_OVERLAY;
     loops.clear();
-    paintEntityAtlas();
 
     if (isNewMap) {
       setView(createInitialView(viewParams, scene.bounds, getViewport()));
     }
 
-    markStale({ tiles: true, entities: true, walkable: true, highlight: true, selection: true, overlay: true });
+    markStale({ spriteAtlas: true, tiles: true, entities: true, walkable: true, highlight: true, selection: true, overlay: true });
+    syncAnimation();
   };
 
   // A tile 4 hides the entities that are in it, so a new map also draws the entities again
@@ -239,6 +256,7 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
   const setEntities = (newEntities) => {
     entities = newEntities;
     markStale({ entities: true, walkable: true });
+    syncAnimation();
   };
 
   // The entity to draw tinted over everything, or null
@@ -269,12 +287,15 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
     markStale({ tiles: true, entities: true, walkable: true });
   };
 
-  const canAnimate = () => viewOptions.animate && document.visibilityState === "visible";
+  const hasAnimatedEntity = () =>
+    scene !== null && scene.animation !== null && entities.some((entity) => isAnimated(loopOf(entity.currentFrame)));
+
+  const canAnimate = () => viewOptions.animate && document.visibilityState === "visible" && hasAnimatedEntity();
 
   const stepAnimation = () => {
     animationTick = Math.floor((performance.now() - animationStart) / GIF_FRAME_DELAY_MS);
     animationTimer = setTimeout(stepAnimation, GIF_FRAME_DELAY_MS);
-    markStale({ entities: true });
+    markStale({ entities: true, selection: true });
   };
 
   const stopAnimation = () => {
@@ -282,7 +303,7 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
     animationTimer = null;
   };
 
-  // The timer runs only with the animate option, while the page is visible. Without the option the entities are still.
+  // Without the animate option the entities are still
   const syncAnimation = () => {
     if (canAnimate() && animationTimer === null) {
       animationStart = performance.now() - (animationTick ?? 0) * GIF_FRAME_DELAY_MS;
@@ -295,7 +316,7 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
 
     if (!viewOptions.animate && animationTick !== STILL) {
       animationTick = STILL;
-      markStale({ entities: true });
+      markStale({ entities: true, selection: true });
     }
   };
 
@@ -342,6 +363,12 @@ export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtl
   const handleResize = () => {
     isResizePending = true;
     onViewChange(view, getViewport());
+    requestRender();
+  };
+
+  const handleContextRestored = () => {
+    onStatus(NO_STATUS);
+    isResizePending = true;
     requestRender();
   };
 

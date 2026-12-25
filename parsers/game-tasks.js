@@ -1,4 +1,5 @@
 import { assert } from "../utils/assert.js";
+import { assertGameBytes } from "./game-bytes.js";
 import { SEVERITY_ERROR, SEVERITY_INFO, SEVERITY_WARNING, finding } from "./game-findings.js";
 import {
   KIND_PEDESTRIAN,
@@ -32,6 +33,7 @@ import {
   arrayOfKind,
 } from "./game-layout.js";
 import {
+  checkSlotRef,
   describeEntityAt,
   entityOffset,
   entityRefAt,
@@ -42,6 +44,7 @@ import {
   writeLink,
   writeUint16,
 } from "./game-links.js";
+import { FILE_MAP_SIZE, REASON_OUTSIDE, REASON_UNUSED, isInsideMap } from "./game-lists.js";
 
 /*
   The task records of a level file: the orders of the agents of the computer players (see "The task records at
@@ -103,16 +106,11 @@ const MAX_WAIT = 32767;
 const GROUP_MODE_ALONE = 0;
 const GROUP_MODE_GROUP = 1;
 
-// The table of the level file has 128 x 128 tiles, and an altitude has 2 bytes
-const FILE_MAP_SIZE = Object.freeze({ xSize: 128, ySize: 511, zSize: 128 });
-
 const REASON_NOT_A_RECORD = "it is not a task record";
 const REASON_FREE = "the record is free";
 const REASON_DEFAULT = "record 0 is the default order";
 const REASON_NO_FIELD = "this order has no number to change";
-const REASON_OUTSIDE = "the position is outside the map";
 const REASON_NO_SELECTION = "select an entity with the Entities tool first";
-const REASON_UNUSED = "the slot is not in use";
 const REASON_SAME_TARGET = "it is the target already";
 const REASON_NOT_FIRST = "it is not the first record of a list";
 const REASON_BROKEN_LIST = "the list of this record has broken links";
@@ -203,6 +201,8 @@ const isRecord = (index) => Number.isInteger(index) && index >= 0 && index < TAS
 const LIST_INDEXES = Object.freeze(Array.from({ length: TASKS.count - 1 }, (_, position) => position + 1));
 
 const readRecord = (bytes, index) => {
+  assertGameBytes(bytes);
+
   const offset = taskOffset(index);
 
   return {
@@ -258,24 +258,38 @@ const readList = (bytes, first) => {
   a record from 1 to 127 that is not free and has no previous record. isSound is false when a link of the list
   breaks the rules: the list stops there.
 */
-export const listTaskLists = (bytes) =>
-  LIST_INDEXES.filter((index) => isLive(bytes, index) && readRecord(bytes, index).prev === NO_RECORD).map((index) => readList(bytes, index));
+export const listTaskLists = (bytes) => {
+  assertGameBytes(bytes);
+
+  return LIST_INDEXES.filter((index) => isLive(bytes, index) && readRecord(bytes, index).prev === NO_RECORD).map((index) => readList(bytes, index));
+};
 
 const FREE_FORM_ZERO = Object.freeze(new Array(TASKS.entrySize).fill(0));
 const FREE_FORM_FLAG = Object.freeze(FREE_FORM_ZERO.map((byte, position) => (position === TASK_FLAGS_OFFSET ? TASK_UNUSED_FLAG : byte)));
 
 const hasForm = (bytes, index, form) => form.every((byte, position) => bytes[taskOffset(index) + position] === byte);
 
-// A record that an edit can take holds nothing but the mark of a free record
-const isBlank = (bytes, index) => hasForm(bytes, index, FREE_FORM_ZERO) || hasForm(bytes, index, FREE_FORM_FLAG);
+const hasFreeForm = (bytes, index) => hasForm(bytes, index, FREE_FORM_ZERO) || hasForm(bytes, index, FREE_FORM_FLAG);
 
-const findBlankRecord = (bytes) => LIST_INDEXES.find((index) => isBlank(bytes, index)) ?? null;
+const listNextRecords = (bytes) => LIST_INDEXES.filter((index) => isLive(bytes, index)).map((index) => readRecord(bytes, index).next);
+
+/*
+  The records that an edit can take. Such a record holds nothing but the mark of a free record, and no record of a
+  list names it as its next record: an order in it would be in that list too.
+*/
+const listBlankRecords = (bytes) => {
+  const named = new Set(listNextRecords(bytes));
+
+  return LIST_INDEXES.filter((index) => hasFreeForm(bytes, index) && !named.has(index));
+};
+
+const findBlankRecord = (bytes) => listBlankRecords(bytes)[0] ?? null;
 
 /*
   The number of records that an edit can take for a new order: the records from 1 to 127 that are all 0, or all 0
-  with the flag 64
+  with the flag 64, and that no record of a list names
 */
-export const countFreeRecords = (bytes) => LIST_INDEXES.filter((index) => isBlank(bytes, index)).length;
+export const countFreeRecords = (bytes) => listBlankRecords(bytes).length;
 
 // The form of a free record of the file at hand: with the flag 64 when a record of the file has that flag
 const freeFormOf = (bytes) =>
@@ -512,22 +526,14 @@ const isWholeBetween = (value, min, max) => Number.isInteger(value) && value >= 
 const checkNumber = ({ label, min, max }, value) =>
   isWholeBetween(value, min, max) ? null : `the ${label.toLowerCase()} must be a whole number from ${min} to ${max}`;
 
-// An agent stands on the top of a tile, so the level after the highest tile is a valid altitude
-const isInsideMap = (position, { xSize, ySize, zSize }) =>
-  isWholeBetween(position?.tileI, 0, xSize * UNITS_PER_TILE - 1) &&
-  isWholeBetween(position?.tileJ, 0, zSize * UNITS_PER_TILE - 1) &&
-  isWholeBetween(position?.tileK, 0, ySize * UNITS_PER_LEVEL);
-
 const checkPosition = (position, mapSize) => (isInsideMap(position, mapSize) ? null : REASON_OUTSIDE);
-
-const isRef = (value) => value !== null && typeof value === "object" && arrayOfKind(value.kind) !== undefined && isWholeBetween(value.index, 0, arrayOfKind(value.kind).count - 1);
 
 const checkEntity = (bytes, kinds, ref) => {
   if (ref === null || ref === undefined) {
     return REASON_NO_SELECTION;
   }
 
-  if (!isRef(ref) || !kinds.includes(ref.kind)) {
+  if (checkSlotRef(ref) !== null || !kinds.includes(ref.kind)) {
     return describeKinds(kinds);
   }
 

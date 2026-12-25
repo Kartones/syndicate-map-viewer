@@ -13,6 +13,7 @@ import {
 } from "./game-layout.js";
 import {
   REASON_BROKEN_INVENTORY,
+  checkSlotRef,
   countListLinksTo,
   describeEntityAt,
   entityOffset,
@@ -80,22 +81,57 @@ const checkOwnList = (bytes, offset) => {
 const checkOtherLists = (bytes, offset) => (countListLinksTo(bytes, offset) === 1 ? null : REASON_TWO_LISTS);
 
 /*
-  Returns the reason why the editor cannot take the entity out of the list of its tile, or null when it can
+  Returns the reason why the links of the entity in the list of its tile are not correct, or null when they are
 */
-export const checkEntity = (bytes, ref) => {
-  const offset = entityOffset(ref);
+export const checkListed = (bytes, ref) => {
+  const reason = checkSlotRef(ref);
 
-  if (!isUsed(bytes, offset)) {
-    return REASON_UNUSED;
+  if (reason !== null) {
+    return reason;
   }
 
-  return checkOwnList(bytes, offset) ?? checkOtherLists(bytes, offset);
+  const offset = entityOffset(ref);
+
+  return isUsed(bytes, offset) ? checkOwnList(bytes, offset) ?? checkOtherLists(bytes, offset) : REASON_UNUSED;
 };
 
-const isWhole = (value, limit) => Number.isInteger(value) && value >= 0 && value < limit;
+/*
+  An entity that leaves its list changes the previous link of the entity after it. When a second list holds that
+  entity too, the change is wrong for that list and the editor cannot put the first entity back.
+*/
+const checkNextEntity = (bytes, offset) => {
+  const next = readNext(bytes, offset);
+  const isShared = next !== NO_LINK && countListLinksTo(bytes, next) !== 1;
 
-export const isInsideMap = ({ tileI, tileJ, tileK }, { xSize, ySize, zSize }) =>
-  isWhole(tileI, xSize * UNITS_PER_TILE) && isWhole(tileJ, zSize * UNITS_PER_TILE) && isWhole(tileK, ySize * UNITS_PER_LEVEL);
+  return isShared ? `${describeEntityAt(next)}, the next entity of its tile, is also in the entity list of another tile` : null;
+};
+
+/*
+  Returns the reason why the editor cannot take the entity out of the list of its tile, or null when it can
+*/
+export const checkEntity = (bytes, ref) => checkListed(bytes, ref) ?? checkNextEntity(bytes, entityOffset(ref));
+
+const isWholeUpTo = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+
+/*
+  The largest positions that the level file can hold: a table of 128 x 128 tiles and an altitude of 2 bytes. An edit
+  uses it, and the editor checks the size of the loaded map itself with the check of that edit.
+*/
+export const FILE_MAP_SIZE = Object.freeze({ xSize: 128, ySize: 511, zSize: 128 });
+
+/*
+  True for an altitude from 0 to the top of the highest of the levels, with that top included: an entity can stand on
+  the highest tile
+*/
+export const isAltitude = (tileK, levels) => isWholeUpTo(tileK, levels * UNITS_PER_LEVEL);
+
+/*
+  True for a position { tileI, tileJ, tileK } in entity units inside a map of { xSize, ySize, zSize } tiles
+*/
+export const isInsideMap = (position, { xSize, ySize, zSize }) =>
+  isWholeUpTo(position?.tileI, xSize * UNITS_PER_TILE - 1) &&
+  isWholeUpTo(position?.tileJ, zSize * UNITS_PER_TILE - 1) &&
+  isAltitude(position?.tileK, ySize);
 
 export const isSameTile = (a, b) => a.column === b.column && a.row === b.row;
 

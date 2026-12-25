@@ -5,7 +5,6 @@ import {
   VEHICLE_ORIENTATIONS,
   describeVehicleState,
   isTrainSubtype,
-  snapVehicleOrientation,
   vehicleAnimation,
   vehicleFamilyName,
   vehicleStartHealth,
@@ -48,10 +47,6 @@ describe("the directions of a vehicle", () => {
   it("are the four values that the game snaps a vehicle to", () => {
     assert.deepEqual(VEHICLE_ORIENTATIONS.map(({ value }) => value), [0, 64, 128, 192]);
     assert.deepEqual(VEHICLE_ORIENTATIONS.map(({ toward }) => toward), ["larger rows", "larger columns", "smaller rows", "smaller columns"]);
-  });
-
-  it("snaps an orientation to the nearest of the four", () => {
-    assert.deepEqual([0, 31, 32, 95, 96, 160, 223, 224, 255].map(snapVehicleOrientation), [0, 0, 64, 64, 128, 192, 192, 0, 0]);
   });
 });
 

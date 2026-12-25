@@ -121,7 +121,7 @@ describe("checkLevel: the positions", () => {
     const report = check(bytes);
 
     assert.deepEqual(textsOf(report, "outside-map"), [
-      "warning: pedestrian 2 is above the top level: level 4",
+      "warning: pedestrian 2 is above the top level: level 4, altitude 512",
       "warning: vehicle 0 is outside the map: tile 5, 1",
     ]);
     assert.deepEqual(findingsOf(report, "outside-map")[1].ref, { kind: "vehicle", index: 0 });
@@ -395,5 +395,63 @@ describe("checkLevel: the lines of the setup, the task records and the seats", (
     writeUint16(bytes, vehicleAt(0) + 28, linkTo(pedestrianAt(1)));
 
     assert.deepEqual(findingsOf(check(bytes, buildLevel()), "seat-chain").map(({ severity }) => severity), ["error"]);
+  });
+});
+
+describe("checkLevel: the altitude at the top of the map", () => {
+  // The map has 3 levels, so the top of the highest tile is at altitude 384
+  const outsideAt = (tileK) => {
+    const bytes = buildLevel();
+    placeList(bytes, 3, 3, [vehicleAt(2)], [2]);
+    writeUint16(bytes, vehicleAt(2) + 8, tileK);
+
+    return textsOf(check(bytes), "outside-map");
+  };
+
+  it("accepts the altitude 384 and warns about 385", () => {
+    assert.deepEqual(outsideAt(384), []);
+    assert.deepEqual(outsideAt(385), ["warning: vehicle 2 is above the top level: level 3, altitude 385"]);
+  });
+});
+
+describe("checkLevel: the status of a pedestrian with no script", () => {
+  const statusFindings = (prepare) => {
+    const bytes = buildLevel();
+    placeList(bytes, 3, 3, [pedestrianAt(20)], [1]);
+    prepare(bytes, pedestrianAt(20));
+
+    return findingsOf(check(bytes), "status-without-script");
+  };
+
+  it("warns about a status that needs a script", () => {
+    assert.deepEqual(statusFindings((bytes, offset) => { bytes[offset + 25] = 40; }), [
+      {
+        category: "status-without-script",
+        severity: "warning",
+        text: "pedestrian 20 has the status 40 and no script. In the game files a pedestrian with no script has the status 0, 14, 15, 26, 29, 36 or 41.",
+        ref: { kind: "pedestrian", index: 20 },
+      },
+    ]);
+  });
+
+  it("accepts the statuses that a pedestrian with no script has in the game files", () => {
+    [0, 14, 15, 26, 29, 36, 41].forEach((status) =>
+      assert.deepEqual(statusFindings((bytes, offset) => { bytes[offset + 25] = status; }), [], `status ${status}`)
+    );
+  });
+
+  it("accepts the status 40 of a pedestrian with a script, and the status 8 only for a passenger", () => {
+    const withScript = statusFindings((bytes, offset) => {
+      bytes[offset + 25] = 40;
+      writeUint16(bytes, offset + 40, 16);
+      writeUint16(bytes, offset + 38, 16);
+    });
+    const passenger = statusFindings((bytes, offset) => {
+      bytes[offset + 25] = 8;
+      writeUint16(bytes, offset + 36, linkTo(pedestrianAt(1)));
+    });
+
+    assert.deepEqual([withScript, passenger], [[], []]);
+    assert.equal(statusFindings((bytes, offset) => { bytes[offset + 25] = 8; }).length, 1);
   });
 });

@@ -9,6 +9,7 @@ import { parseSource } from "./file-source.js";
 */
 const PALETTE_COUNT = 5;
 const TABLE_LEVELS = 50;
+const LEVEL_AFTER_TABLE = 50;
 const FIRST_MULTIPLAYER_LEVEL = 90;
 const LAST_MULTIPLAYER_LEVEL = 99;
 const MULTIPLAYER_PALETTE = 1;
@@ -42,6 +43,11 @@ export const levelNumberOf = (levelSource) => {
   return match === null ? null : Number(match[1]);
 };
 
+const describeNoPalette = (levelNumber, name) =>
+  levelNumber === LEVEL_AFTER_TABLE
+    ? `The game has no palette file for ${name} and keeps the palette of the level before.`
+    : `The game has no palette rule for the level number of ${name}.`;
+
 const keep = (current, reason) => ({ palette: current, notice: `${reason} The palette stays ${current}.` });
 
 /*
@@ -61,7 +67,7 @@ export const planLevelPalette = (levelSource, palettes, current, previousSource 
   const palette = paletteForLevel(levelNumber);
 
   if (palette === null) {
-    return keep(current, `The game has no palette file for ${name} and keeps the palette of the level before.`);
+    return keep(current, describeNoPalette(levelNumber, name));
   }
 
   return palettes.includes(palette)

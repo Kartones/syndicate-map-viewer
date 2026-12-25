@@ -129,7 +129,7 @@ A scenario entry is one step of the script of a pedestrian. The array starts at 
 | Offset in the entry | Size | Content |
 | --- | --- | --- |
 | 0 | 2 | Next step: an offset in bytes from the start of the array. 0 ends the script |
-| 2 | 2 | Link to an entity (the offset in the file minus 32774), or 0 |
+| 2 | 2 | Link to an entity (the offset in the file minus 32774), or 0. Only the types 2, 4 and 6 hold a link. Type 5 holds a count, and some entries of type 3 hold an old number that the game does not read. |
 | 4 | 1 | Position on the x axis, in half tiles |
 | 5 | 1 | Position on the z axis, in half tiles |
 | 6 | 1 | Altitude level |
@@ -199,8 +199,9 @@ The editor has a check report. This table shows what it finds in the 60 level fi
 | A pedestrian with more than 6 weapons | 0 | 0 |
 | An array with no free slot | 1 | `GAME50.DAT` (pedestrians) |
 | An objective that names a slot that is not in use | 1 | `GAME94.DAT` |
-| A pedestrian that does not stand on a floor tile | 402 | 44 |
+| A pedestrian that does not stand on a floor by the floor function of the game | 142 | 25 |
 | A pedestrian more than 8 tiles from the first walk point of its script | 140 | 30 |
+| A pedestrian with no script and a status that needs one | 0 | 0 |
 | A file with broken links in its lists of entities | 10 | 10 |
 
 ## The sprite files

@@ -7,6 +7,11 @@ const isBelow = (value, size) => Number.isInteger(value) && value >= 0 && value 
 export const isInsideMap = (map, { x, y, z }) =>
   isBelow(x, map.xSize) && isBelow(y, map.ySize) && isBelow(z, map.zSize);
 
+export const assertLevel = (map, level) => assert(isBelow(level, map.ySize), `Expected a level below ${map.ySize}, got ${level}`);
+
+export const assertTileNumber = (tileNumber) =>
+  assert(isBelow(tileNumber, NUM_TILES), `Expected a tile number below ${NUM_TILES}, got ${tileNumber}`);
+
 const columnIndexOf = (map, { x, z }) => x + z * map.xSize;
 
 export const getTile = (map, position) => map.tilesData[columnIndexOf(map, position)][position.y];
@@ -34,7 +39,7 @@ export const setTile = (map, position, tileNumber) => {
   const { x, y, z } = position;
 
   assert(isInsideMap(map, position), `Position ${x}, ${y}, ${z} is outside the map`);
-  assert(isBelow(tileNumber, NUM_TILES), `Expected a tile number below ${NUM_TILES}, got ${tileNumber}`);
+  assertTileNumber(tileNumber);
 
   if (getTile(map, position) === tileNumber) {
     return map;

@@ -335,11 +335,7 @@ describe("addStep and removeStep", () => {
   });
 
   it("removes the first step: the pedestrian names the second step as its first and its current step", () => {
-    const bytes = buildLevel();
-
-    writeUint16(bytes, pedestrianAt(20) + 38, 6 * 8);
-
-    const removed = removeStep(bytes, 5);
+    const removed = removeStep(buildLevel(), 5);
 
     assert.equal(readUint16(removed, pedestrianAt(20) + 40), 9 * 8);
     assert.equal(readUint16(removed, pedestrianAt(20) + 38), 9 * 8);
@@ -723,5 +719,52 @@ describe("checkScriptFindings", () => {
       { category: "script-mission", severity: "info", text: "pedestrian 20, script entry 9: a step of type 7 makes the mission fail at once", ref: PED },
       { category: "script-mission", severity: "info", text: "pedestrian 20, script entry 6: a step of type 11 makes the mission succeed at once", ref: PED },
     ]);
+  });
+});
+
+describe("removeStep of the first step", () => {
+  // The script of pedestrian 20 is 5 -> 9 -> 6
+  const removeFirst = (current) => {
+    const bytes = buildLevel();
+    writeUint16(bytes, pedestrianAt(20) + 38, current * 8);
+    const removed = removeStep(bytes, 5);
+
+    return [40, 38].map((field) => readUint16(removed, pedestrianAt(20) + field) / 8);
+  };
+
+  it("keeps the current step when it is a later step", () => {
+    assert.deepEqual(removeFirst(6), [9, 6]);
+    assert.deepEqual(removeFirst(9), [9, 9]);
+  });
+
+  it("makes the new first step the current step when the removed step was the current step", () => {
+    assert.deepEqual(removeFirst(5), [9, 9]);
+  });
+
+  it("makes the new first step the current step when the current step is not in the script", () => {
+    assert.deepEqual(removeFirst(0), [9, 9]);
+  });
+});
+
+describe("the number of a step whose type names no entity", () => {
+  // The numbers 94 and 23596 are the links of pedestrian 1 and of vehicle 1
+  const withStep = (type, link) => {
+    const bytes = buildLevel();
+    writeUint16(bytes, stepAt(9) + 2, link);
+    bytes[stepAt(9) + 7] = type;
+
+    return bytes;
+  };
+
+  it("does not become a link when the step gets a type that names an entity", () => {
+    [1, 3, 5, 7, 8, 9, 10, 11].forEach((type) => {
+      assert.deepEqual(readStepBytes(setStepType(withStep(type, 94), 9, 6), 9).slice(2, 4), [0, 0], `type ${type} to 6`);
+      assert.deepEqual(readStepBytes(setStepType(withStep(type, 23596), 9, 2), 9).slice(2, 4), [0, 0], `type ${type} to 2`);
+    });
+  });
+
+  it("stays a link between the types 4 and 6, which both name a pedestrian", () => {
+    assert.deepEqual(readStepBytes(setStepType(withStep(4, 94), 9, 6), 9).slice(2, 4), [94, 0]);
+    assert.deepEqual(readStepBytes(setStepType(withStep(6, 94), 9, 2), 9).slice(2, 4), [0, 0]);
   });
 });

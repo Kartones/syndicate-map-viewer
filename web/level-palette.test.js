@@ -58,6 +58,16 @@ describe("planLevelPalette", () => {
     });
   });
 
+  it("keeps the palette for a level number with no rule, and does not name a rule of the game", () => {
+    const noticeOf = (level) => planLevelPalette(level, PALETTES, "HPAL04.DAT");
+
+    assert.deepEqual(noticeOf("GAME51.DAT"), {
+      palette: "HPAL04.DAT",
+      notice: "The game has no palette rule for the level number of GAME51.DAT. The palette stays HPAL04.DAT.",
+    });
+    assert.equal(noticeOf("GAME100.DAT").notice, "The game has no palette rule for the level number of GAME100.DAT. The palette stays HPAL04.DAT.");
+  });
+
   it("keeps the palette when the file of the level palette is not in the list, and says so", () => {
     assert.deepEqual(planLevelPalette("GAME01.DAT", ["HPAL01.DAT", "HPAL04.DAT"], "HPAL04.DAT"), {
       palette: "HPAL04.DAT",

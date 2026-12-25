@@ -56,7 +56,7 @@ const EMPTY_SCENE_VIEW = Object.freeze({
 });
 
 const describeHover = (state, session, { map, level }, tileTypes) => {
-  const tool = findTool(state.tool);
+  const tool = findTool(state.gesture?.toolId ?? state.tool);
   const hit = state.hoverPoint === null ? null : tool.pick(session);
   const pickedTile = hit?.kind === HIT_TILE ? hit.tile : null;
   const lock = hit?.kind === HIT_ENTITY ? describeLock(level, state.scene.map, hit.entity) : null;

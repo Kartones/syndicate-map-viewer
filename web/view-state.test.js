@@ -114,6 +114,19 @@ describe("createInitialView", () => {
 
     assert.deepEqual(view, { x: 0, y: -300, zoom: 4 });
   });
+
+  it("uses the centre of the bounds for a position that is farther from the bounds than their own size", () => {
+    const positionOf = (x, y) => {
+      const view = createInitialView({ zoom: 1, x, y }, bounds, VIEWPORT);
+
+      return [view.x, view.y];
+    };
+
+    assert.deepEqual(positionOf(1e300, -1e300), [200, -300]);
+    assert.deepEqual(positionOf(-101, 301), [200, -300]);
+    assert.deepEqual(positionOf(-100, 300), [-100, 300]);
+    assert.deepEqual(positionOf(501, -900), [200, -900]);
+  });
 });
 
 describe("panView", () => {

@@ -29,7 +29,7 @@ export const tileDepth = ({ x, y, z }) => (x + z) * ROW_DEPTH_WEIGHT + y;
 export const projectTile = (map, x, y, z) => [
   (x - z) * TILE_STEP_X + map.zSize * TILE_STEP_X,
   y * ALTITUDE_STEP - (x + z) * TILE_STEP_Y,
-  (x + z) * ROW_DEPTH_WEIGHT + y,
+  tileDepth({ x, y, z }),
 ];
 
 const projectAnchor = (entity, map) => {
@@ -54,11 +54,11 @@ export const projectPosition = (position, map) => {
 };
 
 export const entityDepth = (entity) => {
-  const tileX = Math.floor(entity.tileI / ENTITY_UNITS_PER_TILE);
-  const tileZ = Math.floor(entity.tileJ / ENTITY_UNITS_PER_TILE);
-  const level = Math.floor(entity.tileK / ENTITY_UNITS_PER_LEVEL);
+  const x = Math.floor(entity.tileI / ENTITY_UNITS_PER_TILE);
+  const y = Math.floor(entity.tileK / ENTITY_UNITS_PER_LEVEL);
+  const z = Math.floor(entity.tileJ / ENTITY_UNITS_PER_TILE);
 
-  return (tileX + tileZ) * ROW_DEPTH_WEIGHT + level + ENTITY_DEPTH_BIAS;
+  return tileDepth({ x, y, z }) + ENTITY_DEPTH_BIAS;
 };
 
 /*

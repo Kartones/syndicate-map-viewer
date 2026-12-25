@@ -26,6 +26,14 @@ import {
   objectiveUseSelectedHint,
 } from "../hints/objectives.js";
 import {
+  EDIT_OBJECTIVE_ADD,
+  EDIT_OBJECTIVE_MOVE,
+  EDIT_OBJECTIVE_POSITION,
+  EDIT_OBJECTIVE_REMOVE,
+  EDIT_OBJECTIVE_TARGET,
+  EDIT_OBJECTIVE_TYPE,
+} from "./objectives-edits.js";
+import {
   CONTROL_BUTTON,
   CONTROL_SELECT,
   CONTROL_TEXT,
@@ -92,7 +100,7 @@ const typeControl = ({ index, type }) =>
     hint: OBJECTIVE_TYPE_HINT,
     value: type,
     options: listTypeOptions(type),
-    edit: { type: "objective-type", index },
+    edit: { type: EDIT_OBJECTIVE_TYPE, index },
     valueName: "objectiveType",
   });
 
@@ -102,12 +110,12 @@ const button = (index, name, label, hint, reason, edit, picks = false) =>
 const targetControl = (level, { index }, selection) => {
   const reason = selection === null ? NO_SELECTION_REASON : checkRetarget(level, index, selection);
 
-  return button(index, "target", "Set target", objectiveRetargetHint(reason), reason, { type: "objective-target", index });
+  return button(index, "target", "Set target", objectiveRetargetHint(reason), reason, { type: EDIT_OBJECTIVE_TARGET, index });
 };
 
 const placeControls = ({ index, position }, selection) => {
   const reason = selection === null ? NO_SELECTION_REASON : null;
-  const edit = { type: "objective-position", index };
+  const edit = { type: EDIT_OBJECTIVE_POSITION, index };
 
   return [
     createControl({
@@ -128,9 +136,9 @@ const orderControls = (level, { index }) => {
   const [upReason, downReason] = [UP, DOWN].map((delta) => checkMoveObjective(level, index, delta));
 
   return [
-    button(index, "up", "Up", objectiveMoveUpHint(upReason), upReason, { type: "objective-move", index, delta: UP }),
-    button(index, "down", "Down", objectiveMoveDownHint(downReason), downReason, { type: "objective-move", index, delta: DOWN }),
-    button(index, "remove", "Remove", OBJECTIVE_REMOVE_HINT, null, { type: "objective-remove", index }),
+    button(index, "up", "Up", objectiveMoveUpHint(upReason), upReason, { type: EDIT_OBJECTIVE_MOVE, index, delta: UP }),
+    button(index, "down", "Down", objectiveMoveDownHint(downReason), downReason, { type: EDIT_OBJECTIVE_MOVE, index, delta: DOWN }),
+    button(index, "remove", "Remove", OBJECTIVE_REMOVE_HINT, null, { type: EDIT_OBJECTIVE_REMOVE, index }),
   ];
 };
 
@@ -167,7 +175,7 @@ const addControl = (level) => {
     reason,
     value: MENU_VALUE,
     options: [{ value: MENU_VALUE, text: ADD_MENU_TEXT }, ...TYPE_OPTIONS],
-    edit: { type: "objective-add" },
+    edit: { type: EDIT_OBJECTIVE_ADD },
     valueName: "objectiveType",
   });
 };
@@ -219,7 +227,7 @@ export const describeObjectivesOverlay = (level) => {
         position,
         color: [...OBJECTIVE_COLOR],
         isOnTop: true,
-        edit: { type: "objective-position", index: objective.index },
+        edit: { type: EDIT_OBJECTIVE_POSITION, index: objective.index },
       })),
     rings: shown.map(({ position }) => ({ position, color: [...OBJECTIVE_COLOR] })),
   };

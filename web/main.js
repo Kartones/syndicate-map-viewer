@@ -16,6 +16,7 @@ import { applyControlHints } from "./hints-ui.js";
 import { createTilePalette } from "./editor/tile-palette.js";
 import { createLatestOnly } from "./latest-only.js";
 import { planLevelPalette } from "./level-palette.js";
+import { loadTogether } from "./load-together.js";
 import { averageTileColors } from "./minimap.js";
 import { createMinimap } from "./minimap-ui.js";
 import { editedSource, parseSource } from "./file-source.js";
@@ -45,6 +46,10 @@ const showError = (error) => {
 const loadPalette = async (paletteName) =>
   parsePalette(await fetchDataFile(paletteName), NUM_COLORS_INGAME);
 
+const loadSelectedPalette = () => loadPalette(app.toolbar.getSelection().palette);
+
+const loadSelectedScene = () => loadScene(app.toolbar.getSelection(), app.files.maps);
+
 // The editor works without the tile types: the hover information then has no type name
 const loadTileTypes = async () => {
   try {
@@ -54,9 +59,8 @@ const loadTileTypes = async () => {
   }
 };
 
-const showPalette = async () => {
-  const { palette } = app.toolbar.getSelection();
-  const outcome = await runLatestPalette(() => loadPalette(palette));
+const showPalette = async (load = loadSelectedPalette) => {
+  const outcome = await runLatestPalette(load);
 
   if (outcome.isLatest) {
     app.viewer.setPalette(outcome.value);
@@ -64,8 +68,8 @@ const showPalette = async () => {
 };
 
 // notice is a text about the new scene for the notice bar of the editor
-const showScene = async (viewParams, notice = NO_NOTICE) => {
-  const outcome = await runLatestScene(() => loadScene(app.toolbar.getSelection(), app.files.maps));
+const showScene = async ({ viewParams, notice = NO_NOTICE, load = loadSelectedScene }) => {
+  const outcome = await runLatestScene(load);
 
   if (!outcome.isLatest) {
     return;
@@ -78,29 +82,36 @@ const showScene = async (viewParams, notice = NO_NOTICE) => {
   app.shownSelection = app.toolbar.getSelection();
 };
 
+// The new scene and its palette appear in one frame, so the sprite atlas is painted one time
+const showSceneAndPalette = async ({ viewParams, notice }) => {
+  const [paletteLoad, sceneLoad] = loadTogether([loadSelectedPalette(), loadSelectedScene()]);
+
+  await Promise.all([showPalette(() => paletteLoad), showScene({ viewParams, notice, load: () => sceneLoad })]);
+};
+
 const canLeaveScene = () => !app.editor.isDirty() || window.confirm(DISCARD_QUESTION);
 
 /*
   A change of the Map or Level selector loads a different scene. With unsaved changes the user must confirm it,
-  and a refusal puts the selectors back. prepareSelection() returns the notice to show with the new scene.
+  and a refusal puts the selectors back. showSelection() completes the selection and shows its scene.
 */
-const changeScene = (prepareSelection) => {
+const changeScene = (showSelection) => {
   if (!canLeaveScene()) {
     return app.toolbar.setSelection(app.shownSelection);
   }
 
-  showScene(undefined, prepareSelection()).catch(showError);
+  showSelection().catch(showError);
 };
 
 // The level stays when the new map is the original or the edited copy of the map of the level
-const clearLevelOfOtherMap = () => {
+const showSelectedMap = () => {
   const { name } = parseSource(app.toolbar.getSelection().map);
 
   if (name !== app.editor.getMapName()) {
     app.toolbar.clearLevel();
   }
 
-  return NO_NOTICE;
+  return showScene({});
 };
 
 /*
@@ -116,15 +127,12 @@ const selectLevelPalette = () => {
   return plan.notice;
 };
 
-const followLevelPalette = () => {
+const showSelectedLevel = () => {
   const { palette } = app.toolbar.getSelection();
   const notice = selectLevelPalette();
+  const isSamePalette = app.toolbar.getSelection().palette === palette;
 
-  if (app.toolbar.getSelection().palette !== palette) {
-    showPalette().catch(showError);
-  }
-
-  return notice;
+  return isSamePalette ? showScene({ notice }) : showSceneAndPalette({ notice });
 };
 
 /*
@@ -191,7 +199,12 @@ const createEditorParts = (tiles, tileTypes) => {
     minimap.setTileColors(averageTileColors(atlas));
   };
 
-  app.viewer = createViewer(canvas, tiles, { tileTypes, onViewChange: showView, onTileAtlasChange: showTileAtlas });
+  app.viewer = createViewer(canvas, tiles, {
+    tileTypes,
+    onViewChange: showView,
+    onTileAtlasChange: showTileAtlas,
+    onStatus: (text) => app.toolbar.showStatus(text),
+  });
   app.editor = createEditor({
     viewer: app.viewer,
     ui,
@@ -218,9 +231,9 @@ const selectToolOfAddress = (toolId) => {
 const start = async () => {
   applyControlHints();
   app.toolbar = createToolbar({
-    onMapChange: () => changeScene(clearLevelOfOtherMap),
+    onMapChange: () => changeScene(showSelectedMap),
     onPaletteChange: () => showPalette().catch(showError),
-    onLevelChange: () => changeScene(followLevelPalette),
+    onLevelChange: () => changeScene(showSelectedLevel),
     onZoomAction: (action) => app.viewer?.applyZoomAction(action),
   });
 
@@ -241,7 +254,7 @@ const start = async () => {
   selectToolOfAddress(params.tool);
   window.addEventListener("beforeunload", warnAboutUnsavedChanges);
 
-  await Promise.all([showPalette(), showScene(params, paletteNotice)]);
+  await showSceneAndPalette({ viewParams: params, notice: paletteNotice });
 };
 
 start().catch(showError);

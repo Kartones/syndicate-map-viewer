@@ -1,4 +1,4 @@
-import { assert } from "../utils/assert.js";
+import { assertGameBytes } from "./game-bytes.js";
 import {
   BASE_ANIM_OFFSET,
   CURRENT_ANIM_OFFSET,
@@ -9,7 +9,6 @@ import {
   KIND_VEHICLE,
   KIND_WEAPON,
   MAPINFOS_OFFSET,
-  MAPINFOS_SIZE,
   MAP_NUMBER_OFFSET,
   ORIENTATION_OFFSET,
   PEDESTRIAN_GROUP_OFFSET,
@@ -73,10 +72,7 @@ const parseEntities = (view, kind, parseExtra = noExtra) => {
   Returns the used slots (type !== 0) of the four entity arrays of a GAMExx.DAT file
 */
 export const parseGame = (bytes) => {
-  assert(
-    bytes.length >= MAPINFOS_OFFSET + MAPINFOS_SIZE,
-    `Expected a GAME file of at least ${MAPINFOS_OFFSET + MAPINFOS_SIZE} bytes, got ${bytes.length}`
-  );
+  assertGameBytes(bytes);
 
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 

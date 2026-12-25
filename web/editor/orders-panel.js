@@ -27,6 +27,20 @@ import {
   orderUpHint,
   orderValueHint,
 } from "../hints/orders.js";
+import {
+  EDIT_LIST_CREATE,
+  EDIT_LIST_DELETE,
+  EDIT_LIST_PLAYER,
+  EDIT_ORDER_ADD,
+  EDIT_ORDER_ENTITY,
+  EDIT_ORDER_KIND,
+  EDIT_ORDER_MOVE,
+  EDIT_ORDER_POSITION,
+  EDIT_ORDER_REMOVE,
+  EDIT_ORDER_TILE,
+  EDIT_ORDER_VALUE,
+} from "./orders-edits.js";
+import { CONTROL_BUTTON, CONTROL_NUMBER, CONTROL_SELECT, CONTROL_TEXT, MENU_VALUE, createControl } from "./panel-control.js";
 
 /*
   What the Orders panel shows for the task records of the level (parsers/game-tasks.js), as plain data, and the
@@ -37,7 +51,6 @@ const FIRST_PLAYER = 1;
 const TASK_RECORDS = 127;
 const STEP_UP = -1;
 const STEP_DOWN = 1;
-const NO_VALUE = "";
 const ORDER_COLOR = Object.freeze([0.35, 1, 0.45]);
 
 const TITLE_DEFAULT = "Default order (record 0)";
@@ -48,30 +61,16 @@ const WARNING_NOT_SOUND = "The links of this list break the rules, so the editor
 const POSITION_FIELD = "position";
 const ENTITY_FIELD = "entity";
 
-const control = (id, kind, label, hint, edit, rest = {}) => ({
-  id,
-  kind,
-  label,
-  hint,
-  reason: null,
-  value: null,
-  min: null,
-  max: null,
-  options: [],
-  edit,
-  valueName: null,
-  picks: false,
-  ...rest,
-});
+const control = (id, kind, label, hint, edit, rest = {}) => createControl({ id, kind, label, hint, options: [], edit, ...rest });
 
-const button = (id, label, hint, reason, edit) => control(id, "button", label, hint(reason), edit, { reason });
+const button = (id, label, hint, reason, edit) => control(id, CONTROL_BUTTON, label, hint(reason), edit, { reason });
 
 const menu = (id, label, hint, reason, edit) =>
-  control(id, "select", label, hint, edit, {
+  control(id, CONTROL_SELECT, label, hint, edit, {
     reason,
-    value: NO_VALUE,
+    value: MENU_VALUE,
     valueName: "id",
-    options: [{ value: NO_VALUE, text: label }, ...ORDER_MENU.map(({ id: value, text }) => ({ value, text }))],
+    options: [{ value: MENU_VALUE, text: label }, ...ORDER_MENU.map(({ id: value, text }) => ({ value, text }))],
   });
 
 const describeTileText = ({ tileI, tileJ, tileK }) =>
@@ -79,14 +78,14 @@ const describeTileText = ({ tileI, tileJ, tileK }) =>
 
 const describeFieldControl = (level, { index }, field, { selection }) => {
   if (field.name === POSITION_FIELD) {
-    return control(`order-${index}-tile`, "text", field.label, ORDER_TILE_HINT, { type: "order-tile", index }, { value: describeTileText(field.value), valueName: "text" });
+    return control(`order-${index}-tile`, CONTROL_TEXT, field.label, ORDER_TILE_HINT, { type: EDIT_ORDER_TILE, index }, { value: describeTileText(field.value), valueName: "text" });
   }
 
   if (field.name === ENTITY_FIELD) {
-    return button(`order-${index}-target`, "Set to selected", orderEntityHint, checkSetOrderValue(level, index, selection), { type: "order-entity", index });
+    return button(`order-${index}-target`, "Set to selected", orderEntityHint, checkSetOrderValue(level, index, selection), { type: EDIT_ORDER_ENTITY, index });
   }
 
-  return control(`order-${index}-value`, "number", field.label, orderValueHint(field.name), { type: "order-value", index }, {
+  return control(`order-${index}-value`, CONTROL_NUMBER, field.label, orderValueHint(field.name), { type: EDIT_ORDER_VALUE, index }, {
     value: field.value,
     min: field.min,
     max: field.max,
@@ -101,12 +100,12 @@ const listFieldControls = (level, record, context) => {
 };
 
 const moveButton = (level, index, direction, label, hint) =>
-  button(`order-${index}-${label.toLowerCase()}`, label, hint, checkMoveOrder(level, index, direction), { type: "order-move", index, direction });
+  button(`order-${index}-${label.toLowerCase()}`, label, hint, checkMoveOrder(level, index, direction), { type: EDIT_ORDER_MOVE, index, direction });
 
 const listPlaceControls = (level, { index }) => [
   moveButton(level, index, STEP_UP, "Up", orderUpHint),
   moveButton(level, index, STEP_DOWN, "Down", orderDownHint),
-  button(`order-${index}-remove`, "Remove", orderRemoveHint, checkRemoveOrder(level, index), { type: "order-remove", index }),
+  button(`order-${index}-remove`, "Remove", orderRemoveHint, checkRemoveOrder(level, index), { type: EDIT_ORDER_REMOVE, index }),
 ];
 
 const describeItem = (level, record, text, controls) => ({
@@ -120,7 +119,7 @@ const describeItem = (level, record, text, controls) => ({
 
 const describeDefault = (level, context) => {
   const record = readDefaultOrder(level);
-  const kindMenu = menu("order-0-kind", "Change to...", ORDER_KIND_HINT, null, { type: "order-kind", index: record.index });
+  const kindMenu = menu("order-0-kind", "Change to...", ORDER_KIND_HINT, null, { type: EDIT_ORDER_KIND, index: record.index });
 
   return {
     title: TITLE_DEFAULT,
@@ -146,15 +145,15 @@ const listListControls = (level, { first, player }) => {
   const reason = checkDeleteList(level, first);
 
   return [
-    control(`order-list-${first}-player`, "number", "Player", listPlayerHint(reason), { type: "order-list-player", first }, {
+    control(`order-list-${first}-player`, CONTROL_NUMBER, "Player", listPlayerHint(reason), { type: EDIT_LIST_PLAYER, first }, {
       reason,
       value: player,
       min: FIRST_PLAYER,
       max: ANY_PLAYER,
       valueName: "player",
     }),
-    menu(`order-list-${first}-add`, "Add an order...", orderAddHint(reason), reason, { type: "order-add", first }),
-    button(`order-list-${first}-delete`, "Delete list", listDeleteHint, reason, { type: "order-list-delete", first }),
+    menu(`order-list-${first}-add`, "Add an order...", orderAddHint(reason), reason, { type: EDIT_ORDER_ADD, first }),
+    button(`order-list-${first}-delete`, "Delete list", listDeleteHint, reason, { type: EDIT_LIST_DELETE, first }),
   ];
 };
 
@@ -177,7 +176,7 @@ const describeNewList = (level) => {
     notes: [NOTE_NEW_LIST],
     warnings: [],
     items: [],
-    controls: [menu("order-new-list", "Create a list with...", listCreateHint(reason), reason, { type: "order-list-create" })],
+    controls: [menu("order-new-list", "Create a list with...", listCreateHint(reason), reason, { type: EDIT_LIST_CREATE })],
   };
 };
 
@@ -212,7 +211,7 @@ const describeListOverlay = ({ records, isSound }) => {
       position,
       color: ORDER_COLOR,
       isOnTop: false,
-      ...(isSound ? { edit: { type: "order-position", index } } : {}),
+      ...(isSound ? { edit: { type: EDIT_ORDER_POSITION, index } } : {}),
     })),
   };
 };

@@ -67,11 +67,19 @@ describe("the edits of the script panel", () => {
     assert.equal(run("script-step-position", { index: 5, position: { tileI: 10, tileJ: 96 * 256, tileK: 0 } }).reason, "the position is outside the map");
   });
 
+  it("keeps the level of the step for a typed position of two numbers", () => {
+    const typed = run("script-step-place", { index: 5, text: "7, 8, 3" }).level;
+    const { level, reason } = run("script-step-place", { index: 5, text: "9 4" }, PED, typed);
+
+    assert.equal(reason, null);
+    assert.deepEqual(readStepBytes(level, 5), [72, 0, 0, 0, 9, 4, 3, 1]);
+  });
+
   it("reads a typed position as x, z, level in half tiles, and refuses a different text", () => {
     assert.deepEqual(readStepBytes(run("script-step-place", { index: 5, text: " 7, 8,3 " }).level, 5), [72, 0, 0, 0, 7, 8, 3, 1]);
     assert.deepEqual(readStepBytes(run("script-step-place", { index: 5, text: "7 8 3" }).level, 5), [72, 0, 0, 0, 7, 8, 3, 1]);
-    assert.equal(run("script-step-place", { index: 5, text: "7, 8" }).reason, "type three whole numbers: x, z, level");
-    assert.equal(run("script-step-place", { index: 5, text: "7, 8, x" }).reason, "type three whole numbers: x, z, level");
+    assert.equal(run("script-step-place", { index: 5, text: "7" }).reason, "type two or three whole numbers: x, z, level");
+    assert.equal(run("script-step-place", { index: 5, text: "7, 8, x" }).reason, "type two or three whole numbers: x, z, level");
     assert.equal(run("script-step-place", { index: 5, text: "7, 8, 13" }).reason, "the level must be a whole number from 0 to 12");
   });
 

@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "./game-edit.js";
-import { findReferences, readEntityList, validateLevelLinks } from "./game-links.js";
+import { findReferences, validateLevelLinks } from "./game-links.js";
 import { enterVehicle } from "./game-occupants.js";
 import {
   armPedestrian,
@@ -11,6 +11,7 @@ import {
   objectAt,
   pedestrianAt,
   placeList,
+  readTileList,
   readUint16,
   tableEntryAt,
   vehicleAt,
@@ -110,7 +111,7 @@ describe("moveEntity", () => {
     assert.deepEqual(readLinks(moved, 71160), [2, 0]);
     assert.deepEqual(readLinks(moved, 32776), [23596, 38386]);
     assert.equal(readUint16(moved, tableEntryAt(5, 7)), 0);
-    assert.deepEqual(readEntityList(moved, 3, 2), [71160, 32776, 56370, 59076]);
+    assert.deepEqual(readTileList(moved, 3, 2), [71160, 32776, 56370, 59076]);
     assert.deepEqual(validateLevelLinks(moved), []);
   });
 
@@ -126,7 +127,7 @@ describe("moveEntity", () => {
     const away = moveEntity(bytes, OBJECT_2, { tileI: 5000, tileJ: 6000, tileK: 256 });
     const back = moveEntity(away, OBJECT_2, { tileI: 896, tileJ: 640, tileK: 128 });
 
-    assert.deepEqual(readEntityList(back, 3, 2), [59076, 32776, 56370]);
+    assert.deepEqual(readTileList(back, 3, 2), [59076, 32776, 56370]);
     assert.deepEqual(readCoordinates(back, 59076), [896, 640, 128]);
     assert.deepEqual(validateLevelLinks(back), []);
   });
@@ -152,7 +153,7 @@ describe("deleteEntity", () => {
     const deleted = deleteEntity(bytes, VEHICLE_1);
 
     assert.deepEqual([...deleted.slice(56370, 56370 + 42)], new Array(42).fill(0));
-    assert.deepEqual(readEntityList(deleted, 3, 2), [32776, 59076]);
+    assert.deepEqual(readTileList(deleted, 3, 2), [32776, 59076]);
     assert.deepEqual(readLinks(deleted, 32776), [26302, 0]);
     assert.deepEqual(readLinks(deleted, 59076), [0, 2]);
     assert.deepEqual(validateLevelLinks(deleted), []);
@@ -193,13 +194,14 @@ describe("checkMove", () => {
   it("accepts a move inside the map for an entity with correct links", () => {
     assert.equal(checkMove(buildLevel(), VEHICLE_1, sameTile, MAP_SIZE), null);
     assert.equal(checkMove(buildLevel(), VEHICLE_1, { tileI: 126 * 256 + 255, tileJ: 94 * 256 + 255, tileK: 11 * 128 + 127 }, MAP_SIZE), null);
+    assert.equal(checkMove(buildLevel(), VEHICLE_1, { ...sameTile, tileK: 1536 }, MAP_SIZE), null);
   });
 
   it("refuses a position outside the columns, the rows or the levels of the map", () => {
     const outside = [
       { tileI: 128 * 256, tileJ: 0, tileK: 0 },
       { tileI: 0, tileJ: 96 * 256, tileK: 0 },
-      { tileI: 0, tileJ: 0, tileK: 12 * 128 },
+      { tileI: 0, tileJ: 0, tileK: 1537 },
       { tileI: -1, tileJ: 0, tileK: 0 },
       { tileI: 0, tileJ: 0.5, tileK: 0 },
     ];
@@ -244,7 +246,27 @@ describe("checkMove", () => {
     assert.equal(checkMove(fromTable, VEHICLE_1, sameTile, MAP_SIZE), "it is also in the entity list of another tile");
     assert.equal(checkMove(fromEntity, VEHICLE_1, sameTile, MAP_SIZE), "it is also in the entity list of another tile");
     assert.equal(checkDelete(fromEntity, VEHICLE_1), "it is also in the entity list of another tile");
-    assert.equal(checkMove(fromEntity, PEDESTRIAN_0, sameTile, MAP_SIZE), null);
+    assert.equal(checkMove(fromEntity, OBJECT_2, sameTile, MAP_SIZE), null);
+  });
+
+  it("refuses an entity when the list of a second tile holds the entity after it, whose previous link must change", () => {
+    const fromTable = buildLevel();
+    const fromEntity = buildLevel();
+    writeUint16(fromTable, tableEntryAt(100, 100), 23596);
+    writeUint16(fromEntity, 71160, 23596);
+    const reason = "vehicle 1, the next entity of its tile, is also in the entity list of another tile";
+
+    assert.equal(checkMove(fromTable, PEDESTRIAN_0, sameTile, MAP_SIZE), reason);
+    assert.equal(checkMove(fromEntity, PEDESTRIAN_0, sameTile, MAP_SIZE), reason);
+    assert.equal(checkDelete(fromTable, PEDESTRIAN_0), reason);
+    assert.throws(() => moveEntity(fromTable, PEDESTRIAN_0, { tileI: 1200, tileJ: 650, tileK: 128 }), /the next entity of its tile/);
+  });
+
+  it("accepts a clone of that entity, because the source stays in its list", () => {
+    const bytes = buildLevel();
+    writeUint16(bytes, tableEntryAt(100, 100), 23596);
+
+    assert.equal(checkClone(bytes, PEDESTRIAN_0, { tileI: 1200, tileJ: 650, tileK: 128 }, MAP_SIZE), null);
   });
 
   it("refuses a pedestrian that is inside a vehicle, and accepts the vehicle that carries it", () => {
@@ -385,8 +407,10 @@ describe("cloneEntity", () => {
 
     assert.deepEqual(ref, { kind: "pedestrian", index: 1 });
     assert.deepEqual([...cloned.slice(32868 + 10, 32868 + 22)], [...bytes.slice(32776 + 10, 32776 + 22)]);
-    assert.deepEqual([...cloned.slice(32868 + 24, 32868 + 32)], [...bytes.slice(32776 + 24, 32776 + 32)]);
-    assert.deepEqual([...cloned.slice(32868 + 70, 32868 + 92)], [...bytes.slice(32776 + 70, 32776 + 92)]);
+    assert.equal(cloned[32868 + 24], 1);
+    assert.deepEqual([...cloned.slice(32868 + 26, 32868 + 32)], [...bytes.slice(32776 + 26, 32776 + 32)]);
+    assert.deepEqual([...cloned.slice(32868 + 70, 32868 + 88)], [...bytes.slice(32776 + 70, 32776 + 88)]);
+    assert.deepEqual([...cloned.slice(32868 + 89, 32868 + 92)], [...bytes.slice(32776 + 89, 32776 + 92)]);
     assert.equal(cloned[32868 + 28], 0xac);
   });
 
@@ -421,7 +445,7 @@ describe("cloneEntity", () => {
     assert.deepEqual(outsideTheSlot, [526]);
     assert.equal(readUint16(cloned, 526), 94);
     assert.deepEqual(readLinks(cloned, 32868), [0, 0]);
-    assert.deepEqual(readEntityList(cloned, 4, 2), [32868]);
+    assert.deepEqual(readTileList(cloned, 4, 2), [32868]);
     assert.deepEqual(validateLevelLinks(cloned), []);
   });
 
@@ -434,7 +458,7 @@ describe("cloneEntity", () => {
     assert.equal(readUint16(cloned, tableEntryAt(3, 2)), 26242);
     assert.deepEqual(readLinks(cloned, 59016), [2, 0]);
     assert.deepEqual(readLinks(cloned, 32776), [23596, 26242]);
-    assert.deepEqual(readEntityList(cloned, 3, 2), [59016, 32776, 56370, 59076]);
+    assert.deepEqual(readTileList(cloned, 3, 2), [59016, 32776, 56370, 59076]);
     assert.deepEqual(validateLevelLinks(cloned), []);
   });
 
@@ -523,7 +547,8 @@ describe("checkClone", () => {
 
   it("refuses a position outside the map", () => {
     assert.equal(checkClone(buildLevel(), VEHICLE_1, { tileI: 0, tileJ: 96 * 256, tileK: 0 }, MAP_SIZE), "the position is outside the map");
-    assert.equal(checkClone(buildLevel(), VEHICLE_1, { tileI: 0, tileJ: 0, tileK: 12 * 128 }, MAP_SIZE), "the position is outside the map");
+    assert.equal(checkClone(buildLevel(), VEHICLE_1, { tileI: 300, tileJ: 300, tileK: 1537 }, MAP_SIZE), "the position is outside the map");
+    assert.equal(checkClone(buildLevel(), VEHICLE_1, { tileI: 300, tileJ: 300, tileK: 1536 }, MAP_SIZE), null);
   });
 
   it("refuses an unused source and a source whose list has wrong links", () => {
@@ -592,8 +617,8 @@ describe("moveEntity for a pedestrian that carries weapons", () => {
 
     const moved = moveEntity(bytes, PEDESTRIAN_0, { tileI: 1664, tileJ: 384, tileK: 128 });
 
-    assert.deepEqual(readEntityList(moved, 6, 1), [71232, 71160, 32776]);
-    assert.deepEqual(readEntityList(moved, 3, 2), [59076]);
+    assert.deepEqual(readTileList(moved, 6, 1), [71232, 71160, 32776]);
+    assert.deepEqual(readTileList(moved, 3, 2), [59076]);
     [32776, 71160, 71232].forEach((offset) => assert.deepEqual(readCoordinates(moved, offset), [1664, 384, 128]));
     assert.deepEqual(validateLevelLinks(moved), []);
   });
@@ -792,8 +817,8 @@ describe("moveEntity of a vehicle that carries pedestrians", () => {
   it("puts the vehicle and its occupants into the list of the new tile and empties the old one, with no broken link", () => {
     const moved = moveEntity(buildCarried(), VEHICLE_1, otherTile);
 
-    assert.deepEqual(readEntityList(moved, 6, 4), []);
-    assert.deepEqual(readEntityList(moved, 8, 8), [33880, 33788, 33696, 56370]);
+    assert.deepEqual(readTileList(moved, 6, 4), []);
+    assert.deepEqual(readTileList(moved, 8, 8), [33880, 33788, 33696, 56370]);
     assert.deepEqual(validateLevelLinks(moved), []);
   });
 
@@ -816,7 +841,7 @@ describe("moveEntity of a vehicle that carries pedestrians", () => {
     const moved = moveEntity(bytes, VEHICLE_1, otherTile);
 
     assert.deepEqual(readPlace(moved, 71016 + 7 * 36), [2100, 2300, 256]);
-    assert.deepEqual(readEntityList(moved, 8, 8), [33880, 71016 + 7 * 36, 33788, 33696, 56370]);
+    assert.deepEqual(readTileList(moved, 8, 8), [33880, 71016 + 7 * 36, 33788, 33696, 56370]);
     assert.deepEqual(validateLevelLinks(moved), []);
   });
 
@@ -885,5 +910,155 @@ describe("deleteEntity of a pedestrian with a script", () => {
 
     assert.match(checkDelete(bytes, { kind: "pedestrian", index: 20 }), /script/);
     assert.throws(() => deleteEntity(bytes, { kind: "pedestrian", index: 20 }), /Cannot delete pedestrian 20/);
+  });
+});
+
+describe("the status of a cloned pedestrian", () => {
+  const TARGET = { tileI: 4 * 256 + 10, tileJ: 2 * 256 + 20, tileK: 256 };
+
+  // Pedestrian 0 with the status, the next status and byte 11. hasScript gives it the script entry 7.
+  const buildSource = ({ status, nextStatus = status, flags11 = 0, hasScript = true }) => {
+    const bytes = buildLevel();
+
+    bytes[32776 + 25] = status;
+    bytes[32776 + 88] = nextStatus;
+    bytes[32776 + 11] = flags11;
+
+    if (hasScript) {
+      writeUint16(bytes, 32776 + 38, 56);
+      writeUint16(bytes, 32776 + 40, 56);
+      writeScriptStep(bytes, 7, { x: 6, z: 4, level: 1, type: 1 });
+    }
+
+    return bytes;
+  };
+
+  // [status, next status, byte 11] of the clone, which goes to the slot 1 at 32868
+  const cloneStatus = (source) => {
+    const { bytes } = cloneEntity(buildSource(source), PEDESTRIAN_0, TARGET, MAP_SIZE);
+
+    return [bytes[32868 + 25], bytes[32868 + 88], bytes[32868 + 11]];
+  };
+
+  it("is 0 for a source with a script: the clone has no script, so it stands", () => {
+    [40, 3, 1, 13, 5, 8, 14, 29].forEach((status) => assert.deepEqual(cloneStatus({ status }), [0, 0, 0], `status ${status}`));
+  });
+
+  it("is 29 for a source with a script and the bit 16 of byte 11: the clone walks around", () => {
+    assert.deepEqual(cloneStatus({ status: 40, nextStatus: 1, flags11: 16 }), [29, 29, 16]);
+  });
+
+  it("is the default status for a source that has a status of a script and no script", () => {
+    assert.deepEqual(cloneStatus({ status: 3, nextStatus: 1, hasScript: false }), [0, 0, 0]);
+  });
+
+  it("stays for a source with no script and one of the statuses that such a pedestrian has in the game files", () => {
+    [0, 14, 15, 26, 29, 36, 41].forEach((status) =>
+      assert.deepEqual(cloneStatus({ status, nextStatus: 29, flags11: 16, hasScript: false }), [status, 29, 16], `status ${status}`)
+    );
+  });
+
+  it("stays 26 for a dead body, also when it has a script", () => {
+    assert.deepEqual(cloneStatus({ status: 26, nextStatus: 1, flags11: 17 }), [26, 1, 17]);
+  });
+});
+
+describe("a slot that the level file does not have", () => {
+  const TARGET = { tileI: 1034, tileJ: 532, tileK: 256 };
+  const REASON = "it is not a slot of the level file";
+  const BAD_REFS = [
+    { kind: "pedestrian", index: 256 },
+    { kind: "pedestrian", index: -1 },
+    { kind: "pedestrian", index: 0.5 },
+    { kind: "vehicle", index: 64 },
+    { kind: "object", index: 400 },
+    { kind: "weapon", index: 512 },
+    { kind: "tree", index: 0 },
+    { kind: "pedestrian" },
+    null,
+  ];
+
+  // The offset after the last pedestrian, 56328, is the start of vehicle 0
+  const buildFullLevel = () => {
+    const bytes = buildLevel();
+
+    placeList(bytes, 20, 20, [vehicleAt(0)], [VEHICLE]);
+
+    return bytes;
+  };
+
+  it("cannot move, be deleted or be cloned", () => {
+    BAD_REFS.forEach((ref) => {
+      const label = JSON.stringify(ref);
+
+      assert.equal(checkMove(buildFullLevel(), ref, TARGET, MAP_SIZE), REASON, label);
+      assert.equal(checkDelete(buildFullLevel(), ref), REASON, label);
+      assert.equal(checkClone(buildFullLevel(), ref, TARGET, MAP_SIZE), REASON, label);
+    });
+  });
+
+  it("makes each edit throw and changes no byte", () => {
+    const bytes = buildFullLevel();
+    const copy = bytes.slice();
+
+    BAD_REFS.forEach((ref) => {
+      assert.throws(() => moveEntity(bytes, ref, TARGET), /not a slot of the level file/);
+      assert.throws(() => deleteEntity(bytes, ref), /not a slot of the level file/);
+      assert.throws(() => cloneEntity(bytes, ref, TARGET, MAP_SIZE), /not a slot of the level file/);
+    });
+    assert.deepEqual(bytes, copy);
+  });
+});
+
+describe("a move of a weapon", () => {
+  const TARGET = { tileI: 1034, tileJ: 532, tileK: 256 };
+
+  it("is refused when a pedestrian carries it, and accepted when it is on the ground", () => {
+    const carried = armPedestrian(buildLevel(), pedestrianAt(0), [weaponAt(4)]);
+
+    assert.equal(checkMove(carried, WEAPON_4, TARGET, MAP_SIZE), "it is a carried weapon");
+    assert.throws(() => moveEntity(carried, WEAPON_4, TARGET), /it is a carried weapon/);
+    assert.equal(checkMove(buildLevel(), WEAPON_4, TARGET, MAP_SIZE), null);
+  });
+});
+
+describe("the slot of a clone and the links to empty slots", () => {
+  const TARGET = { tileI: 1034, tileJ: 532, tileK: 256 };
+
+  it("is not an empty slot that a script step names, so the clone can be deleted again", () => {
+    const bytes = buildLevel();
+    // Vehicle 0 is at 56328, link 23554
+    writeScriptStep(bytes, 79, { link: 23554, type: 2 });
+    const { bytes: cloned, ref } = cloneEntity(bytes, VEHICLE_1, TARGET, MAP_SIZE);
+
+    assert.deepEqual(ref, { kind: "vehicle", index: 2 });
+    assert.deepEqual(deleteEntity(cloned, ref), bytes);
+  });
+});
+
+describe("a delete and the numbers of the script steps that are not links", () => {
+  it("does not take the count 94 of a wait step for a link to pedestrian 1", () => {
+    const bytes = placeList(buildLevel(), 9, 9, [pedestrianAt(1)], [PED]);
+    writeScriptStep(bytes, 1, { link: 94, type: 5 });
+
+    assert.equal(checkDelete(bytes, { kind: "pedestrian", index: 1 }), null);
+  });
+
+  it("does not take the number of a step whose type names no entity for a link", () => {
+    [1, 3, 7, 8, 9, 10, 11].forEach((type) => {
+      const bytes = placeList(buildLevel(), 9, 9, [pedestrianAt(1)], [PED]);
+      writeScriptStep(bytes, 1, { link: 94, type });
+
+      assert.equal(checkDelete(bytes, { kind: "pedestrian", index: 1 }), null, `type ${type}`);
+    });
+  });
+
+  it("still takes the link of the types 2, 4 and 6, and of an entry with a type that the game code does not handle", () => {
+    [2, 4, 6, 0, 16].forEach((type) => {
+      const bytes = placeList(buildLevel(), 9, 9, [pedestrianAt(1)], [PED]);
+      writeScriptStep(bytes, 1, { link: 94, type });
+
+      assert.equal(checkDelete(bytes, { kind: "pedestrian", index: 1 }), "scenario 1 points to it", `type ${type}`);
+    });
   });
 });

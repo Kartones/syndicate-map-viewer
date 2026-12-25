@@ -7,6 +7,7 @@ import { TOOLS } from "./editor/tools.js";
 import {
   CONTROL_HINTS,
   DIRECTION_BUTTONS,
+  HELP_SECTIONS,
   NO_SELECTION_REASON,
   OBJECT_DIRECTION_BUTTONS,
   STATE_HINT_IDS,
@@ -35,6 +36,20 @@ const ID_ATTRIBUTE = /\bid="([^"]+)"/;
 
 const listControlIds = () => PAGE.match(CONTROL_TAG).map((tag) => ID_ATTRIBUTE.exec(tag)?.[1] ?? tag);
 const hintedIds = [...Object.keys(CONTROL_HINTS), ...STATE_HINT_IDS];
+
+describe("the help panel", () => {
+  const lines = HELP_SECTIONS.flatMap((section) => section.lines);
+
+  it("tells what Escape closes, and the size of the zone of a step of type 8", () => {
+    assert.ok(lines.includes("Escape: close this help or the check report, drop the copy of the Block tool, or clear the selection."));
+    assert.ok(lines.includes("A step of type 8 shows its zone of 5 x 7 tiles on the map. A step of type 7 or 11 ends the mission."));
+    assert.equal(CONTROL_HINTS["check-close"].hint, "Close the check report. Key: Escape.");
+  });
+
+  it("tells that a field keeps the keys of undo and redo", () => {
+    assert.ok(lines.includes("In a field of a panel, only the save key goes to the editor. Undo and redo then change the text of the field."));
+  });
+});
 
 describe("the hints of the page", () => {
   it("has a hint for each button, selector and checkbox of index.html", () => {

@@ -1,4 +1,5 @@
 import { assert } from "../utils/assert.js";
+import { assertGameBytes } from "./game-bytes.js";
 import {
   REASON_UNUSED,
   checkEntity,
@@ -30,6 +31,7 @@ import {
 import {
   LINK_FIELD_OFFSETS,
   REASON_BROKEN_INVENTORY,
+  checkSlotRef,
   describeEntityAt,
   entityOffset,
   entityRefAt,
@@ -105,6 +107,8 @@ const findSource = (bytes, subtype) => listCarriedOffsets(bytes).find((offset) =
   in the lowest slot, as { subtype, name, index }, in the order of the subtypes
 */
 export const listWeaponSources = (bytes) => {
+  assertGameBytes(bytes);
+
   const subtypes = [...new Set(listCarriedOffsets(bytes).map((offset) => readSubtype(bytes, offset)))].sort((a, b) => a - b);
 
   return subtypes.map((subtype) => ({ subtype, name: weaponName(subtype), index: entityRefAt(findSource(bytes, subtype)).index }));
@@ -128,6 +132,12 @@ const checkSource = (bytes, subtype) =>
   The new weapon is a copy of a carried weapon of the level, because the meaning of some bytes of a weapon is not known.
 */
 export const checkGiveWeapon = (bytes, ref, subtype) => {
+  const reason = checkSlotRef(ref);
+
+  if (reason !== null) {
+    return reason;
+  }
+
   if (ref.kind !== KIND_PEDESTRIAN) {
     return REASON_NOT_A_PEDESTRIAN;
   }
@@ -167,7 +177,7 @@ const appendToInventory = (bytes, ownerOffset, weapon) => {
 export const giveWeapon = (bytes, ref, subtype) => {
   const reason = checkGiveWeapon(bytes, ref, subtype);
 
-  assert(reason === null, `Cannot give a weapon to ${ref.kind} ${ref.index}: ${reason}`);
+  assert(reason === null, `Cannot give a weapon to ${ref?.kind} ${ref?.index}: ${reason}`);
 
   const given = bytes.slice();
   const ownerOffset = entityOffset(ref);
@@ -232,6 +242,12 @@ const checkOwner = (bytes, offset, ownerOffset) => {
   Returns the reason why the carried weapon ref cannot be removed from the level, or null when it can
 */
 export const checkRemoveWeapon = (bytes, ref) => {
+  const reason = checkSlotRef(ref);
+
+  if (reason !== null) {
+    return reason;
+  }
+
   const offset = entityOffset(ref);
 
   if (!isUsed(bytes, offset)) {
@@ -266,7 +282,7 @@ const removeFromInventory = (bytes, offset) => {
 export const removeWeapon = (bytes, ref) => {
   const reason = checkRemoveWeapon(bytes, ref);
 
-  assert(reason === null, `Cannot remove ${ref.kind} ${ref.index}: ${reason}`);
+  assert(reason === null, `Cannot remove ${ref?.kind} ${ref?.index}: ${reason}`);
 
   const removed = bytes.slice();
   const offset = entityOffset(ref);

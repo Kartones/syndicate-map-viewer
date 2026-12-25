@@ -420,6 +420,31 @@ describe("an edit that waits for a click on the map", () => {
     assert.deepEqual(stopped.map((state) => state.armedEdit), [null, null, null]);
     assert.deepEqual(run(stopped[0], [press(ON_VEHICLE_1), RELEASE]).state.selection, VEHICLE_1);
   });
+
+  it("stops when a different action gives the notice: an edit of the entity, a selection and the Go to field", () => {
+    const withSelection = () => run(armed(), [select(PEDESTRIAN), { type: "edit-arm", edit: { type: "objective-position", index: 1 } }]).state;
+    const events = [
+      { type: EVENT_FIELD, field: "health", value: 7 },
+      { type: EVENT_FIELD, field: "health", value: 999 },
+      action("entity-nudge", { tileI: 32, tileJ: 0 }),
+      select(VEHICLE_1),
+      select({ kind: "vehicle", index: 9 }),
+      { type: "go-to", text: "2,1" },
+      { type: "go-to", text: "nowhere" },
+    ];
+    const states = events.map((event) => run(withSelection(), [event]).state);
+
+    assert.notEqual(withSelection().armedEdit, null);
+    assert.deepEqual(states.map((state) => state.armedEdit), [null, null, null, null, null, null, null]);
+    assert.deepEqual(states.filter((state) => state.notice.startsWith("Click a tile")), []);
+  });
+
+  it("keeps waiting, with its notice, after a key that does nothing with no selection and after a change of the level slice", () => {
+    const states = [action("entity-delete"), action("level-down")].map((event) => run(armed(), [event]).state);
+
+    assert.deepEqual(states.map((state) => state.armedEdit?.type), ["objective-position", "objective-position"]);
+    assert.deepEqual(states.map((state) => state.notice.startsWith("Click a tile")), [true, true]);
+  });
 });
 
 describe("the panel that shows", () => {

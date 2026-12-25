@@ -256,9 +256,27 @@ describe("addObjective", () => {
 
     const added = addObjective(bytes, 14);
 
-    assert.deepEqual(listChangedPositions(bytes, added), [...range(113998, 114001), 114002, ...range(114004, 114011)]);
+    assert.deepEqual(listChangedPositions(bytes, added), [...range(113998, 114001), 114002, ...range(114004, 114011), 114016]);
     assert.deepEqual(entryBytes(added, 2), [0, 0, 0, 0, 14, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-    assert.deepEqual(parseObjectives(added).map(({ type }) => type), [2, 16, 14, 1]);
+    assert.deepEqual(parseObjectives(added).map(({ type }) => type), [2, 16, 14]);
+  });
+
+  it("does not make an old entry after the end of the list a live objective", () => {
+    const bytes = buildEmptyLevel();
+    writeUint16(bytes, 113974, 10);
+    writeUint16(bytes, 113974 + 2 * 14, 2);
+
+    const added = addObjective(bytes, 11);
+
+    assert.deepEqual(parseObjectives(added).map(({ type }) => type), [10, 11]);
+    assert.deepEqual(listChangedPositions(bytes, added), [113988, 114002]);
+  });
+
+  it("writes nothing after the last entry when the list becomes full", () => {
+    const seven = range(1, 7).reduce((bytes) => addObjective(bytes, 10), buildEmptyLevel());
+    seven.set([1, 2, 3, 4, 5, 6, 7, 8], 114082);
+
+    assert.deepEqual([...addObjective(seven, 10).subarray(114082, 114090)], [1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   it("adds the first objective of an empty level at 113970", () => {
@@ -283,7 +301,7 @@ describe("addObjective", () => {
 
 describe("removeObjective", () => {
   it("moves the entries after it one place up and writes 0 to the last one", () => {
-    const bytes = addObjective(buildLevel(), 14);
+    const bytes = addObjective(addObjective(buildLevel(), 14), 1);
     const removed = removeObjective(bytes, 0);
 
     assert.equal(parseObjectives(bytes).length, 4);
@@ -408,7 +426,8 @@ describe("setObjectivePosition", () => {
     assert.equal(check({ tileI: 300, tileJ: 300, tileK: 0 }, 2), "it is not an objective of the level");
     assert.equal(check({ tileI: 128 * 256, tileJ: 300, tileK: 0 }), "the position is outside the map");
     assert.equal(check({ tileI: 300, tileJ: 96 * 256, tileK: 0 }), "the position is outside the map");
-    assert.equal(check({ tileI: 300, tileJ: 300, tileK: 12 * 128 }), "the position is outside the map");
+    assert.equal(check({ tileI: 300, tileJ: 300, tileK: 1537 }), "the position is outside the map");
+    assert.equal(check({ tileI: 300, tileJ: 300, tileK: 1536 }), null);
     assert.equal(check({ tileI: 300.5, tileJ: 300, tileK: 0 }), "the position is outside the map");
     assert.equal(check({ tileI: -1, tileJ: 300, tileK: 0 }), "the position is outside the map");
     assert.equal(check({ tileI: 0, tileJ: 0, tileK: 0 }), "the position 0, 0, 0 means no position");

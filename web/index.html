@@ -70,13 +70,13 @@
       </div>
     </aside>
     <aside id="side-panels" hidden>
-      <div id="panel-tabs" class="bar">
-        <button id="entity-tab" type="button" data-panel="entity">Entity</button>
-        <button id="weapons-tab" type="button" data-panel="weapons">Weapons</button>
-        <button id="script-tab" type="button" data-panel="script">Script</button>
-        <button id="objectives-tab" type="button" data-panel="objectives">Objectives</button>
-        <button id="orders-tab" type="button" data-panel="orders">Orders</button>
-        <button id="difficulty-tab" type="button" data-panel="difficulty">Difficulty</button>
+      <div id="panel-tabs" class="bar" role="tablist" aria-label="Panels">
+        <button id="entity-tab" type="button" role="tab" aria-selected="true" data-panel="entity">Entity</button>
+        <button id="weapons-tab" type="button" role="tab" aria-selected="false" data-panel="weapons">Weapons</button>
+        <button id="script-tab" type="button" role="tab" aria-selected="false" data-panel="script">Script</button>
+        <button id="objectives-tab" type="button" role="tab" aria-selected="false" data-panel="objectives">Objectives</button>
+        <button id="orders-tab" type="button" role="tab" aria-selected="false" data-panel="orders">Orders</button>
+        <button id="difficulty-tab" type="button" role="tab" aria-selected="false" data-panel="difficulty">Difficulty</button>
       </div>
       <section id="entity-panel" class="bar panel" data-panel="entity">
         <div id="entity-note" class="panel-note"></div>
@@ -85,7 +85,7 @@
           <dl id="entity-rows"></dl>
           <div id="entity-notes" class="panel-note"></div>
           <div class="panel-row">
-            <span>Direction</span>
+            <label for="direction-value">Direction</label>
             <input id="direction-value" type="number" min="0" max="255" step="1" />
           </div>
           <div id="direction-buttons" class="panel-row"></div>
@@ -137,7 +137,7 @@
       <button id="help-close" type="button">Close</button>
     </aside>
     <div id="status-bars">
-      <div id="edit-notice" class="bar"></div>
+      <div id="edit-notice" class="bar" aria-live="polite"></div>
       <div id="selection-info" class="bar"></div>
       <div id="hover-info" class="bar"></div>
     </div>

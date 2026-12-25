@@ -1,10 +1,10 @@
+import { isPointerClick } from "./focus-return.js";
 import { isFormField } from "./form-fields.js";
-import { GESTURE_EDIT, GESTURE_PAN, zoomActionForKey } from "./view-state.js";
+import { isSpaceDownAfter } from "./space-key.js";
+import { GESTURE_EDIT, GESTURE_PAN, ZOOM_IN, ZOOM_OUT, zoomActionForKey } from "./view-state.js";
 
 const PANNING_CLASS = "panning";
 const WHEEL_THROTTLE_MS = 60;
-const ZOOM_IN = 1;
-const ZOOM_OUT = -1;
 const SPACE_KEY = " ";
 const BUTTON_SELECTOR = "button";
 
@@ -17,17 +17,22 @@ const toPoint = (event) => ({ x: event.offsetX, y: event.offsetY });
 const trackSpaceKey = () => {
   let isDown = false;
 
-  const handleKey = (isKeyDown) => (event) => {
-    if (event.key !== SPACE_KEY || isFormField(event)) {
+  const handleKey = (event) => {
+    if (event.key !== SPACE_KEY) {
       return;
     }
 
-    isDown = isKeyDown;
-    event.preventDefault();
+    const isInFormField = isFormField(event);
+
+    isDown = isSpaceDownAfter(isDown, { type: event.type, isInFormField });
+
+    if (!isInFormField) {
+      event.preventDefault();
+    }
   };
 
-  window.addEventListener("keydown", handleKey(true));
-  window.addEventListener("keyup", handleKey(false));
+  window.addEventListener("keydown", handleKey);
+  window.addEventListener("keyup", handleKey);
   window.addEventListener("blur", () => { isDown = false; });
 
   return () => isDown;
@@ -125,13 +130,29 @@ const attachKeyboardZoom = (onZoomAction) => {
   window.addEventListener("keydown", handleKeyDown);
 };
 
-// A button that keeps the focus after a click would repeat its action at the next Enter or Space key
+// A button that keeps the focus after a click would repeat its action at the next Enter or Space key.
+// A click from the keyboard leaves the focus on the button, so that a keyboard user keeps the place.
 const attachFocusReturn = (canvas) => {
   document.addEventListener("click", (event) => {
-    if (event.target.closest?.(BUTTON_SELECTOR)) {
+    if (isPointerClick(event) && event.target.closest?.(BUTTON_SELECTOR)) {
       canvas.focus();
     }
   });
+};
+
+/*
+  Follows each change of the device pixel ratio, for example when the window moves to a different monitor. A query
+  matches one ratio only, so each change needs a new query.
+*/
+const watchPixelRatio = (onChange) => {
+  const query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+
+  const handleChange = () => {
+    onChange();
+    watchPixelRatio(onChange);
+  };
+
+  query.addEventListener("change", handleChange, { once: true });
 };
 
 /*
@@ -139,7 +160,7 @@ const attachFocusReturn = (canvas) => {
   onZoomAction(action) with one of the ZOOM_ACTION_* values of view-state.js.
   gestureFor({ button, isSpaceDown, isShiftDown }) tells what a press starts: a pan, an edit gesture or nothing (view-state.js).
   An edit gesture calls onEditStart(pointer, press), onEditMove(pointer), onEditEnd(). onHover(pointer) follows each move, with null when the
-  pointer leaves the canvas.
+  pointer leaves the canvas. onResize() follows a change of the size of the window or of the device pixel ratio.
 */
 export const attachControls = (canvas, { onWheelZoom, onZoomAction, onResize, ...pointerHandlers }) => {
   attachPointer(canvas, pointerHandlers);
@@ -147,4 +168,5 @@ export const attachControls = (canvas, { onWheelZoom, onZoomAction, onResize, ..
   attachKeyboardZoom(onZoomAction);
   attachFocusReturn(canvas);
   window.addEventListener("resize", onResize);
+  watchPixelRatio(onResize);
 };

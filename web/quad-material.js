@@ -27,34 +27,20 @@ const VERTEX_SHADER = `
   }
 `;
 
-// The position inside the rect is clamped to texel centres so that a sample never reads the neighbour rect of the atlas.
-// The colour is written as is: no colour space conversion and no tone mapping chunks.
-const FRAGMENT_SHADER = `
-  uniform sampler2D atlas;
-  uniform vec2 atlasSize;
-
-  varying vec2 vRectUv;
-  varying vec4 vRect;
-
-  void main() {
-    vec2 texelInRect = clamp(vRectUv * vRect.zw, vec2(0.5), vRect.zw - 0.5);
-    vec4 texel = texture2D(atlas, (vRect.xy + texelInRect) / atlasSize);
-
-    if (texel.a < 0.5) {
-      discard;
-    }
-
-    gl_FragColor = vec4(texel.rgb, 1.0);
-  }
-`;
-
-// Same as FRAGMENT_SHADER, with the colour mixed with a tint colour
-const TINT_FRAGMENT_SHADER = `
-  uniform sampler2D atlas;
-  uniform vec2 atlasSize;
+const TINT_UNIFORMS = `
   uniform vec3 tintColor;
   uniform float tintStrength;
+`;
 
+const PLAIN_COLOR = "texel.rgb";
+const TINTED_COLOR = "mix(texel.rgb, tintColor, tintStrength)";
+
+// The position inside the rect is clamped to texel centres so that a sample never reads the neighbour rect of the atlas.
+// The colour is written as is: no colour space conversion and no tone mapping chunks.
+const createFragmentShader = (color, extraUniforms = "") => `
+  uniform sampler2D atlas;
+  uniform vec2 atlasSize;
+  ${extraUniforms}
   varying vec2 vRectUv;
   varying vec4 vRect;
 
@@ -66,9 +52,12 @@ const TINT_FRAGMENT_SHADER = `
       discard;
     }
 
-    gl_FragColor = vec4(mix(texel.rgb, tintColor, tintStrength), 1.0);
+    gl_FragColor = vec4(${color}, 1.0);
   }
 `;
+
+const FRAGMENT_SHADER = createFragmentShader(PLAIN_COLOR);
+const TINT_FRAGMENT_SHADER = createFragmentShader(TINTED_COLOR, TINT_UNIFORMS);
 
 const HIGHLIGHT_TINT = Object.freeze({ color: [1, 0.25, 0.85], strength: 0.55 });
 const WALKABLE_TINT = Object.freeze({ color: [0.2, 1, 0.35], strength: 0.45 });

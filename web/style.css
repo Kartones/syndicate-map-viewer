@@ -6,7 +6,33 @@ body {
   background: #000;
 }
 
+/*
+  The page is a grid over the map, and the space at the right is for the tile palette:
+
+    bars    bars    bars
+    panels  report  report
+    panels  .       minimap
+    status  status  minimap
+
+  The first row has the height of the bars, so a bar that wraps moves the rows below it. The last row has no intrinsic
+  maximum, so the third row takes the height that the minimap needs above the status bars.
+*/
+body {
+  --edge: 8px;
+  --palette-room: 300px;
+
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(min-content, 0);
+  grid-template-columns: minmax(0, 372px) minmax(0, 1fr) auto;
+  gap: 5px 8px;
+  box-sizing: border-box;
+  padding: var(--edge) var(--palette-room) var(--edge) var(--edge);
+}
+
 #viewport {
+  position: fixed;
+  top: 0;
+  left: 0;
   display: block;
   width: 100vw;
   height: 100vh;
@@ -14,6 +40,17 @@ body {
   touch-action: none;
   image-rendering: pixelated;
   outline: none;
+}
+
+/* The parts of the page are in front of the map, and the gaps between the bars let the pointer reach it */
+#viewport ~ * {
+  z-index: 1;
+}
+
+#bars,
+#side-panels,
+#status-bars {
+  pointer-events: none;
 }
 
 body:not([data-tool="inspect"]) #viewport {
@@ -30,23 +67,39 @@ body:not([data-tool="inspect"]) #viewport {
   align-items: center;
   padding: 6px 10px;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.75);
+  background: rgba(0, 0, 0, 0.85);
   color: #ddd;
   font: 13px/1.2 system-ui, sans-serif;
+  pointer-events: auto;
 }
 
 #bars {
-  position: fixed;
-  top: 8px;
-  left: 8px;
+  grid-area: 1 / 1 / 2 / -1;
   display: flex;
   flex-direction: column;
   gap: 6px;
   align-items: flex-start;
 }
 
+#bars .bar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+#bars label {
+  white-space: nowrap;
+}
+
+#bars select,
+#bars input {
+  max-width: 100%;
+}
+
 .group {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
 }
@@ -84,16 +137,18 @@ body:not([data-tool="inspect"]) #viewport {
 
 #tile-palette {
   position: fixed;
-  top: 8px;
-  right: 8px;
+  top: var(--edge);
+  right: var(--edge);
   bottom: 44px;
+  box-sizing: border-box;
+  max-width: calc(var(--palette-room) - var(--edge) - 1px);
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
 }
 
 #tile-palette-scroll {
-  overflow-y: auto;
+  overflow: auto;
   min-height: 0;
 }
 
@@ -102,12 +157,13 @@ body:not([data-tool="inspect"]) #viewport {
   cursor: pointer;
 }
 
+/* The minimum height is for the three status bars, so the panels keep their height when a status text appears */
 #status-bars {
-  position: fixed;
-  left: 8px;
-  bottom: 8px;
+  grid-area: 4 / 1 / 5 / 3;
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
+  min-height: 107px;
   gap: 6px;
   align-items: flex-start;
 }
@@ -118,20 +174,16 @@ body:not([data-tool="inspect"]) #viewport {
   font-variant-numeric: tabular-nums;
 }
 
-/*
-  The status bars end before the minimap (256 pixels wide), which is next to the tile palette (256 pixels wide), each
-  with its padding and margins. A long text wraps.
-*/
+/* The status bars end before the minimap. A long text wraps. */
 #status-bars .bar {
   display: block;
-  max-width: calc(100vw - 324px - 284px);
+  max-width: 100%;
   box-sizing: border-box;
 }
 
 #minimap {
-  position: fixed;
-  right: 300px;
-  bottom: 8px;
+  grid-area: 3 / 3 / 5 / 4;
+  align-self: end;
   display: block;
 }
 
@@ -150,11 +202,12 @@ body:not([data-tool="inspect"]) #viewport {
 
 /* The report is next to the side panels and ends above the minimap */
 #check-panel {
-  position: fixed;
-  top: 124px;
-  left: 388px;
-  width: 420px;
-  max-height: calc(100vh - 124px - 270px);
+  grid-area: 2 / 2 / 3 / 4;
+  align-self: start;
+  box-sizing: border-box;
+  width: 440px;
+  max-width: 100%;
+  max-height: 100%;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
@@ -206,12 +259,13 @@ body:not([data-tool="inspect"]) #viewport {
   display: none;
 }
 
+/* The help covers the panels and the report, and ends before the minimap */
 #help-panel {
-  position: fixed;
-  top: 124px;
-  left: 8px;
-  max-width: 620px;
-  max-height: calc(100vh - 230px);
+  grid-area: 2 / 1 / 4 / 3;
+  align-self: start;
+  box-sizing: border-box;
+  max-width: 640px;
+  max-height: 100%;
   flex-direction: column;
   align-items: flex-start;
   overflow-y: auto;
@@ -242,11 +296,9 @@ body:not([data-tool="inspect"]) #viewport {
   shows, and that panel scrolls inside the column.
 */
 #side-panels {
-  position: fixed;
-  top: 124px;
-  left: 8px;
-  width: 372px;
-  max-height: calc(100vh - 124px - 120px);
+  grid-area: 2 / 1 / 4 / 2;
+  align-self: start;
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -421,4 +473,64 @@ body:not([data-tool="inspect"]) #viewport {
 .panel .panel-row button {
   margin-left: 0;
   padding: 1px 5px;
+}
+
+/*
+  A small window has no room for the grid. The parts are then one column next to the tile palette, and the page scrolls.
+  The help and the check report are above the panels, so they show when they open.
+*/
+@media (max-width: 1023px), (max-height: 559px) {
+  html {
+    overflow-y: auto;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    height: auto;
+    overflow: visible;
+  }
+
+  #bars,
+  #side-panels,
+  #check-panel,
+  #help-panel,
+  #minimap,
+  #status-bars {
+    align-self: flex-start;
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+
+  #side-panels,
+  #check-panel,
+  #help-panel {
+    max-height: 60vh;
+  }
+
+  #side-panels {
+    order: 1;
+    width: 372px;
+  }
+
+  #minimap {
+    order: 2;
+    overflow-x: auto;
+  }
+
+  #status-bars {
+    order: 3;
+    min-height: 0;
+  }
+
+  #hover-info {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 699px) {
+  body {
+    --palette-room: 40vw;
+  }
 }

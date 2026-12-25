@@ -344,10 +344,15 @@ describe("entity keys", () => {
   });
 
   it("a refused key edit changes nothing and shows the reason, and the next accepted edit clears it", () => {
-    const refused = run(withVehicle(), [action("entity-raise", { tileK: 128 })]).state;
+    // The map has 2 levels, so the altitude 256 is its top and the last valid altitude
+    const atTop = run(withVehicle(), [action("entity-raise", { tileK: 128 })]).state;
+    const refused = run(atTop, [action("entity-raise", { tileK: 128 })]).state;
 
+    assert.deepEqual(positionOf(atTop, VEHICLE), [384, 384, 256]);
+    assert.equal(atTop.notice, "");
     assert.equal(refused.notice, "Cannot move vehicle 0: the position is outside the map");
-    assert.equal(canUndo(refused.history), false);
+    assert.deepEqual(positionOf(refused, VEHICLE), [384, 384, 256]);
+    assert.equal(refused.history, atTop.history);
     assert.equal(run(refused, [action("entity-raise", { tileK: -128 })]).state.notice, "");
   });
 
@@ -651,5 +656,80 @@ describe("what the page shows", () => {
     assert.deepEqual(view(start()).history, { canUndo: false, canRedo: false, canSave: true, isDirty: false, saveNote: "" });
     assert.deepEqual(view(edited).history, { canUndo: true, canRedo: false, canSave: true, isDirty: true, saveNote: "" });
     assert.deepEqual(view(run(edited, [action("undo")]).state).history, { canUndo: false, canRedo: true, canSave: true, isDirty: false, saveNote: "" });
+  });
+});
+
+describe("a gesture that is not released yet", () => {
+  const paintedTiles = (state) => [tileAt(state, 0, 0, 0), tileAt(state, 1, 0, 1)];
+  const painting = () => run(start(), [{ type: EVENT_SELECT_TILE, tileNumber: OTHER }, useTool("paint"), press([134, 10])]).state;
+  const dragging = () => run(start(), [useTool("entities"), press(ON_VEHICLE)]).state;
+
+  it("ignores a tool key, and the drag goes on with the tool of the gesture", () => {
+    const pressed = run(painting(), [useTool("fill")]).state;
+    const released = run(pressed, [move([134, 60]), RELEASE]).state;
+
+    assert.equal(pressed.tool, "paint");
+    assert.deepEqual(paintedTiles(released), [OTHER, OTHER]);
+    assert.equal(run(released, [useTool("fill")]).state.tool, "fill");
+  });
+
+  it("shows the preview of the tool of the gesture, also when a different tool is active", () => {
+    const hover = { type: EVENT_HOVER, point: at([134, 10]) };
+    const states = [painting(), dragging()].map((state) => ({ ...run(state, [hover]).state, tool: "fill" }));
+
+    assert.deepEqual(states.map((state) => view(state).highlights.length), [1, 0]);
+  });
+
+  it("ignores a second press, so that the change of the first press stays", () => {
+    const released = run(painting(), [press([134, 60]), RELEASE]).state;
+
+    assert.deepEqual(paintedTiles(released), [OTHER, SOLID]);
+    assert.equal(released.history.past.length, 1);
+  });
+
+  it("stays an edit for each press, so that the release of the pointer always ends it", () => {
+    assert.equal(gestureForPress(painting(), { button: 0, isSpaceDown: true }), "edit");
+    assert.equal(gestureForPress(painting(), { button: 1, isSpaceDown: false }), "edit");
+  });
+
+  it("ignores a save, and a save after the release writes the change", () => {
+    const during = run(painting(), [action("save")]);
+    const after = run(painting(), [RELEASE, action("save")]);
+
+    assert.deepEqual([during.effects.length, during.state.isReportOpen], [0, false]);
+    assert.equal(after.effects[0].state.map.tilesData[0][0], OTHER);
+  });
+
+  it("ignores the keys of the level slice, so that the dragged entity stays selected", () => {
+    const sliced = run(dragging(), [action("level-down"), action("level-up"), action("level-down")]).state;
+
+    assert.equal(sliced.display.maxLevel, 1);
+    assert.deepEqual(sliced.selection, VEHICLE);
+  });
+});
+
+describe("the save note", () => {
+  const saved = () => {
+    const state = start();
+    const [effect] = run(state, [action("save")]).effects;
+
+    return run(state, [{ type: EVENT_SAVED, scene: effect.scene, state: effect.state, names: effect.names }]).state;
+  };
+  const NOTE = "Saved MAP01.DAT and GAME01.DAT to output/edited";
+
+  it("stays after a click that only selects an entity, and after an undo with nothing to undo", () => {
+    const selected = run(saved(), [useTool("entities"), ...click(ON_VEHICLE)]).state;
+
+    assert.deepEqual(selected.selection, VEHICLE);
+    assert.equal(selected.saveNote, NOTE);
+    assert.equal(run(saved(), [action("undo")]).state.saveNote, NOTE);
+  });
+
+  it("goes away with a drag that moves the entity, and with its undo", () => {
+    const moved = run(saved(), [useTool("entities"), press(ON_VEHICLE), move([191, 62]), RELEASE]).state;
+
+    assert.equal(moved.history.past.length, 1);
+    assert.equal(moved.saveNote, "");
+    assert.equal(run({ ...moved, saveNote: NOTE }, [action("undo")]).state.saveNote, "");
   });
 });

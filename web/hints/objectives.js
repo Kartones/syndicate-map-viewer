@@ -1,3 +1,5 @@
+import { MAX_OBJECTIVES } from "../../parsers/game-objectives.js";
+
 /*
   The hint texts of the Objectives panel. The types, their rules and the limit of 8 objectives come from the code
   of the game (see doc/level-file-research.md).
@@ -5,7 +7,7 @@
 const UNVERIFIED = "This change is unverified in the game.";
 
 export const OBJECTIVES_PANEL_HINT =
-  "Show the objectives of the level. The name of each type and the rule that completes it come from the game code. The game reads 8 objectives at most.";
+  `Show the objectives of the level. The name of each type and the rule that completes it come from the game code. The game reads ${MAX_OBJECTIVES} objectives at most.`;
 
 export const OBJECTIVE_TYPE_HINT =
   `Change the type of this objective. The list holds the types that the game code handles. The editor clears a target that does not fit the new type. ${UNVERIFIED}`;
@@ -29,7 +31,7 @@ export const OBJECTIVE_REMOVE_HINT =
   `Remove this objective. The objectives after it move one place up. The editor can then delete the entity that was its target. ${UNVERIFIED}`;
 
 const ADD_HINT =
-  `Add an objective of the selected type at the end of the list. From the game code, the game reads 8 objectives. Set its target or its place next. ${UNVERIFIED}`;
+  `Add an objective of the selected type at the end of the list. From the game code, the game reads ${MAX_OBJECTIVES} objectives. Set its target or its place next. ${UNVERIFIED}`;
 
 const withReason = (hint, label) => (reason) => (reason === null ? hint : `${label} is not possible: ${reason}.`);
 

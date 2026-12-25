@@ -11,7 +11,7 @@ import {
   ACTION_SAVE,
   ACTION_TOOL,
   ACTION_UNDO,
-  editorActionForKey,
+  describeKeyPress,
 } from "./shortcuts.js";
 import { TOOLS } from "./tools.js";
 
@@ -66,11 +66,6 @@ const setButtonState = (button, isEnabled, hint) => {
   setHint(button, hint);
 };
 
-const isCommand = (event) => event.ctrlKey || event.metaKey;
-
-// A letter typed in a selector or a field belongs to that field. A command such as Ctrl + S always belongs to the editor.
-const isTypedInField = (event) => !isCommand(event) && isFormField(event);
-
 /*
   The editor controls of the page. onAction(action) gets the actions of shortcuts.js, from the buttons and from the keys.
   onKindToggle(kind, isShown) follows the entity kind checkboxes and onScriptsToggle(isShown) the All scripts checkbox.
@@ -122,14 +117,15 @@ export const createEditorUi = ({ toolHints, canShowWalkable, onAction, onKindTog
   });
 
   window.addEventListener("keydown", (event) => {
-    const action = isTypedInField(event) ? null : editorActionForKey(event);
+    const { action, isEditorKey } = describeKeyPress(event, isFormField(event));
 
-    if (action === null) {
-      return;
+    if (isEditorKey) {
+      event.preventDefault();
     }
 
-    event.preventDefault();
-    onAction(action);
+    if (action !== null) {
+      onAction(action);
+    }
   });
 
   const setTool = (tool) => {
@@ -151,6 +147,13 @@ export const createEditorUi = ({ toolHints, canShowWalkable, onAction, onKindTog
     setButtonState(deleteButton, deleteReason === null, deleteHint(deleteReason));
   };
 
+  // A screen reader reads the notice again at each write, so only a new text is written
+  const setNotice = (text) => {
+    if (editNotice.textContent !== text) {
+      editNotice.textContent = text;
+    }
+  };
+
   return {
     setTool,
     setHistoryState,
@@ -158,7 +161,7 @@ export const createEditorUi = ({ toolHints, canShowWalkable, onAction, onKindTog
     setLevelSlice: (text) => { levelLabel.textContent = text; },
     setHoverInfo: (text) => { hoverInfo.textContent = text; },
     setSelectionInfo: (text) => { selectionInfo.textContent = text; },
-    setNotice: (text) => { editNotice.textContent = text; },
+    setNotice,
     setScriptsShown: (isShown) => { scriptsToggle.checked = isShown; },
     setViewOptions: (options) => optionToggles.forEach((toggle) => { toggle.checked = options[toggle.dataset.viewOption]; }),
   };

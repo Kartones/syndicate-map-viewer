@@ -8,12 +8,13 @@ import {
   objectAt,
   pedestrianAt,
   placeList,
+  readTileList,
   readUint16,
   tableEntryAt,
   weaponAt,
   writeUint16,
 } from "../test-support/game-level.js";
-import { readEntityList, readInventory, validateLevelLinks } from "./game-links.js";
+import { readInventory, validateLevelLinks } from "./game-links.js";
 import {
   checkGiveWeapon,
   checkRemoveWeapon,
@@ -149,7 +150,7 @@ describe("giveWeapon", () => {
 
     assert.deepEqual(given.ref, { kind: "weapon", index: 0 });
     assert.deepEqual(readInventory(given.bytes, 32868), { weapons: [71016], isSound: true });
-    assert.deepEqual(readEntityList(given.bytes, 5, 7), [71016, 32868]);
+    assert.deepEqual(readTileList(given.bytes, 5, 7), [71016, 32868]);
     assert.deepEqual([4, 6, 8, 20, 26, 28, 30, 32].map((field) => readUint16(given.bytes, 71016 + field)), [1408, 1920, 128, 299, 192, 0, 94, 94]);
     assert.deepEqual([given.bytes[71016 + 10], given.bytes[71016 + 24], given.bytes[71016 + 25]], [5, 4, 5]);
     assert.deepEqual(validateLevelLinks(given.bytes), []);
@@ -169,7 +170,7 @@ describe("giveWeapon", () => {
     const given = giveWeapon(bytes, PEDESTRIAN_0, 2);
 
     assert.deepEqual(readInventory(given.bytes, 32776), { weapons: [71160, 71232, 71016], isSound: true });
-    assert.deepEqual(readEntityList(given.bytes, 3, 2), [71016, 71232, 71160, 32776, 59076]);
+    assert.deepEqual(readTileList(given.bytes, 3, 2), [71016, 71232, 71160, 32776, 59076]);
     assert.deepEqual([20, 26, 28, 30, 32].map((field) => readUint16(given.bytes, 71016 + field)), [12, 64, 0, 38458, 2]);
     assert.equal(readUint16(given.bytes, 32776 + 58), 38386);
     assert.deepEqual(validateLevelLinks(given.bytes), []);
@@ -253,7 +254,7 @@ describe("removeWeapon", () => {
     assert.deepEqual(readInventory(removed, 32776), { weapons: [71232], isSound: true });
     assert.equal(readUint16(removed, 32776 + 58), 38458);
     assert.equal(readUint16(removed, 71232 + 30), 2);
-    assert.deepEqual(readEntityList(removed, 3, 2), [71232, 32776, 59076]);
+    assert.deepEqual(readTileList(removed, 3, 2), [71232, 32776, 59076]);
     assert.ok(removed.subarray(71160, 71196).every((byte) => byte === 0));
     assert.deepEqual(validateLevelLinks(removed), []);
   });
@@ -265,7 +266,7 @@ describe("removeWeapon", () => {
 
     assert.deepEqual(readInventory(removed, 32776), { weapons: [71160], isSound: true });
     assert.equal(readUint16(removed, 71160 + 28), 0);
-    assert.deepEqual(readEntityList(removed, 3, 2), [71160, 32776, 59076]);
+    assert.deepEqual(readTileList(removed, 3, 2), [71160, 32776, 59076]);
     assert.ok(removed.subarray(71232, 71268).every((byte) => byte === 0));
     assert.deepEqual(validateLevelLinks(removed), []);
   });
@@ -285,7 +286,7 @@ describe("removeWeapon", () => {
     const removed = removeWeapon(removeWeapon(buildLevel(), WEAPON_6), WEAPON_4);
 
     assert.equal(readUint16(removed, 32776 + 58), 0);
-    assert.deepEqual(readEntityList(removed, 3, 2), [32776, 59076]);
+    assert.deepEqual(readTileList(removed, 3, 2), [32776, 59076]);
   });
 
   it("is the inverse of giveWeapon: the bytes are the original bytes", () => {

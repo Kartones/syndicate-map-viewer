@@ -859,3 +859,29 @@ function orderFieldKinds(id) {
 
   return kinds[id] ?? null;
 }
+
+describe("a blank record that a live record names as its next record", () => {
+  // Record 9 is a list of its own and names record 1, which is all 0
+  const buildStaleLevel = () => {
+    const bytes = buildLevel();
+
+    writeTask(bytes, 9, { player: 255, kind: 7, a: 10, next: 1 });
+
+    return bytes;
+  };
+
+  const faults = (bytes) => validateTaskRecords(bytes).map(({ type, index }) => `${type} ${index}`);
+
+  it("is not taken for a new list or a new order, so no fault is added", () => {
+    const created = createList(buildStaleLevel(), 1, "stop");
+    const added = addOrder(buildStaleLevel(), 3, "stop");
+
+    assert.deepEqual([created.index, added.index], [2, 2]);
+    assert.deepEqual(faults(buildStaleLevel()), ["next-free 9"]);
+    assert.deepEqual([faults(created.bytes), faults(added.bytes)], [["next-free 9"], ["next-free 9"]]);
+  });
+
+  it("is not in the number of free records", () => {
+    assert.deepEqual([countFreeRecords(buildLevel()), countFreeRecords(buildStaleLevel())], [123, 122]);
+  });
+});

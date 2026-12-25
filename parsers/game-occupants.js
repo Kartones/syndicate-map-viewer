@@ -1,4 +1,5 @@
 import { assert } from "../utils/assert.js";
+import { assertGameBytes } from "./game-bytes.js";
 import { SEVERITY_ERROR, SEVERITY_INFO, finding } from "./game-findings.js";
 import { listComputerAgentSlots } from "./game-info.js";
 import {
@@ -9,15 +10,28 @@ import {
   KIND_VEHICLE,
   NO_LINK,
   PEDESTRIAN_FLAGS_11_OFFSET,
-  PEDESTRIAN_SCRIPT_START_OFFSET,
+  PEDESTRIAN_NEXT_STATUS_OFFSET,
   PEDESTRIAN_SLOTS_PER_PLAYER,
+  PEDESTRIAN_STATUS_OFFSET,
   SUBTYPE_OFFSET,
   TILE_I_OFFSET,
   TILE_J_OFFSET,
   arrayOfKind,
 } from "./game-layout.js";
-import { describeEntityAt, entityOffset, entityRefAt, isUsed, readInventory, readLink, readUint16, writeLink, writeUint16 } from "./game-links.js";
 import {
+  checkSlotRef,
+  describeEntityAt,
+  entityOffset,
+  entityRefAt,
+  isUsed,
+  readInventory,
+  readLink,
+  readUint16,
+  writeLink,
+  writeUint16,
+} from "./game-links.js";
+import {
+  FILE_MAP_SIZE,
   REASON_OUTSIDE,
   REASON_UNUSED,
   checkCarriedWeapons,
@@ -27,6 +41,15 @@ import {
   readPosition,
   relocate,
 } from "./game-lists.js";
+import {
+  FLAG_DEAD,
+  STATUS_DEAD,
+  STATUS_PASSENGER,
+  STATUS_RUNS_SCRIPT,
+  STATUS_STANDS,
+  STATUS_WALKS_AROUND,
+  writeDefaultStatus,
+} from "./game-status.js";
 import { findTrainReason } from "./game-trains.js";
 import { describeVehicleState, vehicleFamilyName } from "./game-vehicles.js";
 
@@ -55,7 +78,6 @@ export const CHECK_SEAT_PLACE = "seat-place";
 export const CHECK_SEAT_STATE = "seat-state";
 
 const HIT_FLAGS_OFFSET = 12;
-const STATUS_OFFSET = 25;
 const NEXT_OCCUPANT_OFFSET = 34;
 const PREVIOUS_OCCUPANT_OFFSET = 36;
 const TARGET_OFFSET = 44;
@@ -64,21 +86,12 @@ const ENTERED_Y_OFFSET = 54;
 const CURRENT_SPEED_OFFSET = 84;
 const SPEED_IN_USE_OFFSET = 85;
 const SPEED_ON_FOOT_OFFSET = 86;
-const NEXT_STATUS_OFFSET = 88;
 const VEHICLE_FIRST_OCCUPANT_OFFSET = 28;
 const VEHICLE_TOP_SPEED_OFFSET = 40;
 
 const FLAGS_ON_MAP = 4;
 const FLAGS_DRIVER = FLAGS_ON_MAP | FLAG_NOT_DRAWN;
 const FLAGS_PASSENGER = FLAGS_DRIVER | FLAG_NOT_ACTIVE;
-const FLAG_DEAD = 1;
-const FLAG_WALKS_AROUND = 16;
-
-const STATUS_STANDS = 0;
-const STATUS_RUNS_SCRIPT = 1;
-const STATUS_PASSENGER = 8;
-const STATUS_DEAD = 26;
-const STATUS_WALKS_AROUND = 29;
 const NEXT_STATUS_OF_PASSENGER = 6;
 
 // The statuses that the code of the game gives to a pedestrian with no action: a passenger that leaves gets one of them
@@ -91,9 +104,6 @@ const TRAIN_FAMILY_NAMES = Object.freeze(["train head", "train car"]);
 const STATE_BURNING = "burning";
 const STATE_WRECK = "wreck";
 const LAST_SQUAD_BLOCK_SLOT = PEDESTRIAN_SLOTS_PER_PLAYER - 1;
-
-// The largest positions that the level file can hold. The editor checks the size of the loaded map itself.
-const FILE_MAP_SIZE = Object.freeze({ xSize: 128, ySize: 512, zSize: 128 });
 
 const REASON_NOT_A_PEDESTRIAN = "only a pedestrian gets in a vehicle";
 const REASON_DEAD = "it is dead";
@@ -139,6 +149,8 @@ const walkChain = (bytes, vehicleOffset) => {
   false when a link of the chain breaks the rule: the chain ends there.
 */
 export const readOccupants = (bytes, vehicleRef) => {
+  assertGameBytes(bytes);
+
   const { chain, isSound } = walkChain(bytes, entityOffset(vehicleRef));
   const [driver = null, ...passengers] = chain.map(entityRefAt);
 
@@ -166,6 +178,8 @@ const isVehicleOffset = (offset) => entityRefAt(offset)?.kind === KIND_VEHICLE;
   when the chain reaches no vehicle. isSound is false when the chain of the vehicle does not hold the pedestrian.
 */
 export const readSeat = (bytes, ref) => {
+  assertGameBytes(bytes);
+
   const offset = entityOffset(ref);
 
   if (ref.kind !== KIND_PEDESTRIAN || readPrevious(bytes, offset) === NO_LINK) {
@@ -185,7 +199,7 @@ export const readSeat = (bytes, ref) => {
 
 const describeBrokenChain = (vehicleRef) => `the seat links of ${describeRef(vehicleRef)} are broken`;
 
-const isDead = (bytes, offset) => (bytes[offset + PEDESTRIAN_FLAGS_11_OFFSET] & FLAG_DEAD) !== 0 || bytes[offset + STATUS_OFFSET] === STATUS_DEAD;
+const isDead = (bytes, offset) => (bytes[offset + PEDESTRIAN_FLAGS_11_OFFSET] & FLAG_DEAD) !== 0 || bytes[offset + PEDESTRIAN_STATUS_OFFSET] === STATUS_DEAD;
 
 const checkPedestrianState = (bytes, ref) => {
   const offset = entityOffset(ref);
@@ -228,7 +242,7 @@ const checkVehicleState = (bytes, vehicleRef) => {
 };
 
 const checkStatus = (bytes, ref, role) => {
-  const status = bytes[entityOffset(ref) + STATUS_OFFSET];
+  const status = bytes[entityOffset(ref) + PEDESTRIAN_STATUS_OFFSET];
 
   if (role === ROLE_DRIVER) {
     return DRIVER_STATUSES.includes(status) ? null : `its status is ${status}: a driver of the game files has the status ${listNumbers(DRIVER_STATUSES)}`;
@@ -248,6 +262,12 @@ const checkSeatOf = (bytes, ref, vehicleRef) => {
 };
 
 const checkKinds = (bytes, ref, vehicleRef) => {
+  const reason = checkSlotRef(ref) ?? checkSlotRef(vehicleRef);
+
+  if (reason !== null) {
+    return reason;
+  }
+
   if (ref.kind !== KIND_PEDESTRIAN) {
     return REASON_NOT_A_PEDESTRIAN;
   }
@@ -287,7 +307,7 @@ const writeEnteredFields = (bytes, offset, vehicleOffset) => {
   writeUint16(bytes, offset + ENTERED_Y_OFFSET, readUint16(bytes, vehicleOffset + TILE_J_OFFSET));
   bytes[offset + CURRENT_SPEED_OFFSET] = 0;
 
-  if (DEFAULT_STATUSES.includes(bytes[offset + STATUS_OFFSET])) {
+  if (DEFAULT_STATUSES.includes(bytes[offset + PEDESTRIAN_STATUS_OFFSET])) {
     writeLink(bytes, offset + TARGET_OFFSET, vehicleOffset);
   }
 };
@@ -301,8 +321,8 @@ const seatDriver = (bytes, offset, vehicleOffset) => {
 
 const seatPassenger = (bytes, offset, lastOffset) => {
   bytes[offset + FLAGS_OFFSET] = FLAGS_PASSENGER;
-  bytes[offset + STATUS_OFFSET] = STATUS_PASSENGER;
-  bytes[offset + NEXT_STATUS_OFFSET] = NEXT_STATUS_OF_PASSENGER;
+  bytes[offset + PEDESTRIAN_STATUS_OFFSET] = STATUS_PASSENGER;
+  bytes[offset + PEDESTRIAN_NEXT_STATUS_OFFSET] = NEXT_STATUS_OF_PASSENGER;
   writeLink(bytes, offset + PREVIOUS_OCCUPANT_OFFSET, lastOffset);
   writeLink(bytes, lastOffset + NEXT_OCCUPANT_OFFSET, offset);
 };
@@ -315,7 +335,7 @@ const seatPassenger = (bytes, offset, lastOffset) => {
 export const enterVehicle = (bytes, ref, vehicleRef) => {
   const reason = checkEnterVehicle(bytes, ref, vehicleRef);
 
-  assert(reason === null, `Cannot put ${describeRef(ref)} in ${describeRef(vehicleRef)}: ${reason}`);
+  assert(reason === null, `Cannot put ${ref?.kind} ${ref?.index} in ${vehicleRef?.kind} ${vehicleRef?.index}: ${reason}`);
 
   const entered = bytes.slice();
   const offset = entityOffset(ref);
@@ -360,22 +380,13 @@ const checkSeat = (bytes, ref) => {
   null when it can. mapSize is { xSize, ySize, zSize } of the map of the level. A driver leaves only an empty chain.
 */
 export const checkLeaveVehicle = (bytes, ref, position, mapSize = FILE_MAP_SIZE) => {
-  const reason = checkSeat(bytes, ref);
+  const reason = checkSlotRef(ref) ?? checkSeat(bytes, ref);
 
   if (reason !== null) {
     return reason;
   }
 
   return isInsideMap(position, mapSize) ? checkRelocation(bytes, ref, position) : REASON_OUTSIDE;
-};
-
-// The rule of the code of the game for a pedestrian with no action
-const defaultStatus = (bytes, offset) => {
-  if ((bytes[offset + PEDESTRIAN_FLAGS_11_OFFSET] & FLAG_WALKS_AROUND) !== 0) {
-    return STATUS_WALKS_AROUND;
-  }
-
-  return readUint16(bytes, offset + PEDESTRIAN_SCRIPT_START_OFFSET) === 0 ? STATUS_STANDS : STATUS_RUNS_SCRIPT;
 };
 
 const leaveChain = (bytes, offset) => {
@@ -401,18 +412,11 @@ const writeLeftFields = (bytes, offset) => {
 
 // The inverse of the target that enterVehicle writes: a pedestrian in a step of its script keeps its target
 const clearVehicleTarget = (bytes, offset, vehicleOffset) => {
-  const hasDefaultStatus = DEFAULT_STATUSES.includes(bytes[offset + STATUS_OFFSET]);
+  const hasDefaultStatus = DEFAULT_STATUSES.includes(bytes[offset + PEDESTRIAN_STATUS_OFFSET]);
 
   if (hasDefaultStatus && readLink(bytes, offset + TARGET_OFFSET) === vehicleOffset) {
     writeLink(bytes, offset + TARGET_OFFSET, NO_LINK);
   }
-};
-
-const writeDefaultStatus = (bytes, offset) => {
-  const status = defaultStatus(bytes, offset);
-
-  bytes[offset + STATUS_OFFSET] = status;
-  bytes[offset + NEXT_STATUS_OFFSET] = status;
 };
 
 /*
@@ -423,7 +427,7 @@ const writeDefaultStatus = (bytes, offset) => {
 export const leaveVehicle = (bytes, ref, position) => {
   const reason = checkLeaveVehicle(bytes, ref, position);
 
-  assert(reason === null, `Cannot take ${describeRef(ref)} out: ${reason}`);
+  assert(reason === null, `Cannot take ${ref?.kind} ${ref?.index} out: ${reason}`);
 
   const left = bytes.slice();
   const offset = entityOffset(ref);
@@ -531,7 +535,7 @@ export const listSeatWarnings = (bytes, ref, vehicleRef = null) => {
     return [];
   }
 
-  const walksAround = bytes[entityOffset(ref) + STATUS_OFFSET] === STATUS_WALKS_AROUND;
+  const walksAround = bytes[entityOffset(ref) + PEDESTRIAN_STATUS_OFFSET] === STATUS_WALKS_AROUND;
 
   return [
     ...(listComputerAgentSlots(bytes).includes(ref.index) ? [WARNING_COMPUTER_AGENT] : []),
@@ -571,7 +575,7 @@ const findLostOccupants = (bytes) =>
 const hasDriverState = (bytes, offset, vehicleOffset) =>
   bytes[offset + FLAGS_OFFSET] === FLAGS_DRIVER && bytes[offset + SPEED_IN_USE_OFFSET] === bytes[vehicleOffset + VEHICLE_TOP_SPEED_OFFSET];
 
-const hasPassengerState = (bytes, offset) => bytes[offset + FLAGS_OFFSET] === FLAGS_PASSENGER && bytes[offset + STATUS_OFFSET] === STATUS_PASSENGER;
+const hasPassengerState = (bytes, offset) => bytes[offset + FLAGS_OFFSET] === FLAGS_PASSENGER && bytes[offset + PEDESTRIAN_STATUS_OFFSET] === STATUS_PASSENGER;
 
 const describeStateProblem = (bytes, vehicleRef, offset, position) => {
   const who = describeEntityAt(offset);

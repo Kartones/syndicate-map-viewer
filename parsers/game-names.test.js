@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { describeGroup, describePedestrianFlags10, describePedestrianFlags11, describeSubtype, describeTargets } from "./game-names.js";
+import { describeGroup, describePedestrianFlags10, describePedestrianFlags11, describeSubtype } from "./game-names.js";
 
 describe("describeSubtype", () => {
   it("names the family of each vehicle subtype of the game files, with FreeSynd as the source", () => {
@@ -123,22 +123,5 @@ describe("describePedestrianFlags10 and describePedestrianFlags11", () => {
       "1 (dead)",
       "128 (bit 128 not known)",
     ]);
-  });
-});
-
-describe("describeTargets", () => {
-  it("names the kinds of pedestrians that the computer agents shoot at, one for each bit of the byte at 114088", () => {
-    assert.deepEqual([0, 2, 3, 23, 119].map(describeTargets), [
-      "0 (no target)",
-      "2 (agents of the human player)",
-      "3 (police, agents of the human player)",
-      "23 (police, agents of the human player, agents of other computer players, civilians)",
-      "119 (police, agents of the human player, agents of other computer players, civilians, guards, criminals)",
-    ]);
-  });
-
-  it("does not name the bits 8 and 128, which the game does not read", () => {
-    assert.equal(describeTargets(31), "31 (police, agents of the human player, agents of other computer players, civilians)");
-    assert.equal(describeTargets(136), "136 (no target)");
   });
 });

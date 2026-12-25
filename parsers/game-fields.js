@@ -1,4 +1,5 @@
 import { assert } from "../utils/assert.js";
+import { assertGameBytes } from "./game-bytes.js";
 import { MAX_ORIENTATION, planEntityPicture, ruleAnimation } from "./direction.js";
 import {
   BASE_ANIM_OFFSET,
@@ -18,6 +19,7 @@ import {
 } from "./game-layout.js";
 import {
   REASON_BROKEN_INVENTORY,
+  checkSlotRef,
   describeEntityAt,
   entityOffset,
   isUsed,
@@ -83,6 +85,8 @@ const readPedestrianFields = (bytes, offset) => ({
   links names the entity of each known link field that is not 0, for example { name: "vehicle", target: "vehicle 0" }.
 */
 export const readEntityFields = (bytes, ref) => {
+  assertGameBytes(bytes);
+
   const offset = entityOffset(ref);
 
   return {
@@ -187,6 +191,12 @@ const FIELD_CHECKS = Object.freeze({
   animation tables { anims, frames } of parsers/ani-parser.js, or null: a vehicle and an object need them to turn.
 */
 export const checkEntityField = (bytes, ref, field, value, animation = null) => {
+  const reason = checkSlotRef(ref);
+
+  if (reason !== null) {
+    return reason;
+  }
+
   if (!isUsed(bytes, entityOffset(ref))) {
     return REASON_UNUSED;
   }
@@ -247,7 +257,7 @@ const isSameBytes = (a, b) => a.every((byte, position) => byte === b[position]);
 export const setEntityField = (bytes, ref, field, value, animation = null) => {
   const reason = checkEntityField(bytes, ref, field, value, animation);
 
-  assert(reason === null, `Cannot change ${ref.kind} ${ref.index}: ${reason}`);
+  assert(reason === null, `Cannot change ${ref?.kind} ${ref?.index}: ${reason}`);
 
   const changed = bytes.slice();
 

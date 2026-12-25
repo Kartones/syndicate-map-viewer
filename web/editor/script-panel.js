@@ -48,6 +48,7 @@ import {
   scriptVehicleHint,
   scriptZoneHint,
 } from "../hints/script.js";
+import { CONTROL_BUTTON, CONTROL_NUMBER, CONTROL_SELECT, CONTROL_TEXT, createControl } from "./panel-control.js";
 import {
   EDIT_CREATE,
   EDIT_DELETE,
@@ -60,6 +61,7 @@ import {
   EDIT_STEP_TARGET,
   EDIT_STEP_TYPE,
 } from "./script-edits.js";
+import { ZONE_TILES_X, ZONE_TILES_Z } from "./script-zone.js";
 
 /*
   What the Script panel shows for the selected pedestrian, as plain data (see the contract of the panels in
@@ -75,15 +77,9 @@ const MARK_CURRENT = "current";
 const MARK_DANGER = "danger";
 const NO_VALUE = "";
 const SCRIPT_ENTRIES = 2047;
-const ZONE_TILES_X = 5;
-const ZONE_TILES_Z = 7;
 const HALF_TILES_PER_TILE_SHIFT = 1;
 const ZONE_COLOR = Object.freeze([0.8, 0.45, 1]);
 const NO_OVERLAY = Object.freeze({ lines: Object.freeze([]), markers: Object.freeze([]), rings: Object.freeze([]) });
-
-const CONTROL_DEFAULTS = Object.freeze({ reason: null, value: null, min: null, max: null, options: null, valueName: null, picks: false });
-
-const control = (fields) => ({ ...CONTROL_DEFAULTS, ...fields });
 
 const describeTile = ({ tileI, tileJ }) => `tile ${Math.floor(tileI / UNITS_PER_TILE)}, ${Math.floor(tileJ / UNITS_PER_TILE)}`;
 
@@ -109,9 +105,9 @@ const typeOptionsOf = (type) => (TYPE_OPTIONS.some(({ value }) => value === type
 const typeControl = (level, step) => {
   const reason = checkStepType(level, step.index, STEP_WALK);
 
-  return control({
+  return createControl({
     id: `script-step-${step.index}-type`,
-    kind: "select",
+    kind: CONTROL_SELECT,
     label: "Type",
     hint: scriptTypeHint(reason),
     reason,
@@ -123,9 +119,9 @@ const typeControl = (level, step) => {
 };
 
 const placeControl = (step, reason) =>
-  control({
+  createControl({
     id: `script-step-${step.index}-place`,
-    kind: "text",
+    kind: CONTROL_TEXT,
     label: "x, z, level",
     hint: (step.type === STEP_WAIT_FOR_AGENT ? scriptZoneHint : scriptPlaceHint)(reason),
     reason,
@@ -135,9 +131,9 @@ const placeControl = (step, reason) =>
   });
 
 const countControl = (step, reason) =>
-  control({
+  createControl({
     id: `script-step-${step.index}-count`,
-    kind: "number",
+    kind: CONTROL_NUMBER,
     label: "Count",
     hint: scriptCountHint(reason),
     reason,
@@ -162,9 +158,9 @@ const targetControl = (level, owner, step, reason) => {
   const target = entityRefAt(step.link);
   const indexes = listUsedIndexes(level, kind).filter((index) => kind !== owner.kind || index !== owner.index);
 
-  return control({
+  return createControl({
     id: `script-step-${step.index}-target`,
-    kind: "select",
+    kind: CONTROL_SELECT,
     label,
     hint: hint(reason),
     reason,
@@ -187,7 +183,7 @@ const listFieldControls = (level, owner, step, reason) => {
   return step.type in TARGETS ? [targetControl(level, owner, step, reason)] : [];
 };
 
-const button = (id, label, hint, reason, edit) => control({ id, kind: "button", label, hint: hint(reason), reason, edit });
+const button = (id, label, hint, reason, edit) => createControl({ id, kind: CONTROL_BUTTON, label, hint: hint(reason), reason, edit });
 
 const moveButton = (level, step, direction, label, hint) => {
   const suffix = direction === MOVE_UP ? "up" : "down";
@@ -200,9 +196,9 @@ const moveButton = (level, step, direction, label, hint) => {
 };
 
 const addMenu = (id, title, hint, reason, after) =>
-  control({
+  createControl({
     id,
-    kind: "select",
+    kind: CONTROL_SELECT,
     label: NO_VALUE,
     hint: hint(reason),
     reason,
@@ -295,9 +291,9 @@ const END_OPTIONS = Object.freeze([
 const deleteMenu = (level, ref) => {
   const reason = checkDeleteScript(level, ref, END_STANDING);
 
-  return control({
+  return createControl({
     id: "script-delete",
-    kind: "select",
+    kind: CONTROL_SELECT,
     label: NO_VALUE,
     hint: scriptDeleteHint(reason),
     reason,
@@ -336,9 +332,9 @@ const describeScript = (level, ref, script) => {
 const createMenu = (level, ref) => {
   const reason = checkCreateScript(level, ref, STEP_WALK);
 
-  return control({
+  return createControl({
     id: "script-create",
-    kind: "select",
+    kind: CONTROL_SELECT,
     label: NO_VALUE,
     hint: scriptCreateHint(reason),
     reason,
@@ -390,7 +386,7 @@ export const listScriptMarkerEdits = (level, selection) =>
     .filter(hasPosition)
     .map((step) => ({ stepIndex: step.index, edit: { type: EDIT_STEP_POSITION, index: step.index } }));
 
-// The four sides of the zone of a step of type 8: 5 tiles along x and 7 tiles along z from the tile of the step
+// The four sides of the zone of a step of type 8, from the tile of the step
 const zoneLines = ({ x, z, level }) => {
   const [minI, minJ] = [x, z].map((halfTile) => (halfTile >> HALF_TILES_PER_TILE_SHIFT) * UNITS_PER_TILE);
   const [maxI, maxJ] = [minI + ZONE_TILES_X * UNITS_PER_TILE, minJ + ZONE_TILES_Z * UNITS_PER_TILE];

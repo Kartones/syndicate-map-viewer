@@ -19,18 +19,22 @@ import {
   setObjectiveType,
 } from "../../parsers/game-objectives.js";
 import { NO_SELECTION_REASON } from "../hints.js";
+import { REASON_TILE_TEXT, parsePlaceText } from "./place-text.js";
+import { planChange } from "./plan-change.js";
 
 /*
   The edits of the Objectives panel (see parsers/game-objectives.js). Each plan returns { level, reason }: with a
   reason the level is the one that came in.
 */
-const REASON_NOT_A_TILE = "type a column, a row and a level, such as 71, 40, 2";
-const TILE_SEPARATOR = /[\s,]+/;
-const WHOLE_NUMBER = /^\d+$/;
+export const EDIT_OBJECTIVE_ADD = "objective-add";
+export const EDIT_OBJECTIVE_REMOVE = "objective-remove";
+export const EDIT_OBJECTIVE_MOVE = "objective-move";
+export const EDIT_OBJECTIVE_TYPE = "objective-type";
+export const EDIT_OBJECTIVE_TARGET = "objective-target";
+export const EDIT_OBJECTIVE_POSITION = "objective-position";
+
 const NOT_A_NUMBER = "";
 const GROUND_LEVEL = 0;
-
-const plan = (level, reason, edit) => ({ level: reason === null ? edit() : level, reason });
 
 // The value of a selector can be a text
 const toType = (value) => (value === NOT_A_NUMBER ? NaN : Number(value));
@@ -38,23 +42,23 @@ const toType = (value) => (value === NOT_A_NUMBER ? NaN : Number(value));
 const planAdd = (level, { objectiveType }) => {
   const type = toType(objectiveType);
 
-  return plan(level, checkAddObjective(level, type), () => addObjective(level, type));
+  return planChange(level, checkAddObjective(level, type), () => addObjective(level, type));
 };
 
-const planRemove = (level, { index }) => plan(level, checkRemoveObjective(level, index), () => removeObjective(level, index));
+const planRemove = (level, { index }) => planChange(level, checkRemoveObjective(level, index), () => removeObjective(level, index));
 
-const planMove = (level, { index, delta }) => plan(level, checkMoveObjective(level, index, delta), () => moveObjective(level, index, delta));
+const planMove = (level, { index, delta }) => planChange(level, checkMoveObjective(level, index, delta), () => moveObjective(level, index, delta));
 
 const planType = (level, { index, objectiveType }) => {
   const type = toType(objectiveType);
 
-  return plan(level, checkSetObjectiveType(level, index, type), () => setObjectiveType(level, index, type));
+  return planChange(level, checkSetObjectiveType(level, index, type), () => setObjectiveType(level, index, type));
 };
 
 const planTarget = (level, { index }, { selection }) => {
   const reason = selection === null ? NO_SELECTION_REASON : checkRetarget(level, index, selection);
 
-  return plan(level, reason, () => setObjectiveTarget(level, index, selection));
+  return planChange(level, reason, () => setObjectiveTarget(level, index, selection));
 };
 
 const levelOfObjective = (level, index) => {
@@ -68,16 +72,9 @@ const levelOfObjective = (level, index) => {
   place that the objective has now
 */
 const parseTile = (level, index, text) => {
-  const parts = text.trim().split(TILE_SEPARATOR);
-  const isTile = (parts.length === 2 || parts.length === 3) && parts.every((part) => WHOLE_NUMBER.test(part));
+  const place = parsePlaceText(text);
 
-  if (!isTile) {
-    return null;
-  }
-
-  const [x, z, tileLevel = levelOfObjective(level, index)] = parts.map(Number);
-
-  return { x, z, level: tileLevel };
+  return place === null ? null : { ...place, level: place.level ?? levelOfObjective(level, index) };
 };
 
 /*
@@ -95,9 +92,9 @@ const resolvePlace = (level, { index, position, text, fromSelection = false }, s
     return { position: objectivePositionOfEntity(position) };
   }
 
-  const tile = parseTile(level, index, String(text));
+  const tile = parseTile(level, index, text);
 
-  return tile === null ? { reason: REASON_NOT_A_TILE } : { position: objectivePositionOfTile(tile) };
+  return tile === null ? { reason: REASON_TILE_TEXT } : { position: objectivePositionOfTile(tile) };
 };
 
 const planPosition = (level, args, { selection, map }) => {
@@ -107,7 +104,7 @@ const planPosition = (level, args, { selection, map }) => {
     return { level, reason };
   }
 
-  return plan(level, checkSetObjectivePosition(level, args.index, position, map), () => setObjectivePosition(level, args.index, position));
+  return planChange(level, checkSetObjectivePosition(level, args.index, position, map), () => setObjectivePosition(level, args.index, position));
 };
 
 const edit = (verb, planEdit) => Object.freeze({ verb, plan: planEdit });
@@ -118,10 +115,10 @@ const edit = (verb, planEdit) => Object.freeze({ verb, plan: planEdit });
   objective-position { index, position | text | fromSelection }
 */
 export const OBJECTIVES_EDITS = Object.freeze({
-  "objective-add": edit("add an objective", planAdd),
-  "objective-remove": edit("remove the objective", planRemove),
-  "objective-move": edit("move the objective", planMove),
-  "objective-type": edit("change the type of the objective", planType),
-  "objective-target": edit("set the target of the objective", planTarget),
-  "objective-position": edit("set the place of the objective", planPosition),
+  [EDIT_OBJECTIVE_ADD]: edit("add an objective", planAdd),
+  [EDIT_OBJECTIVE_REMOVE]: edit("remove the objective", planRemove),
+  [EDIT_OBJECTIVE_MOVE]: edit("move the objective", planMove),
+  [EDIT_OBJECTIVE_TYPE]: edit("change the type of the objective", planType),
+  [EDIT_OBJECTIVE_TARGET]: edit("set the target of the objective", planTarget),
+  [EDIT_OBJECTIVE_POSITION]: edit("set the place of the objective", planPosition),
 });

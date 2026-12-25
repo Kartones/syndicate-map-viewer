@@ -1,6 +1,6 @@
 import { TILE_HEIGHT, TILE_WIDTH } from "../constants.js";
-import { OFFSET_ITEM_SIZE, ROW_DEPTH_WEIGHT } from "./constants.js";
-import { projectTile } from "./projection.js";
+import { OFFSET_ITEM_SIZE } from "./constants.js";
+import { projectTile, tileDepth } from "./projection.js";
 import { tileAtlasRect } from "./tile-atlas.js";
 
 const EMPTY_BOUNDS = Object.freeze({ minX: 0, maxX: 0, minY: 0, maxY: 0 });
@@ -26,7 +26,7 @@ const collectVisibleTiles = (map, emptyTiles, maxLevel) => {
   return { offsets, rects };
 };
 
-const computeMaxDepth = (map) => (map.xSize + map.zSize - 2) * ROW_DEPTH_WEIGHT + map.ySize - 1;
+const computeMaxDepth = (map) => tileDepth({ x: map.xSize - 1, y: map.ySize - 1, z: map.zSize - 1 });
 
 /*
   maxLevel is the highest level to show. The depth range stays the one of the whole map.

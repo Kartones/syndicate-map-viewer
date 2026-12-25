@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { createSceneLoader } from "./scene-loader.js";
 
-const GAME_FILE_SIZE = 113970;
+const GAME_FILE_SIZE = 116010;
 const MAP_NUMBER_POSITION = 113960;
 const FIRST_PEDESTRIAN_POSITION = 32776;
 const MAP_NAMES = ["MAP01.DAT", "MAP07.DAT"];

@@ -20,6 +20,7 @@ import {
 } from "../../parsers/game-setup.js";
 import { describeWeaponType, weaponName } from "../../parsers/game-weapon-types.js";
 import { SETUP_FIELD_HINTS, targetBitHint } from "../hints/difficulty.js";
+import { EDIT_SETUP_FIELD, EDIT_SETUP_TARGET_BIT } from "./difficulty-edits.js";
 import {
   CONTROL_CHECKBOX,
   CONTROL_NUMBER,
@@ -35,8 +36,6 @@ import {
   one, and the pedestrians that the game makes agents of each computer player. The overlay marks these pedestrians
   with a ring in the colour of their player.
 */
-const EDIT_FIELD = "setup-field";
-const EDIT_TARGET_BIT = "setup-target-bit";
 const VALUE_NAME = "value";
 const ID_PREFIX = "difficulty";
 const LAST_EACH_TURN_VALUE = 1;
@@ -105,7 +104,7 @@ const baseControl = ({ id, label }) => ({
   id: `${ID_PREFIX}-${id}`,
   label,
   hint: SETUP_FIELD_HINTS[id],
-  edit: { type: EDIT_FIELD, field: id },
+  edit: { type: EDIT_SETUP_FIELD, field: id },
   valueName: VALUE_NAME,
 });
 
@@ -135,7 +134,7 @@ const describeTargetControl = ({ bit, name }, targets) =>
     label: capitalize(name),
     hint: targetBitHint(name),
     value: (targets & bit) !== 0,
-    edit: { type: EDIT_TARGET_BIT, bit },
+    edit: { type: EDIT_SETUP_TARGET_BIT, bit },
     valueName: VALUE_NAME,
   });
 

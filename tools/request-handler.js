@@ -1,72 +1,29 @@
-import { createReadStream } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { pipeline } from "node:stream/promises";
 
 import { DATA_FOLDER, EDITED_OUTPUT_FOLDER } from "../constants.js";
-import { EDITED_API_PREFIX, listEditedFiles, readBody, saveEditedFile } from "./edited-files.js";
-import { STATUS_METHOD_NOT_ALLOWED, STATUS_NOT_FOUND, STATUS_OK, STATUS_SERVER_ERROR } from "./http-status.js";
-import {
-  getContentType,
-  groupDataFiles,
-  resolveEditedFileName,
-  resolveRequestPath,
-} from "./static-paths.js";
+import { EDITED_API_PREFIX, listEditedFiles, saveEditedFile } from "./edited-files.js";
+import { STATUS_FORBIDDEN, STATUS_METHOD_NOT_ALLOWED, STATUS_NOT_FOUND, STATUS_OK, STATUS_SERVER_ERROR } from "./http-status.js";
+import { listFileNames } from "./list-files.js";
+import { isOwnHost } from "./own-host.js";
+import { NO_BYTES, readBody } from "./read-body.js";
+import { sendBody, sendStatus } from "./responses.js";
+import { sendFile } from "./send-file.js";
+import { groupDataFiles, resolveEditedFileName, resolveRequestPath } from "./static-paths.js";
 
 const API_FILES_PATH = "/api/files";
 const EDITED_PREFIX = "/edited/";
 const READ_METHODS = ["GET", "HEAD"];
 const SAVE_METHOD = "PUT";
-const NO_BYTES = 0;
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
-const TEXT_CONTENT_TYPE = "text/plain; charset=utf-8";
-
-const send = (request, response, status, contentType, body) => {
-  response.writeHead(status, {
-    "Content-Type": contentType,
-    "Content-Length": Buffer.byteLength(body),
-    "Cache-Control": "no-store",
-  });
-  response.end(request.method === "HEAD" ? undefined : body);
-};
-
-const sendStatus = (request, response, status, message) =>
-  send(request, response, status, TEXT_CONTENT_TYPE, message);
+const DISCONNECT_ERROR_CODES = ["ERR_STREAM_PREMATURE_CLOSE", "ECONNRESET"];
 
 const sendFileList = async (request, response, rootFolder) => {
   const [fileNames, editedFileNames] = await Promise.all([
-    readdir(join(rootFolder, DATA_FOLDER)),
+    listFileNames(rootFolder, DATA_FOLDER),
     listEditedFiles(rootFolder),
   ]);
 
-  send(request, response, STATUS_OK, JSON_CONTENT_TYPE, JSON.stringify(groupDataFiles(fileNames, editedFileNames)));
-};
-
-const statFile = async (filePath) => {
-  const stats = await stat(filePath).catch(() => null);
-
-  return stats?.isFile() ? stats : null;
-};
-
-const sendFile = async (request, response, rootFolder, relativePath) => {
-  const filePath = join(rootFolder, relativePath);
-  const stats = await statFile(filePath);
-
-  if (stats === null) {
-    return sendStatus(request, response, STATUS_NOT_FOUND, "Not found");
-  }
-
-  response.writeHead(STATUS_OK, {
-    "Content-Type": getContentType(relativePath),
-    "Content-Length": stats.size,
-    "Cache-Control": "no-store",
-  });
-
-  if (request.method === "HEAD") {
-    return response.end();
-  }
-
-  await pipeline(createReadStream(filePath), response);
+  sendBody(request, response, STATUS_OK, JSON_CONTENT_TYPE, JSON.stringify(groupDataFiles(fileNames, editedFileNames)));
 };
 
 const handleSave = async (request, response, urlPath, rootFolder) => {
@@ -75,10 +32,18 @@ const handleSave = async (request, response, urlPath, rootFolder) => {
   return sendStatus(request, response, status, message);
 };
 
-const refuseMethod = async (request, response) => {
+const refuseHost = async (request, response) => {
   await readBody(request, NO_BYTES);
 
-  return sendStatus(request, response, STATUS_METHOD_NOT_ALLOWED, "Method not allowed");
+  return sendStatus(request, response, STATUS_FORBIDDEN, "Forbidden");
+};
+
+const refuseMethod = async (request, response, isSavePath) => {
+  const allowedMethods = isSavePath ? [SAVE_METHOD] : READ_METHODS;
+
+  await readBody(request, NO_BYTES);
+
+  return sendStatus(request, response, STATUS_METHOD_NOT_ALLOWED, "Method not allowed", { Allow: allowedMethods.join(", ") });
 };
 
 const resolveReadPath = (urlPath) => {
@@ -91,17 +56,7 @@ const resolveReadPath = (urlPath) => {
   return name === null ? null : join(EDITED_OUTPUT_FOLDER, name);
 };
 
-const handleRequest = async (request, response, rootFolder) => {
-  const [urlPath] = request.url.split("?", 1);
-
-  if (request.method === SAVE_METHOD && urlPath.startsWith(EDITED_API_PREFIX)) {
-    return handleSave(request, response, urlPath, rootFolder);
-  }
-
-  if (!READ_METHODS.includes(request.method)) {
-    return refuseMethod(request, response);
-  }
-
+const handleRead = (request, response, urlPath, rootFolder) => {
   if (urlPath === API_FILES_PATH) {
     return sendFileList(request, response, rootFolder);
   }
@@ -115,7 +70,32 @@ const handleRequest = async (request, response, rootFolder) => {
   return sendFile(request, response, rootFolder, relativePath);
 };
 
+const handleRequest = async (request, response, rootFolder) => {
+  const [urlPath] = request.url.split("?", 1);
+  const isSavePath = urlPath.startsWith(EDITED_API_PREFIX);
+
+  if (!isOwnHost(request)) {
+    return refuseHost(request, response);
+  }
+
+  if (request.method === SAVE_METHOD && isSavePath) {
+    return handleSave(request, response, urlPath, rootFolder);
+  }
+
+  if (!READ_METHODS.includes(request.method)) {
+    return refuseMethod(request, response, isSavePath);
+  }
+
+  return handleRead(request, response, urlPath, rootFolder);
+};
+
+const isClientDisconnect = (request, error) => request.destroyed && DISCONNECT_ERROR_CODES.includes(error.code);
+
 const handleError = (request, response, error) => {
+  if (isClientDisconnect(request, error)) {
+    return response.destroy();
+  }
+
   console.error(`${request.method} ${request.url}:`, error);
 
   if (response.headersSent) {

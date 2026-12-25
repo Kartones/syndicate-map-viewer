@@ -6,14 +6,12 @@ import { vehicleFamilyName } from "../../parsers/game-vehicles.js";
 import { ENTITY_UNITS_PER_TILE } from "../constants.js";
 import { seatEnterHint, seatLeaveHint } from "../hints/seat.js";
 import { CONTROL_BUTTON, CONTROL_SELECT, MENU_VALUE, createControl, createItem, createSection } from "./panel-control.js";
-import { checkLeaveNear } from "./seat-edits.js";
+import { EDIT_SEAT_ENTER, EDIT_SEAT_LEAVE, checkLeaveNear } from "./seat-edits.js";
 
 /*
   What the page shows about the seat of the selected entity (see parsers/game-occupants.js), as plain data: the
   vehicle of a pedestrian, a menu that puts a pedestrian in a vehicle, and the occupants of a vehicle.
 */
-const EDIT_ENTER = "seat-enter";
-const EDIT_LEAVE = "seat-leave";
 const TITLE_VEHICLE = "Vehicle";
 const TITLE_OCCUPANTS = "Occupants";
 const MENU_TEXT = "Put in vehicle...";
@@ -61,14 +59,14 @@ const describeEnterMenu = (level, candidates) => {
   const reason = usable.length > 0 ? null : candidates[0]?.reason ?? REASON_NO_VEHICLE;
 
   return createControl({
-    id: EDIT_ENTER,
+    id: EDIT_SEAT_ENTER,
     kind: CONTROL_SELECT,
     label: "Put in vehicle",
     hint: seatEnterHint(reason),
     reason,
     value: MENU_VALUE,
     options: [{ value: MENU_VALUE, text: MENU_TEXT }, ...usable.map((candidate) => toOption(level, candidate))],
-    edit: { type: EDIT_ENTER },
+    edit: { type: EDIT_SEAT_ENTER },
     valueName: "vehicle",
   });
 };
@@ -97,7 +95,7 @@ const describeLeaveButton = (level, ref, map, id) => {
     label: "Take out",
     hint: seatLeaveHint(reason),
     reason,
-    edit: { type: EDIT_LEAVE, pedestrian: ref.index },
+    edit: { type: EDIT_SEAT_LEAVE, pedestrian: ref.index },
   });
 };
 
@@ -114,7 +112,7 @@ const describeSeated = (level, ref, seat, map) => {
   return createSection({
     title: TITLE_VEHICLE,
     warnings: listSeatWarnings(level, ref),
-    items: [createItem({ text, target, controls: [describeLeaveButton(level, ref, map, EDIT_LEAVE)] })],
+    items: [createItem({ text, target, controls: [describeLeaveButton(level, ref, map, EDIT_SEAT_LEAVE)] })],
   });
 };
 
@@ -129,7 +127,7 @@ const describeOccupant = (level, ref, place, map) =>
     text: `${place === 0 ? "Driver" : `Passenger ${place}`}: ${describeRef(ref)}`,
     target: { ref },
     warnings: listSeatWarnings(level, ref),
-    controls: [describeLeaveButton(level, ref, map, `${EDIT_LEAVE}-${ref.index}`)],
+    controls: [describeLeaveButton(level, ref, map, `${EDIT_SEAT_LEAVE}-${ref.index}`)],
   });
 
 const listOccupantNotes = (items, isSound) => (items.length === 0 && isSound ? [NOTE_EMPTY] : []);

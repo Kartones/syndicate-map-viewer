@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { editorActionForKey } from "./shortcuts.js";
+import { describeKeyPress, editorActionForKey } from "./shortcuts.js";
 
 const NO_MODIFIERS = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
 const press = (key, modifiers = {}) => editorActionForKey({ ...NO_MODIFIERS, key, ...modifiers });
@@ -79,5 +79,44 @@ describe("editorActionForKey", () => {
   it("does not use the entity keys with Ctrl or Cmd", () => {
     assert.equal(press("ArrowLeft", { metaKey: true }), null);
     assert.equal(press("Backspace", { ctrlKey: true }), null);
+  });
+
+  it("gives no tool, no clone and no delete with Shift", () => {
+    const keys = ["C", "S", "P", "Delete", "Backspace"];
+
+    assert.deepEqual(keys.map((key) => press(key, { shiftKey: true })), [null, null, null, null, null]);
+    assert.deepEqual(press("Escape", { shiftKey: true }), { type: "selection-clear" });
+  });
+
+  it("clones and deletes one time while the key stays down, and the other keys repeat", () => {
+    const repeats = [press("c", { repeat: true }), press("d", { ctrlKey: true, repeat: true }), press("Delete", { repeat: true }), press("Backspace", { repeat: true })];
+
+    assert.deepEqual(repeats, [null, null, null, null]);
+    assert.deepEqual(press("ArrowRight", { repeat: true }), { type: "entity-nudge", tileI: 32, tileJ: 0 });
+    assert.deepEqual(press("z", { ctrlKey: true, repeat: true }), { type: "undo" });
+  });
+});
+
+describe("describeKeyPress", () => {
+  const describePress = (key, modifiers, isInField) => describeKeyPress({ ...NO_MODIFIERS, key, ...modifiers }, isInField);
+  const NOT_OURS = { action: null, isEditorKey: false };
+
+  it("gives only the save key to the editor in a form field", () => {
+    assert.deepEqual(describePress("s", { ctrlKey: true }, true), { action: { type: "save" }, isEditorKey: true });
+    assert.deepEqual(describePress("s", { metaKey: true }, true), { action: { type: "save" }, isEditorKey: true });
+    assert.deepEqual(describePress("z", { ctrlKey: true }, true), NOT_OURS);
+    assert.deepEqual(describePress("Z", { metaKey: true, shiftKey: true }, true), NOT_OURS);
+    assert.deepEqual(describePress("y", { ctrlKey: true }, true), NOT_OURS);
+    assert.deepEqual(describePress("d", { ctrlKey: true }, true), NOT_OURS);
+    assert.deepEqual(["c", "Delete", "Escape", "ArrowUp"].map((key) => describePress(key, {}, true)), [NOT_OURS, NOT_OURS, NOT_OURS, NOT_OURS]);
+  });
+
+  it("gives each key of the editor outside a form field", () => {
+    assert.deepEqual(describePress("z", { ctrlKey: true }, false), { action: { type: "undo" }, isEditorKey: true });
+    assert.deepEqual(describePress("q", {}, false), NOT_OURS);
+  });
+
+  it("keeps an ignored repeat from the browser, because Ctrl + D makes a bookmark there", () => {
+    assert.deepEqual(describePress("d", { ctrlKey: true, repeat: true }, false), { action: null, isEditorKey: true });
   });
 });

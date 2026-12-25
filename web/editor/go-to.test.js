@@ -9,6 +9,10 @@ describe("parseGoTo", () => {
     assert.deepEqual(parseGoTo("  7 , 0 "), { column: { x: 7, z: 0, level: null } });
   });
 
+  it("reads the numbers with a space between them, like the place fields of the panels", () => {
+    assert.deepEqual(parseGoTo("64 48"), { column: { x: 64, z: 48, level: null } });
+  });
+
   it("reads a level after the column and the row", () => {
     assert.deepEqual(parseGoTo("64, 48, 3"), { column: { x: 64, z: 48, level: 3 } });
   });

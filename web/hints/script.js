@@ -1,18 +1,24 @@
+import { MIN_WAIT_COUNT } from "../../parsers/game-script-edit.js";
+import { MAX_WAIT_COUNT, STEP_TYPES } from "../../parsers/game-scripts.js";
+import { ZONE_TILES_X, ZONE_TILES_Z } from "../editor/script-zone.js";
+
 /*
   The hint texts of the script panel. A hint says what a control does and its main limit, in short plain sentences.
 */
+const FIRST_STEP_TYPE = STEP_TYPES[0].type;
+const LAST_STEP_TYPE = STEP_TYPES.at(-1).type;
 const UNVERIFIED = "This change is unverified in the game.";
 
 export const SCRIPT_TYPE_HINT =
-  `Change the type of this step. From the game code, the game handles the types 1 to 11. The step keeps a position or a link that fits the new type. ${UNVERIFIED}`;
+  `Change the type of this step. From the game code, the game handles the types ${FIRST_STEP_TYPE} to ${LAST_STEP_TYPE}. The step keeps a position or a link that fits the new type. ${UNVERIFIED}`;
 export const SCRIPT_PLACE_HINT =
   `Type the position of this step as x, z, level and press Enter. The x and the z are in half tiles. You can also drag the marker on the map. ${UNVERIFIED}`;
 export const SCRIPT_ZONE_HINT =
-  `Type the corner of the zone as x, z, level and press Enter. From the game code, the zone is 5 tiles along x and 7 tiles along z. The map shows it as a rectangle. ${UNVERIFIED}`;
+  `Type the corner of the zone as x, z, level and press Enter. From the game code, the zone is ${ZONE_TILES_X} tiles along x and ${ZONE_TILES_Z} tiles along z. The map shows it as a rectangle. ${UNVERIFIED}`;
 export const SCRIPT_VEHICLE_HINT = `Select the vehicle that this step names. From the game code, a step of type 2 needs a vehicle. ${UNVERIFIED}`;
 export const SCRIPT_PEDESTRIAN_HINT = `Select the pedestrian that this step names. ${UNVERIFIED}`;
 export const SCRIPT_COUNT_HINT =
-  `Set the count of this wait step, in game turns, from 1 to 500. From the game code, the game ends a count above 500 at once. ${UNVERIFIED}`;
+  `Set the count of this wait step, in game turns, from ${MIN_WAIT_COUNT} to ${MAX_WAIT_COUNT}. From the game code, the game ends a count above ${MAX_WAIT_COUNT} at once. ${UNVERIFIED}`;
 export const SCRIPT_UP_HINT = `Move this step one place up in the script. ${UNVERIFIED}`;
 export const SCRIPT_DOWN_HINT = `Move this step one place down in the script. ${UNVERIFIED}`;
 export const SCRIPT_REMOVE_HINT = `Remove this step from the script. Its entry becomes free. A script keeps one step at least. ${UNVERIFIED}`;

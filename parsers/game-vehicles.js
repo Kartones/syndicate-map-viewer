@@ -37,7 +37,6 @@ export const VEHICLE_FAMILIES = Object.freeze([
 ]);
 
 const STATE_NAMES = Object.freeze(["normal, state 1 of 2", "normal, state 2 of 2", "burning", "wreck"]);
-const ORIENTATION_STEP = 64;
 
 /*
   The four orientations that the game gives to a vehicle in a normal state in each turn, and where each one points
@@ -85,8 +84,6 @@ export const vehicleStartHealth = (subtype) => {
 
   return found !== null && stateOf(subtype, found) < NORMAL_STATES ? found.health : null;
 };
-
-export const snapVehicleOrientation = (orientation) => directionIndex(orientation, DIRECTIONS_4) * ORIENTATION_STEP;
 
 const animationOfState = (state, orientation, { normal, other, laterStates }) =>
   state < NORMAL_STATES ? directionIndex(orientation, normal) : laterStates[state - STATE_BURNING] + directionIndex(orientation, other);

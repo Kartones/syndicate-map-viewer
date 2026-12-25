@@ -1,28 +1,11 @@
-import {
-  LINK_SIZE,
-  MAPINFOS_OFFSET,
-  PLAYER_SETUP_OFFSET,
-  SETUP_AGENTS_OFFSET,
-  SETUP_BODY_MODIFICATIONS_OFFSET,
-  SETUP_DECISION_TURNS_OFFSET,
-  SETUP_PERSUADERTRON_OFFSET,
-  SETUP_PLAYERS_OFFSET,
-  SETUP_TARGETS_OFFSET,
-  SETUP_TIME_BOMB_OFFSET,
-  SETUP_WEAPON_OFFSET,
-  TASKS,
-  TASK_COUNT_OFFSET,
-  TASK_FLAGS_OFFSET,
-  TASK_UNUSED_FLAG,
-  VIEW_LIMITS_OFFSET,
-} from "./game-layout.js";
+import { assertGameBytes } from "./game-bytes.js";
+import { LINK_SIZE, MAPINFOS_OFFSET, VIEW_LIMITS_OFFSET } from "./game-layout.js";
 import { readUint16 } from "./game-links.js";
 import { listPlayerAgents } from "./game-setup.js";
 
 /*
-  The parts of a level file that describe the level as a whole (see doc/level-file-research.md): the limits of the
-  view position, the setup of the computer players and the task records. The editor shows them and does not change
-  them.
+  Facts of a level as a whole (see doc/level-file-research.md): the limits of the view position and the pedestrians
+  that the game makes agents of the computer players.
 */
 const LIMIT_NAMES = Object.freeze(["minX", "minY", "maxX", "maxY"]);
 
@@ -30,49 +13,13 @@ const LIMIT_NAMES = Object.freeze(["minX", "minY", "maxX", "maxY"]);
   The limits of the view position: { minX, minY, maxX, maxY }, as the file holds them. The game keeps the view
   position inside them.
 */
-export const readViewLimits = (bytes) =>
-  Object.fromEntries(
+export const readViewLimits = (bytes) => {
+  assertGameBytes(bytes);
+
+  return Object.fromEntries(
     LIMIT_NAMES.map((name, position) => [name, readUint16(bytes, MAPINFOS_OFFSET + VIEW_LIMITS_OFFSET + position * LINK_SIZE)])
   );
-
-const taskOffset = (index) => TASKS.offset + index * TASKS.entrySize;
-
-const hasContent = (bytes, offset) =>
-  bytes.subarray(offset, offset + TASKS.entrySize).some((byte, position) => position !== TASK_COUNT_OFFSET && byte !== 0);
-
-// The game skips a record with the flag 64, and a record that is all 0 is free. The game changes the count while it runs.
-const isTaskInUse = (bytes, index) => {
-  const offset = taskOffset(index);
-
-  return (bytes[offset + TASK_FLAGS_OFFSET] & TASK_UNUSED_FLAG) === 0 && hasContent(bytes, offset);
 };
-
-const countTasksInUse = (bytes) =>
-  Array.from({ length: TASKS.count }, (_, index) => index).filter((index) => isTaskInUse(bytes, index)).length;
-
-const readSetupByte = (bytes, fieldOffset) => bytes[PLAYER_SETUP_OFFSET + fieldOffset];
-
-/*
-  The setup of the computer players and the use of the task records:
-  { players, agentsPerPlayer, decisionTurns, bodyModifications, givesTimeBomb, givesPersuadertron, targets,
-  weaponSubtype, tasksInUse, taskRecords }.
-  players counts the human player. agentsPerPlayer is the number of pedestrian slots of each computer player that
-  become agents. decisionTurns is the number of game turns between two decisions of the computer agents. targets is
-  a set of bits: the kinds of pedestrians that the computer agents shoot at. weaponSubtype is the first weapon of
-  the computer agents, or 0 when the game selects it.
-*/
-export const readLevelInfo = (bytes) => ({
-  players: readSetupByte(bytes, SETUP_PLAYERS_OFFSET),
-  agentsPerPlayer: readSetupByte(bytes, SETUP_AGENTS_OFFSET),
-  decisionTurns: readSetupByte(bytes, SETUP_DECISION_TURNS_OFFSET),
-  bodyModifications: readSetupByte(bytes, SETUP_BODY_MODIFICATIONS_OFFSET),
-  givesTimeBomb: readSetupByte(bytes, SETUP_TIME_BOMB_OFFSET) !== 0,
-  givesPersuadertron: readSetupByte(bytes, SETUP_PERSUADERTRON_OFFSET) !== 0,
-  targets: readSetupByte(bytes, SETUP_TARGETS_OFFSET),
-  weaponSubtype: readSetupByte(bytes, SETUP_WEAPON_OFFSET),
-  tasksInUse: countTasksInUse(bytes),
-  taskRecords: TASKS.count,
-});
 
 /*
   The pedestrian slots that the game makes agents of a computer player when the level starts, in order. For the

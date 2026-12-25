@@ -5,6 +5,8 @@ import { createServer, request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Map } from "../entities/map.js";
+import { serializeMap } from "../parsers/map-writer.js";
 import { createRequestHandler } from "./request-handler.js";
 
 const HOST = "127.0.0.1";
@@ -94,7 +96,14 @@ describe("createRequestHandler", () => {
 
 const OCTET_STREAM = "application/octet-stream";
 const MAX_SAVE_BYTES = 196620;
-const EDITED_BYTES = new Uint8Array([9, 8, 7, 6]);
+const COLUMN_COUNT = 12288;
+
+const createMapBody = (createStack) =>
+  serializeMap(new Map(128, 12, 96, Array.from({ length: COLUMN_COUNT }, (_, index) => createStack(index))));
+const createUniformMapBody = (tile) => createMapBody(() => Array(12).fill(tile));
+const createLargestMapBody = () => createMapBody((index) => [index & 0xff, index >> 8, ...Array(10).fill(0)]);
+
+const EDITED_BYTES = createUniformMapBody(9);
 const NO_BODY = null;
 
 // node:http sends a body without its length for some methods, such as DELETE, so the tests always declare it
@@ -162,10 +171,10 @@ describe("createRequestHandler: edited files", () => {
   });
 
   it("replaces an edited file that exists", async () => {
-    await send({ path: "/api/edited/MAP02.DAT", body: new Uint8Array([1, 1, 1, 1, 1, 1]) });
-    await send({ path: "/api/edited/MAP02.DAT?x=1", body: new Uint8Array([2, 2]) });
+    await send({ path: "/api/edited/MAP02.DAT", body: createLargestMapBody() });
+    await send({ path: "/api/edited/MAP02.DAT?x=1", body: createUniformMapBody(2) });
 
-    assert.deepEqual(new Uint8Array(await readFile(join(editedFolder, "MAP02.DAT"))), new Uint8Array([2, 2]));
+    assert.deepEqual(new Uint8Array(await readFile(join(editedFolder, "MAP02.DAT"))), new Uint8Array(createUniformMapBody(2)));
   });
 
   it("serves an edited file with GET and HEAD, and lists the edited maps", async () => {
@@ -222,7 +231,7 @@ describe("createRequestHandler: edited files", () => {
   });
 
   it("accepts a body of the largest map size and rejects a larger body with 413", async () => {
-    const largest = await send({ path: "/api/edited/MAP06.DAT", body: new Uint8Array(MAX_SAVE_BYTES) });
+    const largest = await send({ path: "/api/edited/MAP06.DAT", body: createLargestMapBody() });
     const tooLarge = await send({ path: "/api/edited/MAP07.DAT", body: new Uint8Array(MAX_SAVE_BYTES + 1) });
 
     assert.equal(largest.status, 200);

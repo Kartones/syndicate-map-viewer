@@ -1,5 +1,5 @@
 import { assert } from "../utils/assert.js";
-import { REASON_UNUSED } from "./game-edit.js";
+import { assertGameBytes } from "./game-bytes.js";
 import { SEVERITY_INFO, SEVERITY_WARNING, finding } from "./game-findings.js";
 import {
   KIND_PEDESTRIAN,
@@ -15,7 +15,8 @@ import {
   UNITS_PER_TILE,
   WEAPON_OWNER_OFFSET,
 } from "./game-layout.js";
-import { entityOffset, entityRefAt, isUsed, readLink, readUint16, writeLink, writeUint16 } from "./game-links.js";
+import { checkSlotRef, entityOffset, entityRefAt, isUsed, readLink, readUint16, writeLink, writeUint16 } from "./game-links.js";
+import { FILE_MAP_SIZE, REASON_OUTSIDE, REASON_UNUSED, isInsideMap } from "./game-lists.js";
 import { listScripts } from "./game-scripts.js";
 
 /*
@@ -82,7 +83,6 @@ const REASON_FIRST = "it is the first objective";
 const REASON_LAST = "it is the last objective";
 const REASON_ONE_PLACE = "an objective moves one place up or down";
 const REASON_NO_POSITION_TYPE = `only an objective of type ${TYPE_GO_TO_PLACE} has a position`;
-const REASON_OUTSIDE = "the position is outside the map";
 const REASON_ZERO_POSITION = "the position 0, 0, 0 means no position";
 const LOADED_NOTE = ". The loaded file has this already.";
 const AXES = Object.freeze(["tileI", "tileJ", "tileK"]);
@@ -138,8 +138,11 @@ const countObjectives = (bytes) => {
   status is 0, or 1 when the game completed the objective. target is the entity that the link names, as
   { kind, index }, or null. position is { tileI, tileJ, tileK } in entity units, or null when the three numbers are 0.
 */
-export const parseObjectives = (bytes) =>
-  Array.from({ length: countObjectives(bytes) }, (_, index) => readObjective(bytes, index));
+export const parseObjectives = (bytes) => {
+  assertGameBytes(bytes);
+
+  return Array.from({ length: countObjectives(bytes) }, (_, index) => readObjective(bytes, index));
+};
 
 const isSameRef = (a, b) => a.kind === b.kind && a.index === b.index;
 
@@ -165,6 +168,12 @@ export const listObjectiveTypes = () =>
 const hasHandler = (type) => type in OBJECTIVE_TYPES;
 
 const checkNewTarget = (bytes, kind, target, ref) => {
+  const reason = checkSlotRef(ref);
+
+  if (reason !== null) {
+    return reason;
+  }
+
   if (!isUsed(bytes, entityOffset(ref))) {
     return REASON_UNUSED;
   }
@@ -220,9 +229,17 @@ const checkHandledType = (type) => (hasHandler(type) ? null : `the game code has
 */
 export const checkAddObjective = (bytes, type) => checkHandledType(type) ?? (countObjectives(bytes) === MAX_OBJECTIVES ? REASON_FULL : null);
 
+// An entry after the end of the list can hold old bytes, which a longer list must not make an objective
+const endListAt = (bytes, index) => {
+  if (index < MAX_OBJECTIVES) {
+    writeUint16(bytes, entryOffset(index) + OBJECTIVE_TYPE_OFFSET, END_TYPE);
+  }
+};
+
 /*
   Returns new level bytes with one more objective of the type at the end of the list. It writes the 14 bytes of
-  that entry: the status 0, the type, no link and no position. The edit must pass checkAddObjective.
+  that entry: the status 0, the type, no link and no position. It also writes the type 0 to the entry after it, so
+  that the list ends there. The edit must pass checkAddObjective.
 */
 export const addObjective = (bytes, type) => {
   const reason = checkAddObjective(bytes, type);
@@ -230,10 +247,12 @@ export const addObjective = (bytes, type) => {
   assert(reason === null, `Cannot add an objective: ${reason}`);
 
   const added = bytes.slice();
-  const offset = entryOffset(countObjectives(bytes));
+  const index = countObjectives(bytes);
+  const offset = entryOffset(index);
 
   added.fill(0, offset, offset + OBJECTIVES.entrySize);
   writeUint16(added, offset + OBJECTIVE_TYPE_OFFSET, type);
+  endListAt(added, index + 1);
 
   return added;
 };
@@ -324,11 +343,6 @@ export const setObjectiveType = (bytes, index, type) => {
   return changed;
 };
 
-const isWhole = (value, limit) => Number.isInteger(value) && value >= 0 && value < limit;
-
-const isInsideMap = ({ tileI, tileJ, tileK }, { xSize, ySize, zSize }) =>
-  isWhole(tileI, xSize * UNITS_PER_TILE) && isWhole(tileJ, zSize * UNITS_PER_TILE) && isWhole(tileK, ySize * UNITS_PER_LEVEL);
-
 const checkPosition = (position, mapSize) => {
   if (!isInsideMap(position, mapSize)) {
     return REASON_OUTSIDE;
@@ -345,9 +359,6 @@ const checkHasPosition = (bytes, index) => (readType(bytes, index) === TYPE_GO_T
 */
 export const checkSetObjectivePosition = (bytes, index, position, mapSize) =>
   checkIsObjective(bytes, index) ?? checkHasPosition(bytes, index) ?? checkPosition(position, mapSize);
-
-// The largest positions that the level file can hold. The editor checks the size of the loaded map itself.
-const FILE_MAP_SIZE = Object.freeze({ xSize: 128, ySize: 512, zSize: 128 });
 
 /*
   Returns new level bytes where the objective of type 16 has the position: it writes the three numbers only.

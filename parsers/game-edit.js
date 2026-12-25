@@ -23,12 +23,14 @@ import {
   writeUint16,
 } from "./game-links.js";
 import {
+  FILE_MAP_SIZE,
   REASON_BORDER,
   REASON_OUTSIDE,
   REASON_UNUSED,
   checkBorder,
   checkCarriedWeapons,
   checkEntity,
+  checkListed,
   checkMoveTarget,
   checkTargetTile,
   isBorderTile,
@@ -42,6 +44,7 @@ import {
 } from "./game-lists.js";
 import { checkOccupantsMove, followVehicle, listOccupantOffsets, readSeat } from "./game-occupants.js";
 import { checkReleaseScript, releaseScript } from "./game-script-edit.js";
+import { isStatusOfScript, writeDefaultStatus } from "./game-status.js";
 import { findTrainReason } from "./game-trains.js";
 
 export { REASON_BORDER, REASON_UNUSED, checkEntity, checkTargetTile, isBorderTile, linkAsFirst, readPosition, unlink, writePosition };
@@ -100,6 +103,10 @@ const checkCloneRelation = (bytes, ref) => {
   return passenger === null ? null : `it carries ${passenger}`;
 };
 
+// A carried weapon has the position of its owner, so it moves only with its owner and has no copy
+const checkCarried = (bytes, ref) =>
+  ref.kind === KIND_WEAPON && findLinkTarget(bytes, ref, OWNER_LINK) !== NO_LINK ? REASON_CARRIED : null;
+
 /*
   Returns the reason why the entity cannot move to { tileI, tileJ, tileK }, or null when it can.
   mapSize is { xSize, ySize, zSize } of the map of the level.
@@ -111,6 +118,7 @@ export const checkMove = (bytes, ref, position, mapSize) => {
 
   return (
     checkEntity(bytes, ref) ??
+    checkCarried(bytes, ref) ??
     checkVehicleRelation(bytes, ref) ??
     findTrainReason(bytes, ref) ??
     checkCarriedWeapons(bytes, ref) ??
@@ -130,10 +138,6 @@ const checkReferences = (bytes, ref) => {
   return link === undefined ? null : `it points to ${describeEntityAt(link.target)} (${link.name})`;
 };
 
-/*
-  Returns the reason why the entity cannot be deleted, or null when it can: no known link field of the file names
-  it, and it names no other entity
-*/
 // A delete frees the entries of the script of a pedestrian, so the chain of the script must be correct
 const checkScript = (bytes, ref) => {
   const reason = ref.kind === KIND_PEDESTRIAN ? checkReleaseScript(bytes, ref) : null;
@@ -141,6 +145,10 @@ const checkScript = (bytes, ref) => {
   return reason === null ? null : `its script cannot be freed: ${reason}`;
 };
 
+/*
+  Returns the reason why the entity cannot be deleted, or null when it can: no known link field of the file names
+  it, and it names no other entity
+*/
 export const checkDelete = (bytes, ref) => checkEntity(bytes, ref) ?? checkReferences(bytes, ref) ?? checkScript(bytes, ref);
 
 // The entity and what moves with it: the weapons that a pedestrian carries, and the pedestrians inside a vehicle
@@ -154,10 +162,6 @@ const listMovedOffsets = (bytes, ref) => {
   return ref.kind === KIND_PEDESTRIAN ? [offset, ...readInventory(bytes, offset).weapons] : [offset];
 };
 
-// The largest positions that the level file can hold: a table of 128 x 128 tiles and an altitude of 2 bytes.
-// The editor checks the size of the loaded map itself, with checkMove.
-const FILE_MAP_SIZE = Object.freeze({ xSize: 128, ySize: 512, zSize: 128 });
-
 /*
   Returns new level bytes with the entity ref = { kind, index } at the position { tileI, tileJ, tileK }.
   When the tile changes, the entity leaves the list of its tile and becomes the first entity of the list of the new tile.
@@ -165,10 +169,11 @@ const FILE_MAP_SIZE = Object.freeze({ xSize: 128, ySize: 512, zSize: 128 });
   weapons, and each passenger gets the new x and y of the vehicle at +52 and +54. The move must pass checkMove.
 */
 export const moveEntity = (bytes, ref, position) => {
-  const offset = entityOffset(ref);
   const reason = checkMove(bytes, ref, position, FILE_MAP_SIZE);
 
-  assert(reason === null, `Cannot move ${ref.kind} ${ref.index}: ${reason}`);
+  assert(reason === null, `Cannot move ${ref?.kind} ${ref?.index}: ${reason}`);
+
+  const offset = entityOffset(ref);
 
   if (isSamePosition(bytes, offset, position)) {
     return bytes;
@@ -191,11 +196,11 @@ export const moveEntity = (bytes, ref, position) => {
   The delete must pass checkDelete.
 */
 export const deleteEntity = (bytes, ref) => {
-  const offset = entityOffset(ref);
   const reason = checkDelete(bytes, ref);
 
-  assert(reason === null, `Cannot delete ${ref.kind} ${ref.index}: ${reason}`);
+  assert(reason === null, `Cannot delete ${ref?.kind} ${ref?.index}: ${reason}`);
 
+  const offset = entityOffset(ref);
   const deleted = ref.kind === KIND_PEDESTRIAN ? releaseScript(bytes, ref).slice() : bytes.slice();
 
   unlink(deleted, offset);
@@ -203,9 +208,6 @@ export const deleteEntity = (bytes, ref) => {
 
   return deleted;
 };
-
-const checkCarried = (bytes, ref) =>
-  ref.kind === KIND_WEAPON && findLinkTarget(bytes, ref, OWNER_LINK) !== NO_LINK ? REASON_CARRIED : null;
 
 export const checkFreeSlot = (bytes, kind) => {
   const { used, total } = countSlots(bytes, kind);
@@ -246,7 +248,7 @@ export const checkClone = (bytes, ref, position, mapSize) => {
   }
 
   return (
-    checkEntity(bytes, ref) ??
+    checkListed(bytes, ref) ??
     checkCloneRelation(bytes, ref) ??
     checkCarried(bytes, ref) ??
     checkBorder(position) ??
@@ -261,14 +263,15 @@ const listClearedFields = (kind) => [...LINK_FIELD_OFFSETS[kind], ...(kind === K
   Returns { bytes, ref }: new level bytes with a copy of the entity at the position, and the slot of the copy.
   A slot has many bytes whose meaning is not known, so the copy keeps each byte of the source. Only these change:
   the position, the list links of the tile, and each field that names a different entity or a script, which gets 0
-  like in a pedestrian of the game files that has no weapon, no vehicle and no script.
+  like in a pedestrian of the game files that has no weapon, no vehicle and no script. A status that belongs to a
+  script becomes the default status of the code of the game, in the status and in the next status.
   The copy goes to the slot of findCloneSlot and becomes the first entity of the list of its tile.
   The clone must pass checkClone.
 */
 export const cloneEntity = (bytes, ref, position, mapSize) => {
   const reason = checkClone(bytes, ref, position, mapSize);
 
-  assert(reason === null, `Cannot clone ${ref.kind} ${ref.index}: ${reason}`);
+  assert(reason === null, `Cannot clone ${ref?.kind} ${ref?.index}: ${reason}`);
 
   const cloned = bytes.slice();
   const cloneRef = findCloneSlot(bytes, ref);
@@ -276,6 +279,11 @@ export const cloneEntity = (bytes, ref, position, mapSize) => {
 
   cloned.copyWithin(offset, entityOffset(ref), entityOffset(ref) + entitySize(ref.kind));
   listClearedFields(ref.kind).forEach((field) => writeUint16(cloned, offset + field, NO_LINK));
+
+  if (ref.kind === KIND_PEDESTRIAN && isStatusOfScript(bytes, entityOffset(ref))) {
+    writeDefaultStatus(cloned, offset);
+  }
+
   writePosition(cloned, offset, position);
   linkAsFirst(cloned, offset);
 

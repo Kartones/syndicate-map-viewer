@@ -1,5 +1,6 @@
 import { findFloor } from "../entities/floor.js";
 import { REASON_BORDER, isBorderTile, readPosition } from "./game-edit.js";
+import { assertGameBytes } from "./game-bytes.js";
 import { HIDING_TILE, isInHidingTile } from "./game-drawing.js";
 import { SEVERITY_ERROR, SEVERITY_INFO, SEVERITY_WARNING, finding } from "./game-findings.js";
 import { createFloorWorld } from "./game-floor.js";
@@ -15,6 +16,7 @@ import {
   PEDESTRIAN_GROUP_AGENT,
   PEDESTRIAN_GROUP_OFFSET,
   PEDESTRIAN_SLOTS_PER_PLAYER,
+  PEDESTRIAN_STATUS_OFFSET,
   UNITS_PER_LEVEL,
   UNITS_PER_TILE,
   WEAPON_OWNER_OFFSET,
@@ -29,12 +31,14 @@ import {
   readLink,
   validateLevelLinks,
 } from "./game-links.js";
+import { isInsideMap } from "./game-lists.js";
 import { checkObjectiveFindings } from "./game-objectives.js";
-import { checkOccupantFindings } from "./game-occupants.js";
+import { checkOccupantFindings, readSeat } from "./game-occupants.js";
 import { parseGame } from "./game-parser.js";
 import { checkScriptFindings } from "./game-script-edit.js";
 import { hasPosition, listScripts, stepPosition } from "./game-scripts.js";
 import { checkSetupFindings } from "./game-setup.js";
+import { STATUSES_WITHOUT_SCRIPT, STATUS_PASSENGER, lacksScript } from "./game-status.js";
 import { checkTaskFindings } from "./game-tasks.js";
 import { MAX_CARRIED_WEAPONS, MOST_WEAPONS_IN_FILES } from "./game-weapons.js";
 
@@ -61,6 +65,7 @@ export const CHECK_PLAYER_SLOTS = "player-slots";
 export const CHECK_AGENT_SLOT = "agent-slot";
 export const CHECK_BORDER = "border";
 export const CHECK_HIDDEN_TILE = "hidden-tile";
+export const CHECK_STATUS_WITHOUT_SCRIPT = "status-without-script";
 
 // A pedestrian that is farther than this from the first point of its script is in the report, in tiles
 export const FAR_SCRIPT_TILES = 8;
@@ -136,22 +141,25 @@ const checkLinks = (bytes, loaded) => {
   ];
 };
 
-// An entity stands on the top of a tile, so the level after the highest tile is a valid place
-const describeOutside = (map, { x, z, level }) => {
+const describeOutside = (map, position) => {
+  if (isInsideMap(position, map)) {
+    return null;
+  }
+
+  const { x, z, level } = tileOf(position);
+
   if (x >= map.xSize || z >= map.zSize) {
     return `is outside the map: tile ${x}, ${z}`;
   }
 
-  return level > map.ySize ? `is above the top level: level ${level}` : null;
+  return `is above the top level: level ${level}, altitude ${position.tileK}`;
 };
 
 const checkOutside = (bytes, map) =>
   listUsedRefs(bytes)
-    .map((ref) => ({ ref, problem: describeOutside(map, tileOf(positionOf(bytes, ref))) }))
+    .map((ref) => ({ ref, problem: describeOutside(map, positionOf(bytes, ref)) }))
     .filter(({ problem }) => problem !== null)
     .map(({ ref, problem }) => finding(CHECK_OUTSIDE_MAP, SEVERITY_WARNING, `${describeRef(ref)} ${problem}`, ref));
-
-const isInsideMap = (map, { x, z, level }) => x < map.xSize && z < map.zSize && level < map.ySize;
 
 const readFlags = (bytes, ref) => bytes[entityOffset(ref) + FLAGS_OFFSET];
 
@@ -161,8 +169,9 @@ const isCarried = (bytes, ref) => ref.kind === KIND_WEAPON && readLink(bytes, en
 const checkBorder = (bytes, map) =>
   listUsedRefs(bytes)
     .filter((ref) => !isCarried(bytes, ref))
+    .filter((ref) => isInsideMap(positionOf(bytes, ref), map))
     .map((ref) => ({ ref, tile: tileOf(positionOf(bytes, ref)) }))
-    .filter(({ tile }) => isInsideMap(map, tile) && isBorderTile({ column: tile.x, row: tile.z }))
+    .filter(({ tile }) => isBorderTile({ column: tile.x, row: tile.z }))
     .map(({ ref, tile }) =>
       finding(CHECK_BORDER, SEVERITY_WARNING, `${describeRef(ref)} is on the border of the map, tile ${tile.x}, ${tile.z}. ${capitalize(REASON_BORDER)}.`, ref)
     );
@@ -206,7 +215,7 @@ const checkWalkable = (bytes, map, tileTypes) => {
   return listUsedRefs(bytes, [KIND_PEDESTRIAN])
     .filter((ref) => walksOnTheMap(bytes, ref))
     .map((ref) => ({ ref, position: positionOf(bytes, ref) }))
-    .filter(({ position }) => isInsideMap(map, tileOf(position)))
+    .filter(({ position }) => isInsideMap(position, map))
     .map(({ ref, position }) => ({ ref, position, floor: findFloor(world, position) }))
     .filter(({ position, floor }) => floor !== position.tileK)
     .map(({ ref, position, floor }) => {
@@ -299,12 +308,33 @@ const checkAgentSlots = (bytes) =>
       )
     );
 
+const listStatuses = (statuses) => `${statuses.slice(0, -1).join(", ")} or ${statuses.at(-1)}`;
+
+const readStatus = (bytes, ref) => bytes[entityOffset(ref) + PEDESTRIAN_STATUS_OFFSET];
+
+// A passenger gets its status from the seat, not from a script
+const isPassenger = (bytes, ref) => readStatus(bytes, ref) === STATUS_PASSENGER && readSeat(bytes, ref) !== null;
+
+const checkStatuses = (bytes) =>
+  listUsedRefs(bytes, [KIND_PEDESTRIAN])
+    .filter((ref) => lacksScript(bytes, entityOffset(ref)) && !isPassenger(bytes, ref))
+    .map((ref) =>
+      finding(
+        CHECK_STATUS_WITHOUT_SCRIPT,
+        SEVERITY_WARNING,
+        `${describeRef(ref)} has the status ${readStatus(bytes, ref)} and no script. In the game files a pedestrian with no script has the status ${listStatuses(STATUSES_WITHOUT_SCRIPT)}.`,
+        ref
+      )
+    );
+
 /*
   The report of a level: { slots, findings }. slots is [{ kind, used, total }] for the four kinds of entities.
   map is the map of the level, tileTypes is the parsed COL01.DAT or null, and loaded is the bytes of the level file
   as the editor loaded it, which decide if a broken link is new.
 */
 export const checkLevel = (bytes, { map, tileTypes, loaded }) => {
+  assertGameBytes(bytes);
+
   const slots = countSlotsOfEachKind(bytes);
 
   return {
@@ -323,6 +353,7 @@ export const checkLevel = (bytes, { map, tileTypes, loaded }) => {
       ...checkTaskFindings(bytes, loaded),
       ...checkObjectiveFindings(bytes, loaded),
       ...checkScriptFindings(bytes, loaded),
+      ...checkStatuses(bytes),
       ...checkWalkable(bytes, map, tileTypes),
       ...checkHidingTiles(bytes, map),
       ...checkScripts(bytes),
