@@ -95,7 +95,8 @@ The pedestrians, vehicles, objects and weapons start with the same fields:
 | 4 | 2 | `tileI`: position on the x axis, 256 units for each tile |
 | 6 | 2 | `tileJ`: position on the z axis, 256 units for each tile |
 | 8 | 2 | `tileK`: altitude, 128 units for each level |
-| 10 | 4 | Not known |
+| 10 | 2 | Flags: 1 not drawn, 4 in the list of a tile, 8 dead |
+| 12 | 2 | Hits that wait for a reaction. The game clears them |
 | 14 | 2 | Base animation, an index into `HSTA-0.ANI` |
 | 16 | 2 | Current frame, an index into `HFRA-0.ANI` |
 | 18 | 2 | Current animation, an index into `HSTA-0.ANI` |
@@ -181,7 +182,7 @@ The orientation field at offset 26 uses the range 0 to 255 for a full turn. The 
 
 In `GAME01.DAT`, the health field at offset 20 is 16 for each of the 8 pedestrians of group 2 and 0 for the other pedestrians. The ranges of the health in the 60 files are: -13 to 20 for a pedestrian, -1 to 600 for a vehicle, -2 to 100 for an object, and 0 to 9999 for the ammunition of a weapon.
 
-The direction of a pedestrian sets its picture. The direction index is `((orientation + 16) >> 5) & 7`, which gives 8 directions. For 7977 of the 8311 pedestrians, the current animation is the base animation plus a state plus the direction index. The state is 0 (2378 pedestrians), 8 (5569), 24 (22) or 64 (8). No such rule holds for each vehicle or each object. Each vehicle in the files has the orientation 0, 64, 128 or 192.
+The direction of a pedestrian sets its picture. The direction index is `((orientation + 16) >> 5) & 7`, which gives 8 directions. For 7977 of the 8311 pedestrians, the current animation is the base animation plus a state plus the direction index. The state is 0 (2378 pedestrians), 8 (5569), 24 (22) or 64 (8). The game computes the picture of a vehicle and of most objects from the subtype and the orientation. [level-file-research.md](level-file-research.md) has the rules. Each vehicle in the files has the orientation 0, 64, 128 or 192.
 
 ## GAMExx.DAT: what the check report finds in the original files
 
@@ -220,7 +221,7 @@ GAMExx.DAT entity -> current frame (HFRA-0.ANI) -> list of elements (HELE-0.ANI)
 
 `COL01.DAT` is 256 bytes: one type for each tile. The libsyndicate documentation says that the game uses the type to decide where a pedestrian can walk. The editor shows the type in the status bar and uses it for the Walkable overlay and for the check report.
 
-The rule for a floor comes from the libsyndicate documentation: a tile is a floor when its type is 1 to 15 and not 12, and the tile above it has the type 0, 12 or 16, or the tile is on the highest level. A measurement of the 60 level files supports the rule. Of the 8096 pedestrians that are not in a vehicle, 7694 stand on such a tile, which is 95%. Most of the others stand part way up a slope tile. 70 stand above a tile of type 0.
+The game has its own floor function, which [level-file-research.md](level-file-research.md) describes. It puts 98.2% of the pedestrians on a floor. The editor still uses the simpler rule of the libsyndicate documentation: a tile is a floor when its type is 1 to 15 and not 12, and the tile above it has the type 0, 12 or 16, or the tile is on the highest level. A measurement of the 60 level files supports the rule. Of the 8096 pedestrians that are not in a vehicle, 7694 stand on such a tile, which is 95%. Most of the others stand part way up a slope tile. 70 stand above a tile of type 0.
 
 The type numbers, with the names from libsyndicate, are: 0 None, 1 SlopeSN, 2 SlopeNS, 3 SlopeEW, 4 SlopeWE, 5 Ground, 6 RoadSideEW, 7 RoadSideWE, 8 RoadSideSN, 9 RoadSideNS, 10 Wall, 11 RoadCurve, 12 HandrailLight, 13 Roof, 14 RoadPedCross and 15 RoadMark. The file also uses the value 16, which has no name.
 

@@ -50,7 +50,7 @@ palette number = (level number modulo 5) + 1
 
 For example, level 1 uses `HPAL02.DAT` and level 5 uses `HPAL01.DAT`. Class B: FreeSynd uses the same formula, with the comment that its authors were not sure of it.
 
-Two special cases exist. For level 50 the game reads one byte after the end of the table, which is 0, and the name is `hpal00.dat`. This file is not in the game folder, and the result in the game is not known. When one flag of the program is set, the game uses `HPAL01.DAT` for each level. A guess (class D) is that the flag is the multiplayer mode, which uses the levels 90 to 99.
+Two special cases exist. For level 50 the game reads one byte after the end of the table, which is 0, and the name is `hpal00.dat`. This file is not in the game folder. The load fails with no message, and the palette of the level before stays. In the multiplayer mode, which uses the levels 90 to 99, the game uses `HPAL01.DAT` for each level.
 
 Class A: no byte of the 50 campaign files holds the palette number. The best offset agrees for 18 of 50 files.
 
@@ -348,83 +348,199 @@ Class X:
 - Each computer player needs a pedestrian of group 2 at the first slot of its block or after it. The code that looks for it has no end check. In `GAME21.DAT` the setup names 6 players but two blocks have no such pedestrian, and the effect in the game is not known.
 - The game wraps a position outside the columns 1 to 126 and the rows 1 to 94. So the border columns and rows of the map are not for entities.
 
+## The flags of an entity
+
+Class X: the bytes 10 and 11 of each entity are one word of flags, with the same meaning for each kind.
+
+| Bit | Meaning |
+| --- | --- |
+| 1 | The game does not draw the entity |
+| 2 | The game does not draw the tiles in front of the entity again. Without this bit, a tile in front covers the entity |
+| 4 | The entity is in the list of a tile |
+| 8 | Dead or destroyed |
+| 256 | Destroyed. It cannot be selected or hit |
+
+So byte 10 is 4 for a visible entity, 5 for a weapon that a pedestrian carries, 6 for most objects and 7 for an object that is hidden.
+
+The bytes 12 and 13 of each entity are a word of hits that wait for a reaction. The game clears it. An editor writes 0 there.
+
 ## The vehicle slot
 
 The 60 files have 216 vehicles.
 
 | Offset | Content | Class | Evidence |
 | --- | --- | --- | --- |
-| 10 | Location: 4 on the map | A | 4 for 214 vehicles |
-| 25 | Subtype, see the next table | B | |
-| 28 | The driver | A | Set in 112 vehicles, and each driver names the vehicle |
-| 32 | A link between the cars of a train | D | A vehicle link in 28 vehicles, only for the subtypes 5 and 9 |
-| 34, 36 | Not known | | Not 0 only for the subtypes 5 and 9 |
-| 40 | FreeSynd: the speed | B | One value for each subtype in 205 of the 216 vehicles |
+| 14 | For a train car: the picture of the car, 0, 1 or 2 | X | |
+| 22 | The attacker of the last hit | X | 0 in each vehicle |
+| 25 | Subtype, see the next table | X | |
+| 28 | The first pedestrian in the vehicle | X | Set in 112 vehicles, and each driver names the vehicle |
+| 32 | The vehicle that this one follows, for the cars of a train | X | Set in 28 vehicles, only for the subtypes 5 and 9 |
+| 34, 36, 38 | The distance to the vehicle that it follows, on the three axes. In each turn the game puts the car at the position of that vehicle plus this distance | X | Exact for each of the 28 links |
+| 40 | The top speed | X | One value for each subtype in 205 of the 216 vehicles |
+| 41 | The direction of travel of a train head. For other vehicles, not known | X | |
 
-| Subtype | Count | Name in FreeSynd | Health | Byte 40 |
-| --- | --- | --- | --- | --- |
-| 13 | 90 | Regular car | 30 | 100 |
-| 36 | 36 | Police car | 120 | 120 |
-| 1 | 26 | Large armored vehicle | 600 | 58 |
-| 9 | 23 | Train car | 80 | 0 |
-| 40 | 10 | Ambulance | 115 | 115 |
-| 5 | 10 | Train head | 100 | 160 |
-| 28 | 10 | Small armored vehicle | 10 | 48 |
-| 17 | 9 | Fire engine | 40 | 110 |
-| 4 | 2 | Large armored vehicle, damaged | -1 | 58 |
+The subtypes come in families of four states: two normal states, a state where the vehicle burns, and a wreck. The health comes from the subtype: the game sets it when the level starts.
 
-The picture of a vehicle follows its direction in a different way from a pedestrian. Class A: the current animation of a regular car is 446, 448, 450 or 452 for the orientations 0, 64, 128 and 192.
+| Subtypes | Vehicle (name from FreeSynd) | Count | Health | Top speed | First animation |
+| --- | --- | --- | --- | --- | --- |
+| 1 to 4 | Large armored vehicle. 4 is the wreck | 28 | 600 | 58 | 400 |
+| 5 to 8 | Train head | 10 | 100 | 160 | 416 |
+| 9 to 12 | Train car | 23 | 80 | 0 | 428 |
+| 13 to 16 | Regular car | 90 | 30 | 100 | 446 |
+| 17 to 20 | Fire engine | 9 | 40 | 110 | 518 |
+| 28 to 31 | Small armored vehicle | 10 | 10 | 48 | 534 |
+| 36 to 39 | Police car | 36 | 120 | 120 | 470 |
+| 40 to 43 | Ambulance | 10 | 115 | 115 | 494 |
+
+### The picture of a vehicle
+
+Class X: the game computes the animation of a vehicle in each turn from its subtype and its orientation. If the result is different from the field at offset 18, the game writes the field and sets the frame at offset 16 to the first frame of the animation. Class A: the rule gives the current animation of each of the 216 vehicles.
+
+For a vehicle in a normal state, the animation is the first animation of its family plus a direction index from 0 to 7:
+
+```
+direction index = ((orientation + 16) >> 5) & 7
+```
+
+A train car is different. Its animation is `428 + 6 x base animation + ((orientation + 32) >> 6) & 1`.
+
+The game also changes the orientation of a vehicle in a normal state to the nearest of 0, 64, 128 and 192 in each turn. So a vehicle has 4 directions in practice, and a regular car uses the animations 446, 448, 450 and 452. The orientation 0 points to larger rows, 64 to larger columns, 128 to smaller rows and 192 to smaller columns.
+
+To turn a vehicle, an editor writes the orientation as 0, 64, 128 or 192, the animation from the rule, and the first frame of that animation.
+
+### The cars of a train
+
+Class A, for each of the 28 links: the first train head has no link. Each car links to the vehicle in front of it, and a head at the end links to the last car. The usual distance is one tile on one axis. A pedestrian that gets in a train car is a passenger, not a driver.
 
 ## The object slot
 
-The 60 files have 5955 objects. Byte 10 is 6 for 4552 objects, 4 for 952 (the doors and a few others) and 7 for the 451 objects of subtype 37. The field at offset 20 is the health.
+The 60 files have 5955 objects. The field at offset 20 is the health.
 
-The names in this table come from FreeSynd. They are class B: the counts agree with what a city map needs, but nobody looked at each picture.
+Class X: the game has one handler for each subtype, and it computes the animation in each turn, like for a vehicle. For most objects the animation depends on a direction index with two values:
 
-| Subtype | Count | Name |
-| --- | --- | --- |
-| 1 | 71 | Phone booth |
-| 5, 6, 7, 8 | 102 | Traffic light, one subtype for each direction |
-| 10 | 806 | Neon sign |
-| 12 | 866 | Door, closed |
-| 13 | 3 | Door, closed |
-| 14, 15 | 25 | Door that opens |
-| 18 | 58 | Window, open |
-| 19 | 1691 | Window, closed |
-| 21 | 10 | Window, damaged |
-| 22 | 795 | Tree |
-| 25 | 133 | Trash bin |
-| 26 | 237 | Mail box |
-| 31 | 200 | Advertisement on a wall |
-| 32 | 418 | Window without light |
-| 33 | 4 | Window where the light turns on |
-| 35 | 18 | Window with the shadow of a person |
-| 36 | 2 | Window with a shadow that hides |
-| 37 | 451 | Window without light |
-| 38 | 49 | Not known |
-| 11, 17, 28 | 16 | Not known |
+```
+direction index = ((orientation + 32) >> 6) & 1
+```
+
+So the orientations 0 and 128 give one picture, and 64 and 192 give the other. Class A: the rules give the current animation of 5927 of the 5955 objects.
+
+| Subtypes | Object | Animation | Count of the first subtype |
+| --- | --- | --- | --- |
+| 1, 2, 3 | Phone booth: normal, on fire, wreck | 618, 620, 622, plus the index | 71 |
+| 5, 6, 7, 8 | Traffic light. The four subtypes are the four phases of one light. The orientation byte is a timer, not a direction | 1040 to 1043 | 102 in total |
+| 10 | Neon sign | Base animation plus the index | 806 |
+| 12, 13, 14, 15 | Door: closed, opens, open, closes. It opens when a pedestrian is near | Base animation plus 0, 2, 4 or 6, plus the index. The base animation is 1077, 1085, 1093, 1101 or 1109 and sets the style of the door | 866 |
+| 18, 19 | Window, in two styles. A hit breaks it | 552 or 550, plus the index | 58 and 1691 |
+| 20, 21 | Window that breaks, and broken window | 554, 556, plus the index | |
+| 22, 23, 24 | Tree: normal, on fire, burnt. It has no direction | 558, 227, 230 or 233, by the base animation | 795 |
+| 25 | Trash bin | 561 | 133 |
+| 26, 27 | Mail box, and its state after a hit | 562, 563 | 237 |
+| 31 | Advertisement on a wall | The base animation | 200 |
+| 32 to 37 | Window of a building with a light that goes on and off at random. 37 is the phase where the game does not draw the object. 32 is the same picture, drawn | 1959 to 1967, plus the index | 418 and 451 |
+| 38 to 41 | Gate for vehicles: closed, opens, open, closes. It opens when a vehicle is near | 395 for the orientations 0 and 128, 392 for the others | 49 |
+| 11, 17, 28 | Not known | | 16 |
+
+To turn a door, a window or a neon sign, an editor writes the orientation and the animation from the rule. A traffic light must not be turned, because its orientation is a timer.
+
+These objects change when they are hit: the phone booth, the two windows, the tree and the mail box. No code was found that makes an object stop a pedestrian.
 
 ## The weapon slot
 
 The 60 files have 2171 weapons. Byte 10 is 5 for a weapon that a pedestrian carries and 4 for a weapon on the ground.
 
-The field at offset 34 is 0 or one value for each subtype. A guess (class D) is that it is the range of the weapon, with 256 units for each tile. The program has its own table of ranges: 256, 1280, 5120, 1024, 1792, 2816, 4096, 512 and 6144 for the subtypes 1 to 9. The field agrees with this table for 5 of these subtypes and disagrees for the uzi, the minigun, the laser and the long range. The field is set in only 464 weapons, mostly those of the agents, and the reason is not known.
+Class X: the program holds a table for each weapon subtype.
 
-| Subtype | Name in libsyndicate | Count | Ammunition in the files | Field 34 |
+| Subtype | Name in the program | Range | Full ammunition | Animation on the ground |
 | --- | --- | --- | --- | --- |
-| 1 | Persuadertron | 3 | | 256 |
-| 2 | Pistol | 114 | 12 | 1280 |
-| 3 | Gauss gun | 143 | 1 | 5120 |
-| 4 | Shotgun | 432 | 15 | 1024 |
-| 5 | Uzi | 1145 | 299 | 1536 |
-| 6 | Minigun | 122 | 1599 | 2048 |
-| 7 | Laser | 16 | 5 | 3584 |
-| 8 | Flamer | 62 | 1199 | 512 |
-| 9 | Long range | 124 | 199 | 3072 |
-| 10 | Scanner | 1 | | |
-| 11 | Medikit | 4 | | 256 |
-| 12 | Time bomb | 3 | 199 | |
-| 17 | Energy shield | 2 | 9999 | 768 |
+| 1 | Persuadertron | 256 | 50 | 367 |
+| 2 | Pistol | 1280 | 12 | 368 |
+| 3 | Gauss gun | 5120 | 2 | 369 |
+| 4 | Shotgun | 1024 | 11 | 370 |
+| 5 | Uzi | 1792 | 49 | 371 |
+| 6 | Mini-gun | 2816 | 499 | 372 |
+| 7 | Laser | 4096 | 4 | 373 |
+| 8 | Flamer | 512 | 999 | 374 |
+| 9 | Long range | 6144 | 29 | 375 |
+| 10 | Scanner | 4096 | 19 | 376 |
+| 11 | Medikit | 256 | 0 | 377 |
+| 12 | Time bomb | 1000 | 199 | 378 |
+| 13 | Access card | 256 | 0 | 379 |
+| 16 | Auto mapper | 256 | 0 | 380 |
+| 17 | Energy shield | 768 | 199 | 381 |
+
+The range has 256 units for each tile. The program also holds the price, the weight and the cost of ammunition of each subtype. A weapon with a weight above 1000 makes its owner slower. No table of damage was found.
+
+More facts:
+
+- The animation of a weapon on the ground is 366 plus the subtype. The game sets it in each turn.
+- In each turn the game moves a carried weapon to the position of its owner and copies the orientation of the owner.
+- To pick up a weapon, a pedestrian must be on its position, with an altitude difference of 128 at most. The game cuts the ammunition to the value of the table.
+- A pedestrian carries 8 weapons at most. The code has this limit in two places. The largest number in the files is 6.
+- A time bomb on the ground counts its ammunition down in each turn and explodes below 0.
+- The program does not use the field at offset 34 as a range. The values in the files agree with the range table for 7 subtypes and are older values for 4. A guess is that an older version of the game wrote the field.
+
+## The floor and the roads
+
+Class X: the game has a function that gives the height of the floor in a tile. It uses the type of the tile from `COL01.DAT`.
+
+| Type | Floor |
+| --- | --- |
+| 0 | No floor |
+| 1, 2, 3, 4 | A slope. The height goes from the bottom of the tile to the middle of the tile along one axis |
+| 5 to 11, 13, 14, 15 | The top of the tile |
+| 12 | Blocked. A pedestrian cannot stand on it or be in it |
+| 16 | The top of the tile, but only if a train is on the tile |
+
+The tile number 0 never has a floor, for each type. A pedestrian can step to a tile when the floor there is not more than 32 units above or below its own height.
+
+Roads have a second rule. A pedestrian that is not an agent cannot step on a tile of type 6, 7, 8, 9, 11 or 15, unless it already stands on a road. Type 14 is a crossing, and each pedestrian can use it.
+
+A vehicle drives only on roads, and the type gives the direction: type 8 to larger rows, 9 to smaller rows, 7 to larger columns, 6 to smaller columns. Type 11 permits each direction.
+
+Class A: the floor function puts 7664 of 7804 pedestrians on a floor, which is 98.2%. The rule of the libsyndicate documentation gives 7471.
+
+## The five transparent tiles
+
+Class X: the game never draws the tiles 0 to 4, and its code treats them in different ways.
+
+- Tile 0: no floor.
+- Tile 2: an invisible solid floor. A passenger cannot leave a vehicle there.
+- Tile 3: open air. The game does not draw the tiles in front of an entity again there, so nothing covers the entity.
+- Tile 4: the game does not draw an entity that is in this tile. In the 60 files, 1229 pedestrians, 8 vehicles and 3 weapons on the ground are in a tile 4 and are hidden.
+- Tile 1: it has the type 16, the floor for trains.
+
+So tile 3 is the correct tile for open air, and tile 4 is the tile for the inside of a building, where the game hides the entities.
+
+## The map in the game
+
+Class X: the size of a map is fixed in the code of the game at 128 columns, 96 rows and 12 levels. The game does not read the three sizes at the start of the map file. A map of a different size breaks each lookup.
+
+The game keeps the shared stacks of the map file as they are. It loads the file into a buffer of 85152 bytes, so a map can hold 2999 different stacks at most. `MAP06.DAT` has 2673.
+
+The game moves an entity that is outside the columns 1 to 126 or the rows 1 to 94 to the other side of the map.
+
+## How the game draws
+
+Class X. The view is 16 x 25 cells of 32 x 16 pixels.
+
+The position of the picture of an entity is:
+
+```
+x = 32 + (tileI - tileJ) / 8
+y = (tileI + tileJ) / 16 - tileK / 8 + 16
+```
+
+This is relative to the picture of the tile at column 0, row 0 and level 0. The editor uses the same formula. The number 16 was a value from a visual comparison in the editor, and the code confirms it.
+
+The game draws the tiles first. Then it sorts the entities by `tileI + tileJ` and draws them from the back to the front. The altitude is not in the sort. After each entity, the game draws again the tiles that are in front of it and at its level or above. For this reason a wall in front covers a pedestrian.
+
+The game finds the entities through the lists of the tiles. An entity that is in no list is never drawn and never hit. It draws 391 entities in one image at most.
+
+The editor has the same main cases. Three things are different in the game: an entity in a tile 4 is not drawn, an entity in a tile 3 is not covered, and the game covers by parts of a tile, not by whole tiles.
+
+## The minimap of the game
+
+Class X: the scanner of the game uses the type of the tile at level 0 only. The types 1 to 4 and 13 have one color, 5 and 14 a second color, the road types a third color, and type 10 is black. A vehicle, a weapon and each group of pedestrians have their own color.
 
 ## The effects array
 
@@ -449,20 +565,6 @@ The subtypes come in groups of three: start, run and delete. The names in this t
 
 The subtypes 0, 19 to 28 and 35 to 37 have no handler. Nothing in the code makes the subtypes 1 to 6.
 
-## The transparent tiles
-
-Five tiles of `HBLK01.DAT` are fully transparent. Class A, from the 59 maps:
-
-- Tile 3 is the most frequent, with 5.7 million uses. It is never at level 0. The tile above a tile 3 is nearly always a tile 3 or the top of the map. A guess is that tile 3 is open air with nothing above it.
-- Tile 0 is the usual tile at level 0. Above level 0, a tile 0 often has a visible tile above it. A guess is that tile 0 is the air below something.
-- Tile 4 is at the levels 1 to 9 and often has a tile 0 above it. A guess is that it is a second kind of covered air.
-- Tile 2 has the type "Ground" in `COL01.DAT` and forms whole columns in 57 maps. A guess is that it fills the columns outside the area of play.
-- Tile 1 has 128 uses in 9 maps, always above a tile of a road side. It is the only tile with the type 16. Its purpose is not known.
-
-The pedestrians of the 60 files stand in a tile 3 (3689 pedestrians), a tile 0 (2653), a tile 4 (1229) or a tile 2 (20). So the game accepts a pedestrian in each of these tiles.
-
-For the Erase tool this means that tile 3 is the better choice above the ground in the open, and tile 0 is the better choice under a roof. This is a deduction from the use in the maps, not a rule of the game.
-
 ## What the level file does not hold
 
 Class X: the code reads no other part of the file after the scenario array than the wind block, the map information, the objectives, the setup bytes and the task records. So the level file has no mission timer, no reward and no difficulty value. The 436 bytes after the wind block are not used.
@@ -479,10 +581,8 @@ The three numbers at the start of the file do not need a special value. The seed
 ## What is still not known
 
 - Pedestrian: the field at offset 87.
-- Vehicle: the fields at offsets 11, 12, 34, 36 and 41.
-- Object: the fields at offsets 12 and 13, the subtypes 11, 17, 28 and 38, and the difference between the subtypes 32 and 37.
-- Weapon: why the field at offset 34 is set in only some weapons.
-- The palette of level 50.
-- Tile 1 and the tile type 16.
+- Vehicle: the field at offset 41 for a vehicle that is not a train, and the difference between the two normal states of a family.
+- Object: the subtypes 11, 17 and 28, and how an object stops a pedestrian or a shot.
+- Weapon: the damage of each subtype, and who wrote the field at offset 34.
 
 The game program holds more code that reads these fields. The same method can decode them: find the code that uses the memory address of a field, and read what it does.

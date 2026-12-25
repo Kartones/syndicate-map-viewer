@@ -15,11 +15,12 @@ The file formats are in [input-files.md](input-files.md). The design of the view
 ## Limits of a map
 
 - Map size, measured: each of the 59 maps has 128 columns on the x axis, 96 columns on the z axis and 12 altitude levels.
-- Map size, format: the three sizes in `MAPxx.DAT` are numbers of 4 bytes, so the map file itself permits a larger map. The level file has a table of 128 x 128 entries for the entities on each tile, so a level cannot use more than 128 x 128 columns.
+- Map size, from the code of the game: the size is fixed at 128 x 96 columns and 12 levels. The game does not read the three sizes in `MAPxx.DAT`, and a map of a different size does not work.
+- Different stacks in a map, from the code of the game: 2999 at most, because the game loads the map file into a buffer of 85152 bytes. `MAP06.DAT` has 2673.
 - Map size, not verified: the libsyndicate documentation says that each map is 128 x 128 tiles. The files have 96 rows. The largest entity position in the 60 levels is column 126, row 95, which agrees with 128 x 96. It is not known if the game accepts a map with a different size.
 - Tile types, format: a tile number is one byte, so a map can use 256 different tiles. `HBLK01.DAT` holds exactly 256 tiles, and the maps use numbers up to 255. There is no free tile number for a new tile.
 - Tile images, format and measured: a tile is 64 x 48 pixels with 16 colors and one transparency bit for each pixel. `HBLK01.DAT` stores 986 different subtiles of 32 x 16 pixels for the 1536 subtile positions.
-- Transparent tiles, measured: five tiles are fully transparent: 0, 1, 2, 3 and 4. Their types in `COL01.DAT` are 0, 16, 5, 0 and 0. In the maps of the game, tile 0 is the usual tile at level 0, and tile 3 is the most frequent transparent tile above a visible tile. The Erase tool writes tile 0. The maps use tile 3 for open air and tile 0 below a roof, and pedestrians stand in the tiles 0, 2, 3 and 4. It is not known if the game treats these tiles in different ways.
+- Transparent tiles, measured: five tiles are fully transparent: 0, 1, 2, 3 and 4. Their types in `COL01.DAT` are 0, 16, 5, 0 and 0. In the maps of the game, tile 0 is the usual tile at level 0, and tile 3 is the most frequent transparent tile above a visible tile. The Erase tool writes tile 0. The game treats them in different ways: tile 0 has no floor, tile 2 is an invisible floor, tile 3 is open air, and the game does not draw an entity that is in a tile 4.
 - Tile set, measured: the game has one tile file, `HBLK01.DAT`, for all the maps.
 - Number of maps, format: a level names its map with a number of 2 bytes, and the file name has two digits (`MAP01.DAT` to `MAP99.DAT`). The game has 59 map files, and the 60 levels use 53 of them.
 
@@ -67,7 +68,9 @@ Limits of the fields of an entity:
 These limits belong to this project, not to the game.
 
 - The editor changes tiles, and it moves, deletes and clones entities. It sets the direction and the health, gives and removes weapons, moves a walk step of a script and sets the target of an objective. It adds an entity only as a clone of an entity of the level. A clone has no weapon, no vehicle and no script. The editor does not add or remove a step of a script or an objective.
-- A turn changes the picture of a pedestrian only. A vehicle, an object and a weapon keep their picture.
+- A turn changes the picture of a pedestrian only. A vehicle, an object and a weapon keep their picture. The rules for the picture of a vehicle and of an object are known now, and the editor does not use them yet.
+- The editor draws an entity that is in a tile 4. The game hides it.
+- The Walkable overlay does not use the floor function of the game yet.
 - The editor refuses to remove the weapon that a pedestrian holds.
 - The editor refuses to move a pedestrian whose weapon is not at its position. Three pedestrians in the game files are like this.
 - The Block tool copies whole stacks and no entity. The copy is lost when the page loads again.
@@ -82,7 +85,7 @@ These limits belong to this project, not to the game.
 - A moved entity becomes the first entity in the list of its new tile. The effect of the order in a list on the game is not known.
 - The undo history keeps 200 steps.
 - The viewer plays the animations on request, with 250 ms for each frame. The speed of the game is not known.
-- The vertical position of an entity on the tiles (`ENTITY_ANCHOR_Y` = 16 pixels) comes from a visual comparison. An error of 1 or 2 pixels is possible.
+- The vertical position of an entity on the tiles (`ENTITY_ANCHOR_Y` = 16 pixels) is the value that the code of the game uses.
 - The depth order of an entity against the tiles is an approximation. A wide sprite, such as a car, can lose pixels where it reaches two rows forward.
 - The viewer does not draw a weapon that has an owner, and it does not draw effects. In `GAME01.DAT` all 6 weapons have an owner, so no weapon is on the screen. No weapon on the ground was checked by eye.
 - The viewer does not draw an entity whose frame has no size. In `GAME02.DAT` this is 1 of 350 entities.

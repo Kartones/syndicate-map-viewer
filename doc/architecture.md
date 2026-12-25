@@ -85,7 +85,7 @@ screenX = (tileI - tileJ) / 8 + zSize * 32 + 32
 screenY = (tileI + tileJ) / 16 - tileK / 8 + 16
 ```
 
-The last number of the second formula is 16. It is the constant `ENTITY_ANCHOR_Y` in `web/constants.js`. This value comes from a visual comparison of doors, windows and cars with the tiles. No document gives this value. An error of 1 or 2 pixels is possible.
+The last number of the second formula is 16. It is the constant `ENTITY_ANCHOR_Y` in `web/constants.js`. The code of the game uses the same formula and the same number.
 
 ## Depth order
 
