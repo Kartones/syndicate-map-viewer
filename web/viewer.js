@@ -9,6 +9,7 @@ import {
   ZOOM_ACTION_FIT,
   ZOOM_ACTION_IN,
   createInitialView,
+  gestureForPointer,
   panView,
   screenToWorld,
   stepZoom,
@@ -20,7 +21,7 @@ const ZOOM_IN = 1;
 const ZOOM_OUT = -1;
 const SHOW_ALL = Object.freeze({ maxLevel: Infinity, hiddenKinds: new Set() });
 const NO_EDIT_HANDLERS = Object.freeze({
-  isEditToolActive: () => false,
+  gestureFor: (press) => gestureForPointer({ ...press, isEditToolActive: false }),
   onHover: () => {},
   onEditStart: () => {},
   onEditMove: () => {},
@@ -232,15 +233,16 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
     onWheelZoom: zoomBy,
     onZoomAction: applyZoomAction,
     onResize: handleResize,
-    isEditToolActive: () => editHandlers.isEditToolActive(),
-    onEditStart: (point) => editHandlers.onEditStart(toWorld(point)),
+    gestureFor: (press) => editHandlers.gestureFor(press),
+    onEditStart: (point, press) => editHandlers.onEditStart(toWorld(point), press),
     onEditMove: (point) => editHandlers.onEditMove(toWorld(point)),
     onEditEnd: () => editHandlers.onEditEnd(),
     onHover: handleHover,
   });
 
   /*
-    handlers: { isEditToolActive(), onHover(worldPoint or null), onEditStart(worldPoint), onEditMove(worldPoint), onEditEnd() }
+    handlers: { gestureFor(press), onHover(worldPoint or null), onEditStart(worldPoint, press), onEditMove(worldPoint),
+    onEditEnd() }, where press is { button, isSpaceDown }
   */
   const setEditHandlers = (handlers) => {
     editHandlers = handlers;

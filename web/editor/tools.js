@@ -1,58 +1,32 @@
 import { setTile } from "../../entities/map-edit.js";
-
-export const TOOL_INSPECT = "inspect";
-export const TOOL_PAINT = "paint";
-export const TOOL_STACK = "stack";
-export const TOOL_ERASE = "erase";
-export const TOOL_EYEDROPPER = "eyedropper";
-export const TOOL_ENTITIES = "entities";
-
-export const TOOLS = Object.freeze([
-  Object.freeze({ id: TOOL_INSPECT, label: "Inspect", key: "i" }),
-  Object.freeze({ id: TOOL_PAINT, label: "Paint", key: "p" }),
-  Object.freeze({ id: TOOL_STACK, label: "Stack", key: "s" }),
-  Object.freeze({ id: TOOL_ERASE, label: "Erase", key: "e" }),
-  Object.freeze({ id: TOOL_EYEDROPPER, label: "Eyedropper", key: "d" }),
-  Object.freeze({ id: TOOL_ENTITIES, label: "Entities", key: "n" }),
-]);
-
-const DRAG_TOOLS = [TOOL_PAINT, TOOL_ERASE];
-
-export const isDragTool = (tool) => DRAG_TOOLS.includes(tool);
-
-export const isEditTool = (tool) => tool !== TOOL_INSPECT;
-
-export const findEraseTile = (emptyTiles) => (emptyTiles.size === 0 ? null : Math.min(...emptyTiles));
-
-const levelAbove = (map, { x, y, z }) => (y + 1 < map.ySize ? { x, y: y + 1, z } : null);
+import { entitiesTool } from "./tools/entities-tool.js";
+import { inspectTool } from "./tools/inspect-tool.js";
+import { eraseTool, eyedropperTool, paintTool, stackTool } from "./tools/tile-tools.js";
 
 /*
-  The change that a tool makes for a picked tile: { position, tileNumber }, or null for no change
+  The tools of the editor, in the order of their buttons. To add a tool, write its module with defineTool
+  (see tools/tool.js), add it to this list and add its hint to web/hints.js.
 */
-const editFor = (tool, map, pickedTile, selectedTile, eraseTile) => {
-  if (pickedTile === null) {
-    return null;
-  }
+export const TOOLS = Object.freeze([inspectTool, paintTool, stackTool, eraseTool, eyedropperTool, entitiesTool]);
 
-  const { x, y, z } = pickedTile;
+export const TOOL_INSPECT = inspectTool.id;
+export const TOOL_PAINT = paintTool.id;
+export const TOOL_STACK = stackTool.id;
+export const TOOL_ERASE = eraseTool.id;
+export const TOOL_EYEDROPPER = eyedropperTool.id;
+export const TOOL_ENTITIES = entitiesTool.id;
 
-  switch (tool) {
-    case TOOL_PAINT:
-      return { position: { x, y, z }, tileNumber: selectedTile };
-    case TOOL_ERASE:
-      return eraseTile === null ? null : { position: { x, y, z }, tileNumber: eraseTile };
-    case TOOL_STACK: {
-      const position = levelAbove(map, pickedTile);
+export const findTool = (toolId) => TOOLS.find((tool) => tool.id === toolId);
 
-      return position === null ? null : { position, tileNumber: selectedTile };
-    }
-    default:
-      return null;
-  }
-};
+export const isDragTool = (toolId) => findTool(toolId).continuesOnDrag;
 
-export const applyTool = (tool, map, pickedTile, selectedTile, eraseTile) => {
-  const edit = editFor(tool, map, pickedTile, selectedTile, eraseTile);
+export const isEditTool = (toolId) => findTool(toolId).isEditTool;
+
+/*
+  The map after the tile change of a tool for a picked tile, or the same map for no change
+*/
+export const applyTool = (toolId, map, pickedTile, selectedTile, eraseTile) => {
+  const edit = pickedTile === null ? null : findTool(toolId).edit(map, pickedTile, selectedTile, eraseTile);
 
   return edit === null ? map : setTile(map, edit.position, edit.tileNumber);
 };
@@ -60,16 +34,5 @@ export const applyTool = (tool, map, pickedTile, selectedTile, eraseTile) => {
 /*
   The tile image to highlight, { x, y, z, tileNumber }: the picked tile, or for stack the selected tile where it will go
 */
-export const highlightFor = (tool, map, pickedTile, selectedTile) => {
-  if (pickedTile === null || tool === TOOL_ENTITIES) {
-    return null;
-  }
-
-  if (tool !== TOOL_STACK) {
-    return pickedTile;
-  }
-
-  const position = levelAbove(map, pickedTile);
-
-  return position === null ? null : { ...position, tileNumber: selectedTile };
-};
+export const highlightFor = (toolId, map, pickedTile, selectedTile) =>
+  pickedTile === null ? null : findTool(toolId).highlightTile(map, pickedTile, selectedTile);

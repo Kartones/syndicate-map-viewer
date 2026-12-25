@@ -8,8 +8,8 @@ import {
   CONTROL_HINTS,
   NO_SELECTION_REASON,
   STATE_HINT_IDS,
-  TOOL_HINTS,
   cloneHint,
+  createToolHints,
   deleteHint,
   listHintTexts,
   redoHint,
@@ -17,6 +17,9 @@ import {
   undoHint,
 } from "./hints.js";
 
+// The tile set of the game: Erase writes tile 0, and the tiles 0 to 4 are transparent
+const FACTS = { eraseTile: 0, transparentTiles: [0, 1, 2, 3, 4] };
+const TOOL_HINTS = createToolHints(FACTS);
 const PAGE = readFileSync(join(import.meta.dirname, "index.html"), "utf8");
 const CONTROL_TAG = /<(?:button|select|input)\b[^>]*>/g;
 const ID_ATTRIBUTE = /\bid="([^"]+)"/;
@@ -77,11 +80,38 @@ describe("the hints that follow a state", () => {
   });
 });
 
+describe("the numbers in the hints", () => {
+  it("come from the zoom steps, the undo limit, the tile count and the slot counts of the level file", () => {
+    assert.equal(CONTROL_HINTS["zoom-out"].hint, "Zoom out. Key: -. The smallest zoom is 12.5%.");
+    assert.equal(CONTROL_HINTS["zoom-in"].hint, "Zoom in. Key: +. The largest zoom is 800%.");
+    assert.match(undoHint(true), /one history of 200 steps\.$/);
+    assert.match(cloneHint(null), /A level holds 256 pedestrians, 64 vehicles and 400 objects\.$/);
+    assert.match(CONTROL_HINTS["tile-palette-canvas"].hint, /The game has 256 tiles and no free number/);
+    assert.ok(listHintTexts(FACTS).includes("Arrow keys: move the selected entity 32 units along a tile axis. With Shift: one whole tile."));
+    assert.ok(listHintTexts(FACTS).includes("Undo keeps 200 steps."));
+  });
+
+  it("name the tile that Erase writes and the transparent tiles of the loaded tile set", () => {
+    assert.equal(
+      TOOL_HINTS.erase,
+      "Replace the tile under the pointer with tile 0. Drag to erase more tiles. Key: E. 5 tiles are transparent: 0, 1, 2, 3, 4. It is not known which one the game uses as empty."
+    );
+    assert.equal(
+      createToolHints({ eraseTile: 3, transparentTiles: [3] }).erase,
+      "Replace the tile under the pointer with tile 3. Drag to erase more tiles. Key: E. Tile 3 is the only transparent tile."
+    );
+    assert.equal(
+      createToolHints({ eraseTile: null, transparentTiles: [] }).erase,
+      "This tile set has no transparent tile, so Erase changes nothing. Key: E."
+    );
+  });
+});
+
 describe("the wording of the hints", () => {
   const FORBIDDEN = /\b(should|may|might|would|could|please|simply|easily|powerful)\b|[;\u2014\u2013]/i;
 
   it("uses plain sentences: no should, may or might, no semicolon, no dash, and a full stop at the end", () => {
-    const texts = listHintTexts();
+    const texts = listHintTexts(FACTS);
     const bad = texts.filter((text) => FORBIDDEN.test(text) || !text.endsWith("."));
 
     assert.deepEqual(bad, []);
@@ -89,7 +119,7 @@ describe("the wording of the hints", () => {
   });
 
   it("keeps each sentence short", () => {
-    const sentences = listHintTexts().flatMap((text) => text.split(/(?<=\.)\s+/));
+    const sentences = listHintTexts(FACTS).flatMap((text) => text.split(/(?<=\.)\s+/));
     const long = sentences.filter((sentence) => sentence.split(" ").length > 24);
 
     assert.deepEqual(long, []);

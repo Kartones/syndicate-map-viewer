@@ -10,10 +10,9 @@ import {
   tableEntryAt,
   vehicleAt,
   writeUint16,
-} from "../../parsers/game-test-support.js";
+} from "../../test-support/game-level.js";
 import {
   describeLock,
-  dragOffset,
   findEntity,
   formatLock,
   isSameRef,
@@ -24,26 +23,6 @@ import {
   planDelete,
   planMove,
 } from "./entity-tools.js";
-
-describe("dragOffset", () => {
-  it("turns one tile step on the screen (32 right, 16 down) into 256 units of tileI", () => {
-    assert.deepEqual(dragOffset({ x: 32, y: -16 }), { tileI: 256, tileJ: 0 });
-  });
-
-  it("turns 32 left, 16 down into 256 units of tileJ", () => {
-    assert.deepEqual(dragOffset({ x: -32, y: -16 }), { tileI: 0, tileJ: 256 });
-  });
-
-  it("turns a move to the right into more tileI and less tileJ, and a move up into less of both", () => {
-    assert.deepEqual(dragOffset({ x: 8, y: 0 }), { tileI: 32, tileJ: -32 });
-    assert.deepEqual(dragOffset({ x: 0, y: 16 }), { tileI: -128, tileJ: -128 });
-  });
-
-  it("gives whole units", () => {
-    assert.deepEqual(dragOffset({ x: 0.3, y: 0 }), { tileI: 1, tileJ: -1 });
-    assert.deepEqual(dragOffset({ x: 0, y: 0 }), { tileI: 0, tileJ: 0 });
-  });
-});
 
 describe("offsetPosition", () => {
   it("adds the given offsets to the position of the entity and keeps the others", () => {

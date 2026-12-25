@@ -1,23 +1,8 @@
 import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "../../parsers/game-edit.js";
 import { countSlots } from "../../parsers/game-links.js";
-import { ENTITY_UNITS_PER_TILE, TILE_STEP_X, TILE_STEP_Y } from "../constants.js";
+import { ENTITY_UNITS_PER_TILE } from "../constants.js";
 
-const UNITS_PER_PIXEL_X = ENTITY_UNITS_PER_TILE / TILE_STEP_X;
-const UNITS_PER_PIXEL_Y = ENTITY_UNITS_PER_TILE / TILE_STEP_Y;
 const CAN_EDIT = "can move and be deleted";
-
-/*
-  Inverse of the projection of web/entity-instances.js for a move at a constant altitude:
-  screen x = (tileI - tileJ) / 8 and screen y = (tileI + tileJ) / 16, with y down.
-  worldDelta is in source pixels with y up. Returns the offsets of tileI and tileJ in whole units.
-*/
-export const dragOffset = (worldDelta) => {
-  const alongX = worldDelta.x * UNITS_PER_PIXEL_X;
-  const alongY = -worldDelta.y * UNITS_PER_PIXEL_Y;
-
-  // + 0 turns the -0 of Math.round into 0
-  return { tileI: Math.round((alongY + alongX) / 2) + 0, tileJ: Math.round((alongY - alongX) / 2) + 0 };
-};
 
 export const offsetPosition = (entity, { tileI = 0, tileJ = 0, tileK = 0 }) => ({
   tileI: entity.tileI + tileI,

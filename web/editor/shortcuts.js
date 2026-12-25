@@ -1,3 +1,4 @@
+import { ENTITY_NUDGE_STEP, ENTITY_UNITS_PER_LEVEL, ENTITY_UNITS_PER_TILE } from "../constants.js";
 import { TOOLS } from "./tools.js";
 
 export const ACTION_TOOL = "tool";
@@ -13,10 +14,6 @@ export const ACTION_ENTITY_DELETE = "entity-delete";
 export const ACTION_ENTITY_CLONE = "entity-clone";
 export const ACTION_SELECTION_CLEAR = "selection-clear";
 
-// Entity units: 256 for one tile, 128 for one altitude level
-const NUDGE_STEP = 32;
-const TILE_STEP = 256;
-const LEVEL_STEP = 128;
 
 // An arrow key moves the selected entity along a tile axis, which is a diagonal of the screen
 const NUDGE_DIRECTIONS = new Map([
@@ -27,8 +24,8 @@ const NUDGE_DIRECTIONS = new Map([
 ]);
 
 const PLAIN_ACTIONS = new Map([
-  ["pageup", { type: ACTION_ENTITY_RAISE, tileK: LEVEL_STEP }],
-  ["pagedown", { type: ACTION_ENTITY_RAISE, tileK: -LEVEL_STEP }],
+  ["pageup", { type: ACTION_ENTITY_RAISE, tileK: ENTITY_UNITS_PER_LEVEL }],
+  ["pagedown", { type: ACTION_ENTITY_RAISE, tileK: -ENTITY_UNITS_PER_LEVEL }],
   ["delete", { type: ACTION_ENTITY_DELETE }],
   ["backspace", { type: ACTION_ENTITY_DELETE }],
   ["escape", { type: ACTION_SELECTION_CLEAR }],
@@ -69,7 +66,7 @@ export const editorActionForKey = ({ key, ctrlKey, metaKey, shiftKey, altKey }) 
   const direction = isCommand ? undefined : NUDGE_DIRECTIONS.get(key.toLowerCase());
 
   if (direction !== undefined) {
-    return nudgeAction(direction, shiftKey ? TILE_STEP : NUDGE_STEP);
+    return nudgeAction(direction, shiftKey ? ENTITY_UNITS_PER_TILE : ENTITY_NUDGE_STEP);
   }
 
   return actionsFor(isCommand, shiftKey).get(key.toLowerCase()) ?? null;

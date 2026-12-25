@@ -36,6 +36,8 @@ export const ENTITY_DEPTH_BIAS = 0.75;
 // Entity coordinates: 256 units per tile for I (map x) and J (map z), 128 units per altitude level for K
 export const ENTITY_UNITS_PER_TILE = 256;
 export const ENTITY_UNITS_PER_LEVEL = 128;
+// The step of an arrow key for the selected entity, in entity units
+export const ENTITY_NUDGE_STEP = 32;
 export const ENTITY_ANCHOR_X = SUBTILE_WIDTH;
 export const ENTITY_ANCHOR_Y = 16;
 

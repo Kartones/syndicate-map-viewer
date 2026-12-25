@@ -1,4 +1,4 @@
-const DEFAULT_MAX_UNDO_STEPS = 200;
+export const MAX_UNDO_STEPS = 200;
 
 /*
   Undo history of immutable states. A state is compared by identity: the editor commits one state for each gesture.
@@ -6,7 +6,7 @@ const DEFAULT_MAX_UNDO_STEPS = 200;
 */
 export const createHistory = (state) => ({ past: [], present: state, future: [], saved: state });
 
-export const commit = (history, state, maxUndoSteps = DEFAULT_MAX_UNDO_STEPS) => {
+export const commit = (history, state, maxUndoSteps = MAX_UNDO_STEPS) => {
   if (state === history.present) {
     return history;
   }

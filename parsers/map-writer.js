@@ -1,11 +1,7 @@
 import { assert } from "../utils/assert.js";
 import { writeUint32LE } from "./binary.js";
+import { DWORD_SIZE, HEADER_SIZE, X_SIZE_OFFSET, Y_SIZE_OFFSET, Z_SIZE_OFFSET } from "./map-format.js";
 
-const DWORD_SIZE = 4;
-const X_SIZE_OFFSET = 0;
-const Z_SIZE_OFFSET = 4;
-const Y_SIZE_OFFSET = 8;
-const HEADER_SIZE = 12;
 const MAX_TILE_NUMBER = 255;
 const STACK_KEY_SEPARATOR = ",";
 

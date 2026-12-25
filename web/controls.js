@@ -1,13 +1,12 @@
-import { GESTURE_EDIT, GESTURE_PAN, gestureForPointer, zoomActionForKey } from "./view-state.js";
+import { isFormField } from "./form-fields.js";
+import { GESTURE_EDIT, GESTURE_PAN, zoomActionForKey } from "./view-state.js";
 
 const PANNING_CLASS = "panning";
 const WHEEL_THROTTLE_MS = 60;
 const ZOOM_IN = 1;
 const ZOOM_OUT = -1;
-const FORM_FIELD_SELECTOR = "select, input, textarea";
 const SPACE_KEY = " ";
-
-const isFormField = (event) => event.target.matches?.(FORM_FIELD_SELECTOR) ?? false;
+const BUTTON_SELECTOR = "button";
 
 const toPoint = (event) => ({ x: event.offsetX, y: event.offsetY });
 
@@ -34,13 +33,15 @@ const trackSpaceKey = () => {
   return () => isDown;
 };
 
-const attachPointer = (canvas, { onPan, isEditToolActive, onEditStart, onEditMove, onEditEnd, onHover }) => {
+const attachPointer = (canvas, { onPan, gestureFor, onEditStart, onEditMove, onEditEnd, onHover }) => {
   const isSpaceDown = trackSpaceKey();
   let gesture = null;
   let lastPosition = null;
 
   const handlePointerDown = (event) => {
-    gesture = gestureForPointer({ button: event.button, isSpaceDown: isSpaceDown(), isEditToolActive: isEditToolActive() });
+    const press = { button: event.button, isSpaceDown: isSpaceDown() };
+
+    gesture = gestureFor(press);
 
     if (gesture === null) {
       return;
@@ -52,7 +53,7 @@ const attachPointer = (canvas, { onPan, isEditToolActive, onEditStart, onEditMov
     canvas.focus();
 
     if (gesture === GESTURE_EDIT) {
-      return onEditStart(toPoint(event));
+      return onEditStart(toPoint(event), press);
     }
 
     canvas.classList.add(PANNING_CLASS);
@@ -124,16 +125,26 @@ const attachKeyboardZoom = (onZoomAction) => {
   window.addEventListener("keydown", handleKeyDown);
 };
 
+// A button that keeps the focus after a click would repeat its action at the next Enter or Space key
+const attachFocusReturn = (canvas) => {
+  document.addEventListener("click", (event) => {
+    if (event.target.closest?.(BUTTON_SELECTOR)) {
+      canvas.focus();
+    }
+  });
+};
+
 /*
   onPan(deltaX, deltaY) in CSS pixels, onWheelZoom(direction, pointer) with the pointer in canvas CSS pixels,
   onZoomAction(action) with one of the ZOOM_ACTION_* values of view-state.js.
-  A press of the main button with an edit tool active (isEditToolActive()) is an edit gesture and not a pan:
-  onEditStart(pointer), onEditMove(pointer), onEditEnd(). onHover(pointer) follows each move, with null when the
+  gestureFor({ button, isSpaceDown }) tells what a press starts: a pan, an edit gesture or nothing (view-state.js).
+  An edit gesture calls onEditStart(pointer, press), onEditMove(pointer), onEditEnd(). onHover(pointer) follows each move, with null when the
   pointer leaves the canvas.
 */
 export const attachControls = (canvas, { onWheelZoom, onZoomAction, onResize, ...pointerHandlers }) => {
   attachPointer(canvas, pointerHandlers);
   attachWheelZoom(canvas, onWheelZoom);
   attachKeyboardZoom(onZoomAction);
+  attachFocusReturn(canvas);
   window.addEventListener("resize", onResize);
 };

@@ -1,4 +1,5 @@
-import { TOOL_HINTS, cloneHint, deleteHint, redoHint, saveHint, undoHint } from "../hints.js";
+import { isFormField } from "../form-fields.js";
+import { cloneHint, deleteHint, redoHint, saveHint, undoHint } from "../hints.js";
 import { setHint } from "../hints-ui.js";
 import {
   ACTION_ENTITY_CLONE,
@@ -13,7 +14,6 @@ import {
 } from "./shortcuts.js";
 import { TOOLS } from "./tools.js";
 
-const TEXT_FIELD_SELECTOR = "select, input, textarea";
 const SELECTED_CLASS = "selected";
 const DIRTY_CLASS = "dirty";
 const UNSAVED_TEXT = "Unsaved changes";
@@ -41,13 +41,13 @@ const selectionInfo = document.querySelector("#selection-info");
 const editNotice = document.querySelector("#edit-notice");
 const kindToggles = document.querySelectorAll("[data-entity-kind]");
 
-const createToolButton = ({ id, label }) => {
+const createToolButton = (toolHints) => ({ id, label }) => {
   const button = document.createElement("button");
 
   button.type = "button";
   button.dataset.tool = id;
   button.textContent = label;
-  setHint(button, TOOL_HINTS[id]);
+  setHint(button, toolHints[id]);
 
   return button;
 };
@@ -61,14 +61,15 @@ const setButtonState = (button, isEnabled, hint) => {
 const isCommand = (event) => event.ctrlKey || event.metaKey;
 
 // A letter typed in a selector or a field belongs to that field. A command such as Ctrl + S always belongs to the editor.
-const isTypedInField = (event) => !isCommand(event) && (event.target.matches?.(TEXT_FIELD_SELECTOR) ?? false);
+const isTypedInField = (event) => !isCommand(event) && isFormField(event);
 
 /*
   The editor controls of the page. onAction(action) gets the actions of shortcuts.js, from the buttons and from the keys.
-  onKindToggle(kind, isShown) follows the entity kind checkboxes.
+  onKindToggle(kind, isShown) follows the entity kind checkboxes. The tool buttons come from the list of tools.js,
+  with the hints of toolHints (see createToolHints in hints.js).
 */
-export const createEditorUi = ({ onAction, onKindToggle }) => {
-  const buttons = TOOLS.map(createToolButton);
+export const createEditorUi = ({ toolHints, onAction, onKindToggle }) => {
+  const buttons = TOOLS.map(createToolButton(toolHints));
 
   toolButtons.replaceChildren(...buttons);
   buttons.forEach((button) =>

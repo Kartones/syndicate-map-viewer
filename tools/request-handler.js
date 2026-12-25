@@ -5,6 +5,7 @@ import { pipeline } from "node:stream/promises";
 
 import { DATA_FOLDER, EDITED_OUTPUT_FOLDER } from "../constants.js";
 import { EDITED_API_PREFIX, listEditedFiles, readBody, saveEditedFile } from "./edited-files.js";
+import { STATUS_METHOD_NOT_ALLOWED, STATUS_NOT_FOUND, STATUS_OK, STATUS_SERVER_ERROR } from "./http-status.js";
 import {
   getContentType,
   groupDataFiles,
@@ -19,10 +20,6 @@ const SAVE_METHOD = "PUT";
 const NO_BYTES = 0;
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
 const TEXT_CONTENT_TYPE = "text/plain; charset=utf-8";
-const STATUS_OK = 200;
-const STATUS_NOT_FOUND = 404;
-const STATUS_METHOD_NOT_ALLOWED = 405;
-const STATUS_SERVER_ERROR = 500;
 
 const send = (request, response, status, contentType, body) => {
   response.writeHead(status, {

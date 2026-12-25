@@ -1,3 +1,4 @@
+import { writeColor } from "./atlas-pixels.js";
 import { BYTES_PER_TEXEL, SPRITE_ATLAS_MAX_WIDTH } from "./constants.js";
 
 const byHeightDescending = (a, b) => b.size.height - a.size.height;
@@ -43,15 +44,6 @@ export const layoutSpriteAtlas = (composedFrames) => {
     height,
     rects: new Map(frameIndexes.map((frameIndex, index) => [frameIndex, rects[index]])),
   };
-};
-
-const writeColor = (data, texelIndex, rgba) => {
-  const start = texelIndex * BYTES_PER_TEXEL;
-
-  data[start] = rgba >>> 24;
-  data[start + 1] = (rgba >>> 16) & 0xff;
-  data[start + 2] = (rgba >>> 8) & 0xff;
-  data[start + 3] = rgba & 0xff;
 };
 
 const paintFrame = (data, atlasWidth, rect, frame, palette) => {

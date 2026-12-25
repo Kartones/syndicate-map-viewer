@@ -20,6 +20,7 @@ readers/    read a file from disk with node:fs, then call a parser
 parsers/    bytes in, data out, and data in, bytes out (map-writer.js). No node:fs, no DOM, no dependency
 entities/   data shapes and pixel decoding (tile, subtile, sprite, frame)
 constants.js, utils/assert.js
+test-support/ builders for the tests. The server does not serve this folder or a *.test.js file
 ```
 
 The split between `parsers/` and `readers/` is the main design decision. A parser is a pure function (a function that only uses its arguments and has no side effect). It receives a `Uint8Array` and returns data. For this reason the same parser runs in Node.js and in the browser. A reader is a small Node.js function that reads a file from the `data` folder and gives the bytes to a parser. The browser does not load the readers. It gets the bytes with `fetch` in `web/data-loader.js`.
@@ -70,7 +71,7 @@ The shader (the small program that runs on the graphics card) writes the palette
 
 ## The isometric projection
 
-The projection is the same as in `exporters/map-exporter.js`. A tile image is 64 x 48 pixels. A tile at column `x`, row `z` and altitude level `y` has its top left corner at this position, in pixels, with the vertical axis down:
+`web/projection.js` holds the projection of tiles and entities and its inverse. The modules that compute the quads, the picking code and the Entities tool use it. The projection is the same as in `exporters/map-exporter.js`. A tile image is 64 x 48 pixels. A tile at column `x`, row `z` and altitude level `y` has its top left corner at this position, in pixels, with the vertical axis down:
 
 ```
 screenX = (x - z) * 32 + zSize * 32
@@ -101,11 +102,13 @@ The map in memory is immutable (the code never changes it in place). `entities/m
 The editor has these parts, all in `web/editor/`:
 
 - `picking.js` finds the tile or the entity under the pointer. It inverts the projection. For each altitude level, at most 3 tiles have the point inside their image. The tile with the largest depth key that has an opaque pixel under the point wins, so a click goes through the transparent part of a tile.
-- `tools.js` holds the tools (Inspect, Paint, Stack, Erase, Eyedropper) as pure functions from a picked tile to an edit.
 - `history.js` holds the undo and redo lists. One gesture, for example one drag that paints many tiles, is one undo step. The history keeps 200 steps and knows if the map is different from the last saved map.
 - `stroke.js` computes the points between two pointer positions, so a fast drag does not leave gaps.
 - `hover-info.js`, `palette-grid.js` and `shortcuts.js` hold the text of the status bar, the layout of the tile palette and the keyboard keys.
-- `editor.js` is the controller that connects the tools, the history and the viewer. `editor-ui.js` and `tile-palette.js` hold the DOM code.
+- `editor-state.js` is a state machine with no DOM code. Its function `updateEditor(state, event, context)` receives an event as plain data, for example a press of the pointer or a key action, and returns the new state and the effects. An effect is a save, or the news that a save ended. The rules of the editor are here and have unit tests. For example, the state machine decides if a press of the pointer moves the view or edits, and it makes the `Escape` key close the help before it clears the selection.
+- `editor-view.js` describes what the page shows for a state: the highlight, the selection, the notices and the state of each button.
+- `editor.js` is a thin controller. It gives each event to the state machine, shows the result through the viewer and the DOM, and writes the files of a save. `editor-ui.js` and `tile-palette.js` hold the DOM code.
+- A tool is one module in `web/editor/tools/` made with `defineTool` (`tools/tool.js`), one entry in the list of `web/editor/tools.js` and one hint in `web/hints.js`. The button and the key of the tool come from its definition. `entity-actions.js` holds the edits of the selected entity from the keyboard.
 
 After an edit, the viewer computes the tile quads again in the next frame. The measured time is 1.5 ms for the largest map (26435 quads), in headless Chrome.
 
@@ -115,6 +118,7 @@ After an edit, the viewer computes the tile quads again in the next frame. The m
 
 The level in memory is the bytes of the `GAMExx.DAT` file. The editor derives the entities from these bytes after each edit. For this reason a save with no edit writes the original bytes, and each part of the file that the editor does not understand stays as it is.
 
+- `parsers/game-layout.js` describes the level file: the arrays, the offsets of the fields and the link fields. The parser, the link code and the edit code use it. `parsers/map-format.js` does the same for the header of a map file.
 - `parsers/game-links.js` reads the lists of entities. The level file has a table with one entry for each tile, and each entry names the first entity on that tile. The entities of one tile form a list through their next and previous links. The module also finds each field in the file that names an entity, and its function `validateLevelLinks` lists the places where the lists break the rules.
 - `parsers/game-edit.js` has `moveEntity` and `deleteEntity`. Each function returns new bytes. A move writes the new position. If the tile changes, the move also takes the entity out of the list of the old tile and puts it first in the list of the new tile. A delete takes the entity out of its list and writes zero to its slot.
 - `cloneEntity` in the same module copies each byte of a slot to the lowest free slot of the same array. Then it writes the position, sets the link fields and the script fields of the copy to 0, and puts the copy first in the list of its tile. A free slot is all zero, and no table entry and no next link names it.
@@ -124,7 +128,7 @@ A state of the undo history is the map together with the level bytes. One state 
 
 ## Hints and help
 
-`web/hints.js` holds the text of each hint and of the help panel in one place. `web/hints-ui.js` writes the hints to the `title` and `aria-label` attributes of the controls, and `web/help-panel.js` shows the help panel. A test reads `web/index.html` and fails when a button, a selector or a checkbox has no hint.
+`web/hints.js` holds the text of each hint and of the help panel in one place. `web/hints-ui.js` writes the hints to the `title` and `aria-label` attributes of the controls, and `web/help-panel.js` shows the help panel. The numbers in the hint texts come from the constants of the code and from the loaded tile set. A test reads `web/index.html` and fails when a button, a selector or a checkbox has no hint.
 
 ## View state and input
 
@@ -132,7 +136,7 @@ A state of the undo history is the map together with the level bytes. One state 
 
 ## Tests
 
-The command `pnpm test` runs the tests with the built-in Node.js test runner. The tests cover the parsers, the entities, the server path rules, the request handler and the pure logic in `web/`. The modules that need a browser (`web/main.js`, `web/viewer.js`, `web/map-renderer.js`, `web/controls.js`, `web/toolbar.js`, the `web/quad-*.js` files, `web/editor/editor.js`, `web/editor/editor-ui.js` and `web/editor/tile-palette.js`) have no unit test. They were checked with a headless Chrome session (a browser without a window) that loaded levels, used the zoom controls and the edit tools, saved a map, opened it again and saved screenshots.
+The command `pnpm test` runs the tests with the built-in Node.js test runner. The tests cover the parsers, the entities, the server path rules, the request handler and the pure logic in `web/`. The modules that need a browser (`web/main.js`, `web/viewer.js`, `web/map-renderer.js`, `web/controls.js`, `web/toolbar.js`, the `web/quad-*.js` files, `web/editor/editor.js`, `web/editor/editor-ui.js`, `web/editor/tile-palette.js`, `web/help-panel.js` and `web/hints-ui.js`) have no unit test. These modules hold no rule of the editor. They were checked with a headless Chrome session (a browser without a window) that loaded levels, used the zoom controls and the edit tools, saved a map, opened it again and saved screenshots.
 
 ## What an editor needs next
 

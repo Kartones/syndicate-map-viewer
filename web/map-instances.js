@@ -1,24 +1,9 @@
 import { TILE_HEIGHT, TILE_WIDTH } from "../constants.js";
-import {
-  ALTITUDE_STEP,
-  OFFSET_ITEM_SIZE,
-  ROW_DEPTH_WEIGHT,
-  TILE_STEP_X,
-  TILE_STEP_Y,
-} from "./constants.js";
+import { OFFSET_ITEM_SIZE, ROW_DEPTH_WEIGHT } from "./constants.js";
+import { projectTile } from "./projection.js";
 import { tileAtlasRect } from "./tile-atlas.js";
 
 const EMPTY_BOUNDS = Object.freeze({ minX: 0, maxX: 0, minY: 0, maxY: 0 });
-
-/*
-  Same projection as exporters/map-exporter.js, but with y pointing up.
-  The depth key is explained next to ROW_DEPTH_WEIGHT.
-*/
-const projectTile = (map, x, y, z) => [
-  (x - z) * TILE_STEP_X + map.zSize * TILE_STEP_X,
-  y * ALTITUDE_STEP - (x + z) * TILE_STEP_Y,
-  (x + z) * ROW_DEPTH_WEIGHT + y,
-];
 
 const collectVisibleTiles = (map, emptyTiles, maxLevel) => {
   const offsets = [];

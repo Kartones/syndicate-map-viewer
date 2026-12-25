@@ -1,56 +1,28 @@
-import { GAME_LAYOUT } from "./game-parser.js";
+import {
+  ENTITY_ARRAYS,
+  LINK_BASE,
+  LINK_FIELDS,
+  LINK_SIZE,
+  NEXT_OFFSET,
+  NO_LINK,
+  OBJECTIVES,
+  PREV_OFFSET,
+  SCENARIOS,
+  TABLE_OFFSET,
+  TABLE_SIDE,
+  TILE_I_OFFSET,
+  TILE_J_OFFSET,
+  TYPE_OFFSET,
+  UNITS_PER_TILE_SHIFT,
+  UNUSED_TYPE,
+  arrayOfKind,
+} from "./game-layout.js";
 
 /*
-  The links between the entities of a GAMExx.DAT file.
-  A link is a number of 2 bytes: a file offset minus 32774, with 0 for "no link".
-  The table at offset 6 has 128 x 128 links, one for each tile: the first entity of the list of that tile.
+  The links between the entities of a GAMExx.DAT file (see game-layout.js).
+  The table has one link for each tile: the first entity of the list of that tile.
   An entity starts with the link to the next entity of its tile and the link to the previous one.
 */
-const LINK_BASE = 32774;
-const NO_LINK = 0;
-const TABLE_OFFSET = 6;
-const TABLE_SIDE = 128;
-const LINK_SIZE = 2;
-const UNITS_PER_TILE_SHIFT = 8;
-
-const NEXT_OFFSET = 0;
-const PREV_OFFSET = 2;
-const TILE_I_OFFSET = 4;
-const TILE_J_OFFSET = 6;
-const TYPE_OFFSET = 24;
-const UNUSED_TYPE = 0;
-
-const SCENARIOS = Object.freeze({ offset: 97128, count: 2048, entrySize: 8, linkOffset: 2 });
-const OBJECTIVES = Object.freeze({ offset: 113974, count: 10, entrySize: 14, linkOffset: 2 });
-
-const ENTITY_ARRAYS = Object.freeze([
-  Object.freeze({ kind: "pedestrian", ...GAME_LAYOUT.pedestrians }),
-  Object.freeze({ kind: "vehicle", ...GAME_LAYOUT.vehicles }),
-  Object.freeze({ kind: "object", ...GAME_LAYOUT.objects }),
-  Object.freeze({ kind: "weapon", ...GAME_LAYOUT.weapons }),
-]);
-
-/*
-  The fields of an entity that hold a link to a different entity, as [offset in the slot, name].
-  The names come from the libsyndicate documentation. "link 34", "link 42" and "link 32" have no name there:
-  in the game files they are 0 or the offset of a slot, so they are links too.
-*/
-const LINK_FIELDS = Object.freeze({
-  pedestrian: [
-    [22, "last enemy"],
-    [32, "persuader"],
-    [34, "link 34"],
-    [36, "vehicle"],
-    [42, "link 42"],
-    [44, "target vehicle"],
-    [58, "equipment"],
-    [68, "current weapon"],
-  ],
-  vehicle: [[22, "last enemy"], [28, "passenger"], [32, "link 32"]],
-  object: [[22, "link 22"]],
-  weapon: [[22, "link 22"], [28, "next in inventory"], [30, "previous in inventory"], [32, "owner"]],
-});
-
 // The offsets of the link fields of each kind
 export const LINK_FIELD_OFFSETS = Object.freeze(
   Object.fromEntries(Object.entries(LINK_FIELDS).map(([kind, fields]) => [kind, fields.map(([fieldOffset]) => fieldOffset)]))
@@ -81,8 +53,6 @@ export const readLink = (bytes, offset) => {
 
 export const writeLink = (bytes, offset, targetOffset) =>
   writeUint16(bytes, offset, targetOffset === NO_LINK ? NO_LINK : targetOffset - LINK_BASE);
-
-const arrayOfKind = (kind) => ENTITY_ARRAYS.find((array) => array.kind === kind);
 
 export const entitySize = (kind) => arrayOfKind(kind).entrySize;
 

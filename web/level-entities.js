@@ -15,10 +15,19 @@ export const listPlacedEntities = (game) => [
   ...game.weapons.filter(isOnTheMap),
 ];
 
+const entitiesByLevel = new WeakMap();
+
 /*
-  The placed entities of the bytes of a level file
+  The placed entities of the bytes of a level file. The editor treats level bytes as immutable, so the list of a
+  byte array is parsed one time.
 */
-export const listLevelEntities = (levelBytes) => listPlacedEntities(parseGame(levelBytes));
+export const listLevelEntities = (levelBytes) => {
+  if (!entitiesByLevel.has(levelBytes)) {
+    entitiesByLevel.set(levelBytes, listPlacedEntities(parseGame(levelBytes)));
+  }
+
+  return entitiesByLevel.get(levelBytes);
+};
 
 /*
   Returns a Map of frame index -> composed frame, for the frames of the entities that have an image

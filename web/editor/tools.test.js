@@ -10,11 +10,11 @@ import {
   TOOL_PAINT,
   TOOL_STACK,
   applyTool,
-  findEraseTile,
   highlightFor,
   isDragTool,
   isEditTool,
 } from "./tools.js";
+import { findEraseTile } from "./tools/tile-tools.js";
 
 // One column with 3 levels
 const buildMap = () => new TileMap(1, 3, 1, [[10, 11, 12]]);

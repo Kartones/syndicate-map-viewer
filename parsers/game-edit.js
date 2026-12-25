@@ -1,5 +1,20 @@
 import { assert } from "../utils/assert.js";
 import {
+  KIND_PEDESTRIAN,
+  KIND_VEHICLE,
+  KIND_WEAPON,
+  NO_LINK,
+  OWNER_LINK,
+  PASSENGER_LINK,
+  PEDESTRIAN_SCRIPT_FIELDS,
+  TILE_I_OFFSET,
+  TILE_J_OFFSET,
+  TILE_K_OFFSET,
+  UNITS_PER_LEVEL,
+  UNITS_PER_TILE,
+  VEHICLE_LINK,
+} from "./game-layout.js";
+import {
   LINK_FIELD_OFFSETS,
   countListLinksTo,
   countSlots,
@@ -24,26 +39,6 @@ import {
   writePrev,
   writeUint16,
 } from "./game-links.js";
-
-const NO_LINK = 0;
-const TILE_I_OFFSET = 4;
-const TILE_J_OFFSET = 6;
-const TILE_K_OFFSET = 8;
-const UNITS_PER_TILE = 256;
-const UNITS_PER_LEVEL = 128;
-const KIND_PEDESTRIAN = "pedestrian";
-const KIND_VEHICLE = "vehicle";
-const KIND_WEAPON = "weapon";
-const OWNER_LINK = "owner";
-
-/*
-  Fields of a pedestrian that hold its script, from the libsyndicate documentation: the two scenario offsets (+38, +40)
-  and two of the three "go to" fields (+46, +50). Each one is 0 in all the 5930 pedestrians of the game files that
-  have no link and no scenario. The third "go to" field (+48) is not 0 in 600 of them, so a clone keeps its value.
-*/
-const PEDESTRIAN_SCRIPT_FIELDS = Object.freeze([38, 40, 46, 50]);
-const VEHICLE_LINK = "vehicle";
-const PASSENGER_LINK = "passenger";
 
 const REASON_UNUSED = "the slot is not in use";
 const REASON_NOT_IN_LIST = "it is not in the entity list of its tile";

@@ -4,9 +4,10 @@ import { parsePalette } from "../parsers/palette-parser.js";
 import { parseTiles } from "../parsers/tile-parser.js";
 import { TILES_FILE_NAME, TILE_TYPES_FILE_NAME } from "./constants.js";
 import { fetchDataFile, fetchEditedFile, fetchFileList, saveEditedFile } from "./data-loader.js";
-import { createEditor } from "./editor/editor.js";
+import { createEditor, createEditorContext } from "./editor/editor.js";
 import { createEditorUi } from "./editor/editor-ui.js";
 import { createHelpPanel } from "./help-panel.js";
+import { createToolHints } from "./hints.js";
 import { applyControlHints } from "./hints-ui.js";
 import { createTilePalette } from "./editor/tile-palette.js";
 import { createLatestOnly } from "./latest-only.js";
@@ -114,8 +115,16 @@ const warnAboutUnsavedChanges = (event) => {
 };
 
 const createEditorParts = (tiles, tileTypes) => {
+  const context = createEditorContext(tiles);
+  const toolHints = createToolHints(context);
   const tilePalette = createTilePalette({ onSelect: (tileNumber) => app.editor.selectTile(tileNumber) });
+  const helpPanel = createHelpPanel({
+    toolHints,
+    onToggle: () => app.editor.toggleHelp(),
+    onClose: () => app.editor.closeHelp(),
+  });
   const ui = createEditorUi({
+    toolHints,
     onAction: (action) => app.editor.handleAction(action),
     onKindToggle: (kind, isShown) => app.editor.setKindShown(kind, isShown),
   });
@@ -128,7 +137,8 @@ const createEditorParts = (tiles, tileTypes) => {
     viewer: app.viewer,
     ui,
     tilePalette,
-    tiles,
+    helpPanel,
+    context,
     tileTypes,
     saveFile: saveEditedFile,
     onSaved: (names) => handleSaved(names).catch(showError),
@@ -138,7 +148,6 @@ const createEditorParts = (tiles, tileTypes) => {
 
 const start = async () => {
   applyControlHints();
-  createHelpPanel();
   app.toolbar = createToolbar({
     onMapChange: () => changeScene(clearLevelOfOtherMap),
     onPaletteChange: () => showPalette().catch(showError),

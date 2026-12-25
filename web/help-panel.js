@@ -1,7 +1,5 @@
 import { TOOLS } from "./editor/tools.js";
-import { HELP_SECTIONS, HELP_TOOLS_TITLE, TOOL_HINTS } from "./hints.js";
-
-const ESCAPE_KEY = "Escape";
+import { HELP_SECTIONS, HELP_TOOLS_TITLE } from "./hints.js";
 
 const panel = document.querySelector("#help-panel");
 const content = document.querySelector("#help-content");
@@ -24,33 +22,21 @@ const createSection = ({ title, lines }) => {
   return [createElement("h2", title), list];
 };
 
-const toolsSection = () => ({
+const toolsSection = (toolHints) => ({
   title: HELP_TOOLS_TITLE,
-  lines: TOOLS.map(({ id, label }) => `${label}: ${TOOL_HINTS[id]}`),
+  lines: TOOLS.map(({ id, label }) => `${label}: ${toolHints[id]}`),
 });
 
 /*
-  The help panel with the tools, the keys and the limits, from the texts of hints.js. It is closed at the start.
-  The "?" button opens and closes it, and the Escape key closes it.
+  The help panel with the tools, the keys and the limits, from the texts of hints.js.
+  The editor decides when it is open: onToggle() follows the "?" button and onClose() the Close button.
 */
-export const createHelpPanel = () => {
-  const setOpen = (isOpen) => {
-    panel.hidden = !isOpen;
+export const createHelpPanel = ({ toolHints, onToggle, onClose }) => {
+  content.replaceChildren(...[toolsSection(toolHints), ...HELP_SECTIONS].flatMap(createSection));
+  openButton.addEventListener("click", onToggle);
+  closeButton.addEventListener("click", onClose);
+
+  return {
+    setOpen: (isOpen) => { panel.hidden = !isOpen; },
   };
-
-  // In the capture phase: Escape closes the open help and does nothing more, such as a change of the selection
-  const handleKeyDown = (event) => {
-    if (event.key !== ESCAPE_KEY || panel.hidden) {
-      return;
-    }
-
-    event.stopImmediatePropagation();
-    event.preventDefault();
-    setOpen(false);
-  };
-
-  content.replaceChildren(...[toolsSection(), ...HELP_SECTIONS].flatMap(createSection));
-  openButton.addEventListener("click", () => setOpen(panel.hidden));
-  closeButton.addEventListener("click", () => setOpen(false));
-  window.addEventListener("keydown", handleKeyDown, { capture: true });
 };

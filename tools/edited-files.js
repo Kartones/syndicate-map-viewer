@@ -3,6 +3,8 @@ import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { EDITED_OUTPUT_FOLDER } from "../constants.js";
+import { GAME_FILE_BYTES } from "../parsers/game-layout.js";
+import { STATUS_BAD_REQUEST, STATUS_FORBIDDEN, STATUS_NOT_FOUND, STATUS_OK, STATUS_TOO_LARGE, STATUS_UNSUPPORTED_TYPE } from "./http-status.js";
 import { isEditedGameFileName, resolveEditedFileName } from "./static-paths.js";
 
 export const EDITED_API_PREFIX = "/api/edited/";
@@ -13,17 +15,9 @@ const ORIGIN_SCHEME = "http://";
 
 // The larger of the two file formats: the largest map of the game sizes, with no shared stack: header + 128 x 96 offsets of 4 bytes + 128 x 96 stacks of 12 levels
 const MAX_SAVE_BYTES = 12 + 128 * 96 * 4 + 128 * 96 * 12;
-// A level file is a memory image with a fixed size
-const GAME_FILE_BYTES = 116010;
 const MAX_DISCARDED_BYTES = 8 * 1024 * 1024;
 const NO_BYTES = 0;
 
-const STATUS_OK = 200;
-const STATUS_BAD_REQUEST = 400;
-const STATUS_FORBIDDEN = 403;
-const STATUS_NOT_FOUND = 404;
-const STATUS_TOO_LARGE = 413;
-const STATUS_UNSUPPORTED_TYPE = 415;
 
 const reject = (status, message) => ({ status, message });
 

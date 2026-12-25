@@ -118,6 +118,13 @@ body:not([data-tool="inspect"]) #viewport {
   font-variant-numeric: tabular-nums;
 }
 
+/* The status bars end before the tile palette (256 pixels wide, with its padding and margins), and a long text wraps */
+#status-bars .bar {
+  display: block;
+  max-width: calc(100vw - 324px);
+  box-sizing: border-box;
+}
+
 #selection-info {
   color: #ff9cec;
   font-variant-numeric: tabular-nums;

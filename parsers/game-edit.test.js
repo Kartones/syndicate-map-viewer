@@ -14,7 +14,7 @@ import {
   vehicleAt,
   weaponAt,
   writeUint16,
-} from "./game-test-support.js";
+} from "../test-support/game-level.js";
 
 const PED = 1;
 const VEHICLE = 2;

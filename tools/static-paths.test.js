@@ -50,6 +50,23 @@ describe("resolveRequestPath", () => {
     });
   });
 
+  it("rejects the test files of the allow-listed folders, and the test support folder", () => {
+    const testPaths = [
+      "/web/view-state.test.js",
+      "/web/editor/history.test.js",
+      "/parsers/map-parser.test.js",
+      "/entities/sprite.test.js",
+      "/web/x.TEST.JS",
+      "/test-support/game-level.js",
+    ];
+
+    testPaths.forEach((urlPath) => {
+      assert.equal(resolveRequestPath(urlPath), null, urlPath);
+    });
+    assert.equal(resolveRequestPath("/web/editor/history.js"), "web/editor/history.js");
+    assert.equal(resolveRequestPath("/web/latest.js"), "web/latest.js");
+  });
+
   it("rejects path traversal, plain or encoded", () => {
     const traversalPaths = [
       "/../package.json",

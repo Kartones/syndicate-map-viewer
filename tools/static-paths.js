@@ -11,6 +11,7 @@ const ALLOWED_FOLDERS = [
   "/data/",
 ];
 const HIDDEN_SEGMENT_PREFIX = ".";
+const TEST_FILE_SUFFIX = ".test.js";
 const FORBIDDEN_CHARACTERS = /[\\\0]/;
 
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
@@ -52,9 +53,12 @@ const isLexicallySafe = (path) => {
   return !segments.some(isForbiddenSegment);
 };
 
+// The page never loads a test file
+const isTestFile = (path) => path.toLowerCase().endsWith(TEST_FILE_SUFFIX);
+
 const isAllowed = (path) =>
   ALLOWED_FILES.includes(path) ||
-  ALLOWED_FOLDERS.some((folder) => path.startsWith(folder));
+  (ALLOWED_FOLDERS.some((folder) => path.startsWith(folder)) && !isTestFile(path));
 
 /*
   Returns the file path relative to the repository root, or null when the request must be rejected.
