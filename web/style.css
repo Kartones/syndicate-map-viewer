@@ -1,0 +1,536 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+
+/*
+  The page is a grid over the map, and the space at the right is for the tile palette:
+
+    bars    bars    bars
+    panels  report  report
+    panels  .       minimap
+    status  status  minimap
+
+  The first row has the height of the bars, so a bar that wraps moves the rows below it. The last row has no intrinsic
+  maximum, so the third row takes the height that the minimap needs above the status bars.
+*/
+body {
+  --edge: 8px;
+  --palette-room: 300px;
+
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(min-content, 0);
+  grid-template-columns: minmax(0, 372px) minmax(0, 1fr) auto;
+  gap: 5px 8px;
+  box-sizing: border-box;
+  padding: var(--edge) var(--palette-room) var(--edge) var(--edge);
+}
+
+#viewport {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  cursor: grab;
+  touch-action: none;
+  image-rendering: pixelated;
+  outline: none;
+}
+
+/* The parts of the page are in front of the map, and the gaps between the bars let the pointer reach it */
+#viewport ~ * {
+  z-index: 1;
+}
+
+#bars,
+#side-panels,
+#status-bars {
+  pointer-events: none;
+}
+
+body:not([data-tool="inspect"]) #viewport {
+  cursor: crosshair;
+}
+
+#viewport.panning {
+  cursor: grabbing;
+}
+
+.bar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.85);
+  color: #ddd;
+  font: 13px/1.2 system-ui, sans-serif;
+  pointer-events: auto;
+}
+
+#bars {
+  grid-area: 1 / 1 / 2 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+#bars .bar {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+#bars label {
+  white-space: nowrap;
+}
+
+#bars select,
+#bars input {
+  max-width: 100%;
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+#zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+#status {
+  color: #f66;
+}
+
+#tool-buttons button.selected {
+  background: #ff40d9;
+  border-color: #ff40d9;
+  color: #000;
+}
+
+#save-status {
+  min-width: 110px;
+  color: #8c8;
+}
+
+#save-status.dirty {
+  color: #fc6;
+}
+
+#level-label {
+  min-width: 120px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+#tile-palette {
+  position: fixed;
+  top: var(--edge);
+  right: var(--edge);
+  bottom: 44px;
+  box-sizing: border-box;
+  max-width: calc(var(--palette-room) - var(--edge) - 1px);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+#tile-palette-scroll {
+  overflow: auto;
+  min-height: 0;
+}
+
+#tile-palette-canvas {
+  display: block;
+  cursor: pointer;
+}
+
+/* The minimum height is for the three status bars, so the panels keep their height when a status text appears */
+#status-bars {
+  grid-area: 4 / 1 / 5 / 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 107px;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+#hover-info {
+  min-width: 320px;
+  min-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The status bars end before the minimap. A long text wraps. */
+#status-bars .bar {
+  display: block;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#minimap {
+  grid-area: 3 / 3 / 5 / 4;
+  align-self: end;
+  display: block;
+}
+
+#minimap summary {
+  cursor: pointer;
+  color: #ff9cec;
+}
+
+#minimap-canvas {
+  display: block;
+  margin-top: 6px;
+  cursor: crosshair;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+/* The report is next to the side panels and ends above the minimap */
+#check-panel {
+  grid-area: 2 / 2 / 3 / 4;
+  align-self: start;
+  box-sizing: border-box;
+  width: 440px;
+  max-width: 100%;
+  max-height: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.9);
+}
+
+#check-panel[hidden] {
+  display: none;
+}
+
+#check-lines {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+#check-lines li {
+  margin: 3px 0;
+}
+
+#check-lines li.error {
+  color: #f66;
+}
+
+#check-lines li.warning {
+  color: #fc6;
+}
+
+#check-lines button {
+  text-align: left;
+}
+
+#go-to {
+  width: 150px;
+}
+
+#selection-info {
+  color: #ff9cec;
+  font-variant-numeric: tabular-nums;
+}
+
+#edit-notice {
+  color: #f66;
+}
+
+#selection-info:empty,
+#edit-notice:empty {
+  display: none;
+}
+
+/* The help covers the panels and the report, and ends before the minimap */
+#help-panel {
+  grid-area: 2 / 1 / 4 / 3;
+  align-self: start;
+  box-sizing: border-box;
+  max-width: 640px;
+  max-height: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.9);
+}
+
+#help-panel[hidden] {
+  display: none;
+}
+
+#help-content h2 {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  color: #ff9cec;
+}
+
+#help-content ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+#help-content li {
+  margin: 2px 0;
+}
+
+/*
+  The panels are under the three bars and end above the status bars. A row of tabs selects the one panel that
+  shows, and that panel scrolls inside the column.
+*/
+#side-panels {
+  grid-area: 2 / 1 / 4 / 2;
+  align-self: start;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#side-panels[hidden] {
+  display: none;
+}
+
+#panel-tabs {
+  flex: none;
+  flex-wrap: wrap;
+  gap: 3px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.9);
+}
+
+#panel-tabs button {
+  padding: 1px 3px;
+  font-size: 12px;
+}
+
+#panel-tabs button.selected {
+  background: #ff40d9;
+  border-color: #ff40d9;
+  color: #000;
+}
+
+.panel {
+  display: block;
+  flex: 0 1 auto;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.9);
+  scrollbar-width: thin;
+  scrollbar-color: #666 transparent;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.panel-title {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.panel-note {
+  margin-top: 4px;
+  color: #aaa;
+}
+
+.panel-note:empty {
+  display: none;
+}
+
+.panel-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.panel-row[hidden],
+#entity-body[hidden] {
+  display: none;
+}
+
+.panel input[type="number"] {
+  width: 64px;
+}
+
+.panel dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 6px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel dt {
+  color: #aaa;
+}
+
+.panel dd {
+  margin: 0;
+}
+
+.panel ul,
+.panel ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.panel li {
+  margin: 3px 0;
+}
+
+.panel li button {
+  margin-left: 4px;
+}
+
+#direction-buttons button.selected {
+  background: #ff40d9;
+  border-color: #ff40d9;
+  color: #000;
+}
+
+/* A panel that is plain data (panel-form-ui.js): sections with a list of items and rows of controls */
+.panel-warning {
+  margin-top: 4px;
+  color: #fc6;
+}
+
+.form-section {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px solid #444;
+}
+
+.form-section:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.panel ul.form-items {
+  padding-left: 0;
+  list-style: none;
+}
+
+.form-items li {
+  margin: 6px 0;
+}
+
+.form-items li.current > span,
+.form-items li.current > .item-target {
+  color: #ffe633;
+}
+
+.form-items li.danger > span,
+.form-items li.danger > .item-target {
+  color: #f66;
+}
+
+.form-items li.muted > span {
+  color: #888;
+}
+
+.panel li button.item-target {
+  margin-left: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #ddd;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+
+.panel input[type="text"] {
+  width: 96px;
+}
+
+.panel select {
+  max-width: 200px;
+}
+
+.panel .panel-row button {
+  margin-left: 0;
+  padding: 1px 5px;
+}
+
+/*
+  A small window has no room for the grid. The parts are then one column next to the tile palette, and the page scrolls.
+  The help and the check report are above the panels, so they show when they open.
+*/
+@media (max-width: 1023px), (max-height: 559px) {
+  html {
+    overflow-y: auto;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    height: auto;
+    overflow: visible;
+  }
+
+  #bars,
+  #side-panels,
+  #check-panel,
+  #help-panel,
+  #minimap,
+  #status-bars {
+    align-self: flex-start;
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+
+  #side-panels,
+  #check-panel,
+  #help-panel {
+    max-height: 60vh;
+  }
+
+  #side-panels {
+    order: 1;
+    width: 372px;
+  }
+
+  #minimap {
+    order: 2;
+    overflow-x: auto;
+  }
+
+  #status-bars {
+    order: 3;
+    min-height: 0;
+  }
+
+  #hover-info {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 699px) {
+  body {
+    --palette-room: 40vw;
+  }
+}

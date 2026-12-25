@@ -1,4 +1,4 @@
-import { readdirSync } from "fs";
+import { mkdirSync, readdirSync } from "fs";
 import { join } from "path";
 
 import { Jimp } from "jimp";
@@ -94,6 +94,8 @@ readdirSync(DATA_FOLDER)
   });
 
 const tiles = readTiles();
+
+mkdirSync(MAP_OUTPUT_FOLDER, { recursive: true });
 
 Promise.all(
   mapNames.map(
