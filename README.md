@@ -72,7 +72,7 @@ Put these files in the `data` folder: `HBLK01.DAT`, `HSPR-0.DAT`, `HSPR-0.TAB`, 
 
 - Level: select a `GAMExx.DAT` file. The editor loads the map that the level uses and draws the entities of the level. The level number and the map number can be different. For example, `GAME50.DAT` uses `MAP54.DAT`.
 - Map: select a `MAPxx.DAT` file to see and edit only its tiles. If you select a map that is not the map of the level, the editor closes the level.
-- Palette: select the `HPALxx.DAT` file that gives the colors. The palette that a level uses in the game is not known, so you select it.
+- Palette: select the `HPALxx.DAT` file that gives the colors. When you select a level, the editor selects the palette that the game uses: the palette number is the level number modulo 5, plus 1. The levels 90 to 99 use `HPAL01.DAT`. Level 50 has no palette file, so the palette stays. You can select a different palette, and no file saves the choice. A `palette` parameter in the address wins.
 
 The address accepts parameters that set the first view, for example `http://127.0.0.1:8080/?game=GAME02.DAT&palette=HPAL01.DAT&zoom=2`. The address also accepts `tool`, for example `?tool=fill`.
 
@@ -87,6 +87,7 @@ The address accepts parameters that set the first view, for example `http://127.
 - Go to: type a column and a row, such as `64,48`, and press `Enter`. A third number is the level. Type an entity, such as `pedestrian 8`, to select it and to show it.
 - Walkable: this checkbox tints the tiles where a pedestrian can stand. The rule comes from the libsyndicate documentation and is not verified in the game. In the game files, 95% of the pedestrians stand on such a tile. The checkbox needs `COL01.DAT`.
 - Animate: this checkbox plays the animation of each entity, with 250 ms for each frame. The speed of the game is not known. A click still uses the frame of the level file.
+- View limits: this checkbox draws the limits of the view position of the level on the map and on the minimap. The game does not scroll the view outside these limits. The visible area is larger than this rectangle by the size of the screen.
 
 ![The Walkable overlay with a level slice](doc/level-editor-walkable-screenshot.png)
 
@@ -108,7 +109,7 @@ A click goes through the transparent part of a tile and hits the tile behind it.
 Limits of tile editing:
 
 - The game has 256 tiles and all the numbers are in use. You cannot add a new tile image.
-- Five tiles are fully transparent (0 to 4). It is not known which one the game uses as empty space. Erase writes tile 0. To write a different one, select it and use Paint.
+- Five tiles are fully transparent (0 to 4), and the game treats them in different ways. Tile 0 has no floor, tile 3 is open air, and the game does not draw an entity that is in a tile 4, which is the inside of a building. Erase writes tile 0. To write a different one, select it and use Paint.
 - The size of a map is fixed: 128 columns, 96 rows and 12 levels for each map of the game.
 
 #### How to edit entities
@@ -138,7 +139,7 @@ Limits of entity editing:
 
 #### How to edit the level data
 
-The panels on the left show the objectives of the level, and the fields, the weapons and the script of the selected entity. Click the title of a panel to close it or to open it.
+The panels on the left show the objectives of the level, the fields, the weapons and the script of the selected entity, and the level information. Click the title of a panel to close it or to open it.
 
 - Direction: click one of the 8 direction buttons, or type a number from 0 to 255 for a full turn. A pedestrian turns its picture. A vehicle, an object and a weapon keep their picture, because no rule for their picture is known.
 - Health: type a number. The editor accepts only the range that the game files use: -13 to 20 for a pedestrian, -1 to 600 for a vehicle, -2 to 100 for an object, and 0 to 9999 for the ammunition of a weapon.
@@ -149,15 +150,16 @@ The panels on the left show the objectives of the level, and the fields, the wea
 Limits of the level data:
 
 - The editor cannot add or remove a step of a script or an objective.
-- The meaning of most step types is not known. The editor shows them with their number.
-- The names of the weapons, the objectives and the step types come from the libsyndicate documentation or from a deduction. They are not verified.
+- The names of the step types come from the code of the game. A script repeats from its first step.
+- Level info: this panel shows the setup of the computer players and the number of task records in use. It is closed at the start, and the editor does not change these values.
+- The names of the vehicles and of the groups come from FreeSynd. The names of the weapons and the objectives in the panels come from the libsyndicate documentation. The entity panel also shows the name of the subtype of a vehicle or an object.
 - No change was tested in the game.
 
 #### Undo and save
 
 - Undo: `Ctrl` or `Cmd` + `Z`. Redo: `Ctrl` or `Cmd` + `Shift` + `Z`, or `Ctrl` + `Y`. Tile changes and entity changes are in one history of 200 steps. One drag is one step.
 - Save: the Save button, or `Ctrl` or `Cmd` + `S`. Save writes the files that have changes: the map to `output/edited/MAPxx.DAT` and the level to `output/edited/GAMExx.DAT`. With no change, it writes a copy of each loaded file.
-- Check: the Check button opens a report with the slot use of each kind and the problems of the level, for example an entity above the top of the map or a weapon that is not at the position of its owner. Click a line to select its entity. A save runs the check, and the report opens when it finds an error or a warning. The editor asks before it saves a level with a new broken link.
+- Check: the Check button opens a report with the slot use of each kind and the problems of the level, for example an entity above the top of the map or a weapon that is not at the position of its owner. Click a line to select its entity. The report warns when a pedestrian slot from 0 to 7 holds no agent, and it lists an agent in a slot above 63. A save runs the check, and the report opens when it finds an error or a warning. The editor asks before it saves a level with a new broken link.
 - The text "Unsaved changes" shows when the map or the level is different from the last saved state. The browser asks before it closes a page with changes that are not saved.
 
 After a save, the Map and Level selectors have a second entry for the file, for example `MAP01.DAT (edited)` and `GAME01.DAT (edited)`. A level uses the original of its map, unless the Map selector shows the edited copy of that map.

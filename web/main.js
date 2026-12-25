@@ -15,6 +15,7 @@ import { createToolHints } from "./hints.js";
 import { applyControlHints } from "./hints-ui.js";
 import { createTilePalette } from "./editor/tile-palette.js";
 import { createLatestOnly } from "./latest-only.js";
+import { planLevelPalette } from "./level-palette.js";
 import { averageTileColors } from "./minimap.js";
 import { createMinimap } from "./minimap-ui.js";
 import { editedSource, parseSource } from "./file-source.js";
@@ -25,6 +26,7 @@ import { parseViewParams } from "./view-state.js";
 import { createViewer } from "./viewer.js";
 
 const NO_STATUS = "";
+const NO_NOTICE = "";
 const NO_LEVEL = "";
 const DISCARD_QUESTION = "There are unsaved changes. Discard them?";
 
@@ -61,7 +63,8 @@ const showPalette = async () => {
   }
 };
 
-const showScene = async (viewParams) => {
+// notice is a text about the new scene for the notice bar of the editor
+const showScene = async (viewParams, notice = NO_NOTICE) => {
   const outcome = await runLatestScene(() => loadScene(app.toolbar.getSelection(), app.files.maps));
 
   if (!outcome.isLatest) {
@@ -71,7 +74,7 @@ const showScene = async (viewParams) => {
   app.toolbar.setMap(outcome.value.mapSource);
   app.toolbar.showStatus(NO_STATUS);
   app.viewer.setScene(outcome.value, viewParams);
-  app.editor.setScene(outcome.value);
+  app.editor.setScene(outcome.value, notice);
   app.shownSelection = app.toolbar.getSelection();
 };
 
@@ -79,15 +82,14 @@ const canLeaveScene = () => !app.editor.isDirty() || window.confirm(DISCARD_QUES
 
 /*
   A change of the Map or Level selector loads a different scene. With unsaved changes the user must confirm it,
-  and a refusal puts the selectors back.
+  and a refusal puts the selectors back. prepareSelection() returns the notice to show with the new scene.
 */
 const changeScene = (prepareSelection) => {
   if (!canLeaveScene()) {
     return app.toolbar.setSelection(app.shownSelection);
   }
 
-  prepareSelection();
-  showScene().catch(showError);
+  showScene(undefined, prepareSelection()).catch(showError);
 };
 
 // The level stays when the new map is the original or the edited copy of the map of the level
@@ -97,6 +99,32 @@ const clearLevelOfOtherMap = () => {
   if (name !== app.editor.getMapName()) {
     app.toolbar.clearLevel();
   }
+
+  return NO_NOTICE;
+};
+
+/*
+  Selects the palette that the game uses for the selected level (level-palette.js) and returns the notice about it.
+  The selector stays free: the user can select a different palette afterwards.
+*/
+const selectLevelPalette = () => {
+  const { level, palette } = app.toolbar.getSelection();
+  const plan = planLevelPalette(level, app.files.palettes, palette, app.shownSelection?.level ?? null);
+
+  app.toolbar.setPalette(plan.palette);
+
+  return plan.notice;
+};
+
+const followLevelPalette = () => {
+  const { palette } = app.toolbar.getSelection();
+  const notice = selectLevelPalette();
+
+  if (app.toolbar.getSelection().palette !== palette) {
+    showPalette().catch(showError);
+  }
+
+  return notice;
 };
 
 /*
@@ -189,7 +217,7 @@ const start = async () => {
   app.toolbar = createToolbar({
     onMapChange: () => changeScene(clearLevelOfOtherMap),
     onPaletteChange: () => showPalette().catch(showError),
-    onLevelChange: () => changeScene(() => {}),
+    onLevelChange: () => changeScene(followLevelPalette),
     onZoomAction: (action) => app.viewer?.applyZoomAction(action),
   });
 
@@ -202,11 +230,15 @@ const start = async () => {
 
   app.files = files;
   app.toolbar.setFiles(files, params);
+
+  // A palette that the address names wins over the palette of the level
+  const paletteNotice = files.palettes.includes(params.palette) ? NO_NOTICE : selectLevelPalette();
+
   createEditorParts(parseTiles(tilesBytes), tileTypes);
   selectToolOfAddress(params.tool);
   window.addEventListener("beforeunload", warnAboutUnsavedChanges);
 
-  await Promise.all([showPalette(), showScene(params)]);
+  await Promise.all([showPalette(), showScene(params, paletteNotice)]);
 };
 
 start().catch(showError);

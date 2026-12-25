@@ -119,6 +119,7 @@ describe("the editor state at the start", () => {
     assert.deepEqual(shown.entityActions, {
       cloneReason: "select an entity with the Entities tool first",
       deleteReason: "select an entity with the Entities tool first",
+      cloneNote: null,
     });
   });
 
@@ -585,6 +586,13 @@ describe("a new scene", () => {
     assert.equal(run(selected, [{ type: EVENT_SCENE, scene: buildScene() }]).state.selection, null);
   });
 
+  it("a new scene shows the notice that comes with it, and clears the notice of the scene before", () => {
+    const noticed = run(start(), [{ type: EVENT_SCENE, scene: buildScene(), notice: "The palette stays HPAL02.DAT." }]).state;
+
+    assert.equal(view(noticed).notice, "The palette stays HPAL02.DAT.");
+    assert.equal(view(run(noticed, [{ type: EVENT_SCENE, scene: buildScene() }]).state).notice, "");
+  });
+
   it("keeps the level slice for the same map file and shows each level for a different one", () => {
     const sliced = run(start(), [action("level-down")]).state;
 
@@ -626,7 +634,7 @@ describe("what the page shows", () => {
       shown.selectionInfo,
       "Selected: Vehicle slot 0 | tileI 384, tileJ 384, tileK 128 | frame 7 | subtype 0 | delete locked: scenario 0 points to it | vehicles 1/64"
     );
-    assert.deepEqual(shown.entityActions, { cloneReason: null, deleteReason: "scenario 0 points to it" });
+    assert.deepEqual(shown.entityActions, { cloneReason: null, deleteReason: "scenario 0 points to it", cloneNote: null });
     assert.deepEqual([shown.selectedEntity.kind, shown.selectedEntity.index], ["vehicle", 0]);
   });
 

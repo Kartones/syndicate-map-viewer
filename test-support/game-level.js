@@ -41,6 +41,17 @@ export const placeList = (bytes, column, row, offsets, types) => {
   return bytes;
 };
 
+/*
+  Writes the pedestrians of the given slots as the list of one tile and makes each one an agent: group 2 at +28.
+  The check of a level wants an agent in each of the slots 0 to 7.
+*/
+export const placeAgents = (bytes, column, row, slots) => {
+  placeList(bytes, column, row, slots.map(pedestrianAt), slots.map(() => 1));
+  slots.forEach((slot) => { bytes[pedestrianAt(slot) + 28] = 2; });
+
+  return bytes;
+};
+
 export const listChangedPositions = (before, after) =>
   before.keys().filter((position) => before[position] !== after[position]).toArray();
 

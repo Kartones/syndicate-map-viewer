@@ -16,6 +16,7 @@ import {
   listScripts,
   readScript,
   setWalkPoint,
+  stepCount,
   stepPosition,
   stepTypeName,
 } from "./game-scripts.js";
@@ -98,9 +99,57 @@ describe("the position of a step", () => {
 });
 
 describe("stepTypeName", () => {
-  it("names the types 1 and 2 as deductions, with the entity of a vehicle step, and no other type", () => {
-    assert.deepEqual(STEPS.map(stepTypeName), ["walk to point (deduced)", "use vehicle 1 (deduced)", "meaning not known"]);
-    assert.equal(stepTypeName({ type: 2, link: 0 }), "use vehicle (deduced)");
+  it("names the types 1, 2 and 8 from the game code, with the entity of a vehicle step", () => {
+    assert.deepEqual(STEPS.map(stepTypeName), [
+      "walk to a point",
+      "go to vehicle 1 and use it",
+      "wait until an agent is in the zone of 5 x 7 tiles from this point",
+    ]);
+    assert.equal(stepTypeName({ type: 2, link: 0 }), "go to a vehicle and use it");
+  });
+
+  it("names the types 3, 7, 9, 10 and 11, which have no target", () => {
+    assert.deepEqual([3, 7, 9, 10, 11].map((type) => stepTypeName({ type, link: 0 })), [
+      "leave the vehicle",
+      "the mission fails",
+      "walk around with no target",
+      "the train stops and waits, and pedestrians can get in",
+      "the mission succeeds at once",
+    ]);
+  });
+
+  it("names the entity of the types 4 and 6", () => {
+    assert.equal(stepTypeName({ type: 4, link: 56370 }), "wait until the pedestrian is on the tile of vehicle 1");
+    assert.equal(stepTypeName({ type: 4, link: 0 }), "wait until the pedestrian is on the tile of the linked entity");
+    assert.equal(stepTypeName({ type: 6, link: 32868 }), "go to pedestrian 1, by car if that pedestrian drives");
+    assert.equal(stepTypeName({ type: 6, link: 0 }), "go to the linked pedestrian, by car if that pedestrian drives");
+  });
+
+  it("shows the count of a step of type 5, which is the raw number of its link field, and says when it ends at once", () => {
+    assert.equal(stepTypeName({ type: 5, link: 32774 + 100 }), "wait for 100 game turns");
+    assert.equal(stepTypeName({ type: 5, link: 32774 + 500 }), "wait for 500 game turns");
+    assert.equal(stepTypeName({ type: 5, link: 32774 + 2000 }), "wait for 2000 game turns, which ends at once: the count is above 500");
+    assert.equal(stepTypeName({ type: 5, link: 0 }), "wait for 0 game turns");
+  });
+
+  it("says that the game has no handler for a type outside 1 to 11", () => {
+    assert.deepEqual([0, 12, 16].map((type) => stepTypeName({ type, link: 0 })), [
+      "no handler in the game code",
+      "no handler in the game code",
+      "no handler in the game code",
+    ]);
+  });
+});
+
+describe("stepCount", () => {
+  it("reads the count from the link field of a step, at entry offset + 2", () => {
+    const bytes = buildEmptyLevel();
+    writeScriptStep(bytes, 4, { link: 4000, type: 5 });
+    placeList(bytes, 3, 2, [pedestrianAt(0)], [1]);
+    writeUint16(bytes, 32776 + 40, 32);
+    writeUint16(bytes, 32776 + 38, 32);
+
+    assert.deepEqual(readScript(bytes, PEDESTRIAN_0).steps.map(stepCount), [4000]);
   });
 });
 

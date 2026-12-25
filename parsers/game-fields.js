@@ -11,6 +11,8 @@ import {
   KIND_WEAPON,
   ORIENTATION_OFFSET,
   PEDESTRIAN_GROUP_OFFSET,
+  PEDESTRIAN_FLAGS_10_OFFSET,
+  PEDESTRIAN_FLAGS_11_OFFSET,
   SUBTYPE_OFFSET,
   TYPE_OFFSET,
 } from "./game-layout.js";
@@ -62,9 +64,15 @@ const readPicture = (bytes, offset) => ({
   currentFrame: readUint16(bytes, offset + CURRENT_FRAME_OFFSET),
 });
 
+const readPedestrianFields = (bytes, offset) => ({
+  group: bytes[offset + PEDESTRIAN_GROUP_OFFSET],
+  flags10: bytes[offset + PEDESTRIAN_FLAGS_10_OFFSET],
+  flags11: bytes[offset + PEDESTRIAN_FLAGS_11_OFFSET],
+});
+
 /*
-  The fields of the entity ref = { kind, index }. Only a pedestrian has a group. links names the entity of each
-  known link field that is not 0, for example { name: "vehicle", target: "vehicle 0" }.
+  The fields of the entity ref = { kind, index }. Only a pedestrian has a group and the flags of its bytes 10 and 11.
+  links names the entity of each known link field that is not 0, for example { name: "vehicle", target: "vehicle 0" }.
 */
 export const readEntityFields = (bytes, ref) => {
   const offset = entityOffset(ref);
@@ -72,7 +80,7 @@ export const readEntityFields = (bytes, ref) => {
   return {
     type: bytes[offset + TYPE_OFFSET],
     subtype: bytes[offset + SUBTYPE_OFFSET],
-    ...(ref.kind === KIND_PEDESTRIAN ? { group: bytes[offset + PEDESTRIAN_GROUP_OFFSET] } : {}),
+    ...(ref.kind === KIND_PEDESTRIAN ? readPedestrianFields(bytes, offset) : {}),
     ...readPicture(bytes, offset),
     direction: readUint16(bytes, offset + ORIENTATION_OFFSET),
     health: toInt16(readUint16(bytes, offset + HEALTH_OFFSET)),

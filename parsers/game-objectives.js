@@ -1,16 +1,23 @@
 import { assert } from "../utils/assert.js";
 import { REASON_UNUSED } from "./game-edit.js";
-import { LINK_SIZE, OBJECTIVES, OBJECTIVE_POSITION_OFFSET, OBJECTIVE_TYPE_OFFSET } from "./game-layout.js";
+import {
+  LINK_SIZE,
+  OBJECTIVES,
+  OBJECTIVE_POSITION_OFFSET,
+  OBJECTIVE_STATUS_OFFSET,
+  OBJECTIVE_TYPE_OFFSET,
+} from "./game-layout.js";
 import { entityOffset, entityRefAt, isUsed, readLink, readUint16, writeLink } from "./game-links.js";
 
 /*
   The objectives of a level (see doc/input-files.md). What the 60 level files show:
   - The list ends at the first entry with the type 0. The files have 110 objectives, 5 at most in one file.
-  - The entries 7, 8 and 9 hold other data in the files, so the list has 7 entries at most (see game-layout.js).
+  - The game reads 8 entries (see game-layout.js). The status is 0 and the entries 5, 6 and 7 are 0 in each file.
   - The types 1, 2 and 3 name a pedestrian, the type 5 a weapon and the types 14 and 15 a vehicle.
     The type 16 has a position in entity units and no link. The types 10 and 11 have no target.
 */
 const END_TYPE = 0;
+const UINT16_RANGE = 0x10000;
 
 // From the libsyndicate documentation, not verified
 const OBJECTIVE_NAMES = Object.freeze({
@@ -35,6 +42,12 @@ const entryOffset = (index) => OBJECTIVES.offset + index * OBJECTIVES.entrySize;
 
 const readType = (bytes, index) => readUint16(bytes, entryOffset(index) + OBJECTIVE_TYPE_OFFSET);
 
+const readStatus = (bytes, index) => {
+  const offset = entryOffset(index) + OBJECTIVE_STATUS_OFFSET;
+
+  return readUint16(bytes, offset) + readUint16(bytes, offset + LINK_SIZE) * UINT16_RANGE;
+};
+
 const readObjectivePosition = (bytes, index) => {
   const [tileI, tileJ, tileK] = [0, 1, 2].map((axis) =>
     readUint16(bytes, entryOffset(index) + OBJECTIVE_POSITION_OFFSET + axis * LINK_SIZE)
@@ -48,6 +61,7 @@ const readObjective = (bytes, index) => {
 
   return {
     index,
+    status: readStatus(bytes, index),
     type,
     name: objectiveName(type),
     target: entityRefAt(readLink(bytes, entryOffset(index) + OBJECTIVES.linkOffset)),
@@ -62,9 +76,9 @@ const countObjectives = (bytes) => {
 };
 
 /*
-  The objectives of the level, in order: [{ index, type, name, target, position }].
-  target is the entity that the link names, as { kind, index }, or null. position is { tileI, tileJ, tileK } in
-  entity units, or null when the three numbers are 0.
+  The objectives of the level, in order: [{ index, status, type, name, target, position }].
+  status is 0, or 1 when the game completed the objective. target is the entity that the link names, as
+  { kind, index }, or null. position is { tileI, tileJ, tileK } in entity units, or null when the three numbers are 0.
 */
 export const parseObjectives = (bytes) =>
   Array.from({ length: countObjectives(bytes) }, (_, index) => readObjective(bytes, index));

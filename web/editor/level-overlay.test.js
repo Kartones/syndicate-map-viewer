@@ -149,6 +149,22 @@ describe("describeOverlay", () => {
     assert.deepEqual([overlay.lines, overlay.markers], [[], []]);
   });
 
+  it("draws the rectangle of the view limits under the scripts when the caller gives it", () => {
+    const level = buildLevel();
+    const rect = { minX: 1, minZ: 0.5, maxX: 3, maxZ: 2 };
+    const overlay = describeOverlay(level, listShownScripts(level, PEDESTRIAN_0, false), PEDESTRIAN_0, undefined, rect);
+
+    assert.equal(overlay.lines.length, 6);
+    assert.deepEqual(overlay.lines[0], {
+      from: { tileI: 256, tileJ: 128, tileK: 0 },
+      to: { tileI: 768, tileJ: 128, tileK: 0 },
+      color: [0.45, 1, 0.45],
+      isOnTop: false,
+      width: 8,
+    });
+    assert.deepEqual(overlay.lines.slice(4).map(({ color }) => color), [SELECTED_COLOR, SELECTED_COLOR]);
+  });
+
   it("puts no ring for an objective with no target", () => {
     const level = buildLevel();
     writeUint16(level, 113974 + 2, 0);

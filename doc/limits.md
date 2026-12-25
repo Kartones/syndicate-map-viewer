@@ -89,9 +89,11 @@ These limits belong to this project, not to the game.
 - The depth order of an entity against the tiles is an approximation. A wide sprite, such as a car, can lose pixels where it reaches two rows forward.
 - The viewer does not draw a weapon that has an owner, and it does not draw effects. In `GAME01.DAT` all 6 weapons have an owner, so no weapon is on the screen. No weapon on the ground was checked by eye.
 - The viewer does not draw an entity whose frame has no size. In `GAME02.DAT` this is 1 of 350 entities.
-- The editor reads the scenarios and the objectives, but it does not know the meaning of most step types.
+- The editor reads the scenarios and the objectives, and it names each of the 11 step types that the game handles. It moves a walk step only.
 - The viewer uses `HSPR-0.DAT` only. The game also has `HSPR-1.DAT`, which the viewer does not load.
-- The editor does not select the palette of a level. The rule is known: the palette number is the level number modulo 5, plus 1. The palette of level 50 in the game is not known.
+- The editor selects the palette of a level when the user selects the level: the palette number is the level number modulo 5, plus 1, and `HPAL01.DAT` for the levels 90 to 99. For level 50 the palette stays, like in the game. The user can select a different palette, and no file saves the choice.
+- The check report warns when a pedestrian slot from 0 to 7 holds no agent, and it lists an agent in a slot above 63. The editor does not refuse a clone that goes to such a slot.
+- The editor shows the setup of the computer players and the view limits, and it does not change them. It does not show the task records.
 - The Walkable overlay uses a rule from the libsyndicate documentation that is not verified in the game. The rule fits 95% of the pedestrians of the game files.
 - The minimap and the Go to field use the ground plane of level 0. The ground of most maps is level 1, so the place is half a column off.
 - The zoom has 7 fixed steps: 12.5%, 25%, 50%, 100%, 200%, 400% and 800%.

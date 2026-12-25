@@ -74,8 +74,8 @@ const isTypedInField = (event) => !isCommand(event) && isFormField(event);
 /*
   The editor controls of the page. onAction(action) gets the actions of shortcuts.js, from the buttons and from the keys.
   onKindToggle(kind, isShown) follows the entity kind checkboxes and onScriptsToggle(isShown) the All scripts checkbox.
-  onViewOption(option, isOn) follows the Walkable and Animate checkboxes and onGoTo(text) the Enter key in the Go to
-  field. canShowWalkable is false when the tile types are missing: the Walkable checkbox is then disabled.
+  onViewOption(option, isOn) follows the Walkable, Animate and View limits checkboxes and onGoTo(text) the Enter key
+  in the Go to field. canShowWalkable is false when the tile types are missing: the Walkable checkbox is then disabled.
   The tool buttons come from the list of tools.js, with the hints of toolHints (see createToolHints in hints.js).
 */
 export const createEditorUi = ({ toolHints, canShowWalkable, onAction, onKindToggle, onScriptsToggle, onViewOption, onGoTo }) => {
@@ -145,9 +145,9 @@ export const createEditorUi = ({ toolHints, canShowWalkable, onAction, onKindTog
     saveStatus.classList.toggle(DIRTY_CLASS, isDirty);
   };
 
-  // A reason is null when the action is possible for the selected entity
-  const setEntityActions = ({ cloneReason, deleteReason }) => {
-    setButtonState(cloneButton, cloneReason === null, cloneHint(cloneReason));
+  // A reason is null when the action is possible for the selected entity. cloneNote is about the slot of the copy, or null.
+  const setEntityActions = ({ cloneReason, deleteReason, cloneNote }) => {
+    setButtonState(cloneButton, cloneReason === null, cloneHint(cloneReason, cloneNote));
     setButtonState(deleteButton, deleteReason === null, deleteHint(deleteReason));
   };
 

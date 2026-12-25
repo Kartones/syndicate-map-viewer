@@ -120,7 +120,7 @@ The map information at offset 113960 starts with the map number (2 bytes). The l
 
 ## GAMExx.DAT: scripts, objectives, weapons and direction
 
-This section holds measurements of the 60 level files. The editor reads these parts. It writes the direction, the health, the lists of weapons, the position of a walk step and the target of an objective. The meaning of a value is a deduction from the data, and the text says so. No value was tested in the game.
+This section holds measurements of the 60 level files. The editor reads these parts. It writes the direction, the health, the lists of weapons, the position of a walk step and the target of an objective. The meaning of the script steps, the setup bytes and the flags comes from the code of the game, and [level-file-research.md](level-file-research.md) has the evidence. No value was tested in the game.
 
 ### Scenario entries (scripts)
 

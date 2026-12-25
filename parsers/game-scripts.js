@@ -1,6 +1,7 @@
 import { assert } from "../utils/assert.js";
 import {
   KIND_PEDESTRIAN,
+  LINK_BASE,
   NO_LINK,
   PEDESTRIAN_SCRIPT_CURRENT_OFFSET,
   PEDESTRIAN_SCRIPT_START_OFFSET,
@@ -24,12 +25,25 @@ import { describeEntityAt, entityOffset, isUsed, readLink, readUint16 } from "./
   - Each entry of type 1 (1140) and of type 8 (300) has a position inside the map. The other types do not.
   - The third position byte is a level: the tile below that level is visible and the tile at that level is
     transparent for 1388 of the 1459 positions that are inside the map.
-  The meaning of a type is a deduction from the data. Nothing here was tested in the game.
+  The code of the game has a handler for the types 1 to 11, and a script repeats from its first step after its last
+  step (see doc/level-file-research.md). Nothing here was tested in the game.
 */
 export const STEP_WALK = 1;
 export const STEP_USE_VEHICLE = 2;
 
-const POSITIONED_TYPES = Object.freeze([STEP_WALK, 8]);
+const STEP_LEAVE_VEHICLE = 3;
+const STEP_WAIT_ON_TILE = 4;
+const STEP_WAIT = 5;
+const STEP_GO_TO_PEDESTRIAN = 6;
+const STEP_MISSION_FAILS = 7;
+const STEP_WAIT_FOR_AGENT = 8;
+const STEP_WALK_AROUND = 9;
+const STEP_TRAIN_STOP = 10;
+const STEP_MISSION_SUCCEEDS = 11;
+
+// A count above this number ends a step of type 5 at once
+const MAX_WAIT_COUNT = 500;
+const POSITIONED_TYPES = Object.freeze([STEP_WALK, STEP_WAIT_FOR_AGENT]);
 const UNITS_PER_HALF_TILE_SHIFT = 7;
 const HALF_TILE_CENTRE = 0x40;
 const MAX_HALF_TILE = 255;
@@ -113,12 +127,34 @@ export const stepPosition = ({ x, z, level }) => ({
   tileK: level * UNITS_PER_LEVEL,
 });
 
+/*
+  The count of a step of type 5: the raw number of its link field, which readStep gives as a file offset
+*/
+export const stepCount = ({ link }) => (link === NO_LINK ? 0 : link - LINK_BASE);
+
+const NAME_NO_HANDLER = "no handler in the game code";
+
+const describeLinked = (link, fallback) => (link === NO_LINK ? fallback : describeEntityAt(link));
+
+const describeWait = (count) =>
+  `wait for ${count} game turns${count > MAX_WAIT_COUNT ? `, which ends at once: the count is above ${MAX_WAIT_COUNT}` : ""}`;
+
+// Each name comes from what the code of the game does with the type (see doc/level-file-research.md)
 const TYPE_NAMES = Object.freeze({
-  [STEP_WALK]: () => "walk to point (deduced)",
-  [STEP_USE_VEHICLE]: ({ link }) => `use ${link === NO_LINK ? "vehicle" : describeEntityAt(link)} (deduced)`,
+  [STEP_WALK]: () => "walk to a point",
+  [STEP_USE_VEHICLE]: ({ link }) => `go to ${describeLinked(link, "a vehicle")} and use it`,
+  [STEP_LEAVE_VEHICLE]: () => "leave the vehicle",
+  [STEP_WAIT_ON_TILE]: ({ link }) => `wait until the pedestrian is on the tile of ${describeLinked(link, "the linked entity")}`,
+  [STEP_WAIT]: (step) => describeWait(stepCount(step)),
+  [STEP_GO_TO_PEDESTRIAN]: ({ link }) => `go to ${describeLinked(link, "the linked pedestrian")}, by car if that pedestrian drives`,
+  [STEP_MISSION_FAILS]: () => "the mission fails",
+  [STEP_WAIT_FOR_AGENT]: () => "wait until an agent is in the zone of 5 x 7 tiles from this point",
+  [STEP_WALK_AROUND]: () => "walk around with no target",
+  [STEP_TRAIN_STOP]: () => "the train stops and waits, and pedestrians can get in",
+  [STEP_MISSION_SUCCEEDS]: () => "the mission succeeds at once",
 });
 
-export const stepTypeName = (step) => TYPE_NAMES[step.type]?.(step) ?? "meaning not known";
+export const stepTypeName = (step) => TYPE_NAMES[step.type]?.(step) ?? NAME_NO_HANDLER;
 
 const isHalfTile = (value, tiles) =>
   Number.isInteger(value) && value >= 0 && value <= MAX_HALF_TILE && value >> HALF_TILES_PER_TILE_SHIFT < tiles;

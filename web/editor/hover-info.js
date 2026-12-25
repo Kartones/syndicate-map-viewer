@@ -1,4 +1,5 @@
 import { tileTypeName } from "../../parsers/col-parser.js";
+import { describeGroup, describeSubtype } from "../../parsers/game-names.js";
 import { STEP_WALK, stepTypeName } from "../../parsers/game-scripts.js";
 import { HIT_ENTITY, HIT_STEP } from "./picking.js";
 
@@ -20,8 +21,8 @@ export const formatEntityInfo = ({ kind, index, tileI, tileJ, tileK, currentFram
     `${capitalize(kind)} slot ${index}`,
     `tileI ${tileI}, tileJ ${tileJ}, tileK ${tileK}`,
     `frame ${currentFrame}`,
-    `subtype ${subtype}`,
-    ...(group === undefined ? [] : [`group ${group}`]),
+    `subtype ${describeSubtype(kind, subtype)}`,
+    ...(group === undefined ? [] : [`group ${describeGroup(group)}`]),
     ...(lock === null ? [] : [lock]),
   ].join(SEPARATOR);
 

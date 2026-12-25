@@ -1,11 +1,12 @@
 import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "../../parsers/game-edit.js";
 import { checkEntityField, setEntityField } from "../../parsers/game-fields.js";
-import { KIND_WEAPON } from "../../parsers/game-layout.js";
-import { countSlots } from "../../parsers/game-links.js";
+import { KIND_PEDESTRIAN, KIND_WEAPON, LAST_PLAYER_SLOT, PEDESTRIAN_GROUP_AGENT } from "../../parsers/game-layout.js";
+import { countSlots, findFreeSlot } from "../../parsers/game-links.js";
 import { checkRetarget, setObjectiveTarget } from "../../parsers/game-objectives.js";
 import { checkWalkPoint, setWalkPoint } from "../../parsers/game-scripts.js";
 import { checkGiveWeapon, checkRemoveWeapon, giveWeapon, listCarriedWeapons, removeWeapon } from "../../parsers/game-weapons.js";
 import { ENTITY_UNITS_PER_TILE } from "../constants.js";
+import { cloneSlotNote } from "../hints.js";
 
 const CAN_EDIT = "can move and be deleted";
 
@@ -117,6 +118,20 @@ export const planClone = (level, mapSize, entity) => {
   const { bytes, ref } = cloneEntity(level, entity, accepted.position, mapSize);
 
   return { level: bytes, ref, reason: null };
+};
+
+// An agent in a slot of the players and a different pedestrian in a later slot are normal in the game files
+const describeSlotNote = (isAgent, slot) => (isAgent === slot <= LAST_PLAYER_SLOT ? null : cloneSlotNote(slot, isAgent));
+
+/*
+  A note about the slot that a clone of the entity gets, or null: a clone goes to the lowest free slot, which is a
+  slot of the players for a pedestrian that is not an agent, or not such a slot for an agent. The editor does not
+  refuse the clone. entity is a parsed entity: a pedestrian has a group.
+*/
+export const describeCloneSlot = (level, entity) => {
+  const slot = entity.kind === KIND_PEDESTRIAN ? findFreeSlot(level, KIND_PEDESTRIAN) : null;
+
+  return slot === null ? null : describeSlotNote(entity.group === PEDESTRIAN_GROUP_AGENT, slot.index);
 };
 
 export const formatSlotUsage = (level, kind) => {

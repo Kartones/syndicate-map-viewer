@@ -64,21 +64,28 @@ export const createEditor = ({ viewer, ui, panels, tilePalette, helpPanel, repor
   let state = createEditorState(context.firstVisibleTile);
   let shown = { map: null, entities: null, display: null, viewOptions: null, selectedTile: null, overlayKey: null };
 
-  let minimapContent = { map: null, entities: null, display: null };
+  let minimapContent = { map: null, entities: null, display: null, viewLimits: null };
+
+  // The view limits are plain data that the view builds again at each event: their text tells if they changed
+  const isSameRect = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   // The minimap has its own record, because setScene names the new map as shown before the first show
-  const showMinimap = ({ map, entities, display }) => {
-    const isSame = map === minimapContent.map && entities === minimapContent.entities && display === minimapContent.display;
+  const showMinimap = ({ map, entities, display, viewLimits }) => {
+    const isSame =
+      map === minimapContent.map &&
+      entities === minimapContent.entities &&
+      display === minimapContent.display &&
+      isSameRect(viewLimits, minimapContent.viewLimits);
 
     if (map !== null && !isSame) {
-      minimapContent = { map, entities, display };
+      minimapContent = { map, entities, display, viewLimits };
       minimap.setContent(minimapContent);
     }
   };
 
   // The viewer and the palette draw again at each call, so they get only what changed
-  const showScene = ({ map, entities, display, viewOptions, highlights, selectedEntity, overlay, overlayKey }) => {
-    showMinimap({ map, entities, display });
+  const showScene = ({ map, entities, display, viewOptions, viewLimits, highlights, selectedEntity, overlay, overlayKey }) => {
+    showMinimap({ map, entities, display, viewLimits });
 
     if (map !== null && map !== shown.map) {
       viewer.setMap(map);
@@ -164,11 +171,12 @@ export const createEditor = ({ viewer, ui, panels, tilePalette, helpPanel, repor
   }
 
   /*
-    Starts the editing of a loaded scene, which the viewer already draws, with no overlay yet
+    Starts the editing of a loaded scene, which the viewer already draws, with no overlay yet.
+    notice is a text about the scene to show in the notice bar, or nothing.
   */
-  const setScene = (scene) => {
+  const setScene = (scene, notice) => {
     shown = { ...shown, map: scene.map, overlayKey: null };
-    dispatch({ type: EVENT_SCENE, scene });
+    dispatch({ type: EVENT_SCENE, scene, notice });
   };
 
   viewer.setEditHandlers({

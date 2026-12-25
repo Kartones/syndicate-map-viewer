@@ -273,7 +273,7 @@ describe("the scripts on the map", () => {
 
     assert.equal(
       view(hovering).hoverInfo,
-      "Script of pedestrian 0, step 1 | entry 1 | type 1, walk to point (deduced) | x 4, z 2, level 1 | drag to move it"
+      "Script of pedestrian 0, step 1 | entry 1 | type 1, walk to a point | x 4, z 2, level 1 | drag to move it"
     );
   });
 });
@@ -285,10 +285,10 @@ describe("a drag of a walk point", () => {
   it("moves the step to the half tile under the pointer, in one undo step, and keeps the selection", () => {
     const dragged = run(withPedestrian(), dragTo([224, 72])).state;
 
-    assert.equal(stepOf(dragged), "1. entry 1: type 1, walk to point (deduced), x 6, z 2, level 1");
+    assert.equal(stepOf(dragged), "1. entry 1: type 1, walk to a point, x 6, z 2, level 1");
     assert.deepEqual(dragged.selection, PEDESTRIAN);
     assert.equal(undoSteps(dragged), 1);
-    assert.equal(stepOf(run(dragged, [UNDO]).state), "1. entry 1: type 1, walk to point (deduced), x 4, z 2, level 1");
+    assert.equal(stepOf(run(dragged, [UNDO]).state), "1. entry 1: type 1, walk to a point, x 4, z 2, level 1");
   });
 
   it("changes only the two position bytes of the step in the level", () => {
@@ -311,7 +311,7 @@ describe("a drag of a walk point", () => {
     const released = run(dragging, [RELEASE]).state;
 
     assert.equal(dragging.notice, "Cannot move it there: the position is outside the map");
-    assert.equal(stepOf(released), "1. entry 1: type 1, walk to point (deduced), x 4, z 2, level 1");
+    assert.equal(stepOf(released), "1. entry 1: type 1, walk to a point, x 4, z 2, level 1");
     assert.equal(undoSteps(released), 0);
   });
 

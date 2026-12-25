@@ -27,6 +27,15 @@ describe("buildOverlayGeometry", () => {
     assert.equal(fills.count, 12);
   });
 
+  it("gives a line with its own width as a quad of that width over a dark quad that is 2 pixels wider", () => {
+    const { fills } = buildOverlayGeometry({ ...NOTHING, lines: [{ from: HERE, to: BESIDE, color: YELLOW, width: 8 }] }, MAP);
+
+    assert.deepEqual([...fills.positions], [
+      96, -27, 0, 160, -27, 0, 160, -37, 0, 96, -27, 0, 160, -37, 0, 96, -37, 0,
+      96, -28, 0, 160, -28, 0, 160, -36, 0, 96, -28, 0, 160, -36, 0, 96, -36, 0,
+    ]);
+  });
+
   it("gives no quad for a line between two positions at one point", () => {
     const { fills } = buildOverlayGeometry({ ...NOTHING, lines: [{ from: HERE, to: HERE, color: YELLOW }] }, MAP);
 

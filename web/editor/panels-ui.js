@@ -19,6 +19,7 @@ const NO_SCRIPT_NOTE = "Select a pedestrian that has a script.";
 const NO_OBJECTIVE_NOTE = "This level has no objective.";
 const PICTURE_TURNS_NOTE = "The picture turns with the direction.";
 const PICTURE_STAYS_NOTE = "The picture stays as it is: the editor knows no rule for it.";
+const LEVEL_INFO_NOTE = "The setup of the computer players, at offset 114082 of the level file. The editor does not change it.";
 const NO_TEXT = "";
 
 const find = (id) => document.querySelector(`#${id}`);
@@ -43,6 +44,10 @@ const scriptNote = find("script-note");
 const scriptSteps = find("script-steps");
 const objectivesNote = find("objectives-note");
 const objectivesList = find("objectives-list");
+const levelInfoNote = find("level-info-note");
+const levelInfoRows = find("level-info-rows");
+
+const createRowElements = (rows) => rows.flatMap(([label, value]) => [createElement("dt", label), createElement("dd", value)]);
 
 const createElement = (tagName, text = NO_TEXT) => {
   const element = document.createElement(tagName);
@@ -93,8 +98,8 @@ const createSection = (render) => {
 };
 
 /*
-  The panels of the page: the fields of the selected entity, its weapons, its script and the objectives of the level,
-  from the data of panels.js. Each callback gives an edit to the editor:
+  The panels of the page: the fields of the selected entity, its weapons, its script, the objectives of the level
+  and the level information, from the data of panels.js. Each callback gives an edit to the editor:
   onField(field, value), onGiveWeapon(subtype), onRemoveWeapon(index), onRetarget(objectiveIndex), onSelectEntity(ref).
 */
 export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarget, onSelectEntity }) => {
@@ -108,8 +113,7 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarg
 
   directionButtons.replaceChildren(...turnButtons);
 
-  const renderRows = (rows) =>
-    entityRows.replaceChildren(...rows.flatMap(([label, value]) => [createElement("dt", label), createElement("dd", value)]));
+  const renderRows = (rows) => entityRows.replaceChildren(...createRowElements(rows));
 
   const renderFields = ({ direction, health, turnsPicture }) => {
     directionInput.value = direction;
@@ -201,6 +205,10 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarg
     objectivesList.replaceChildren(...objectives.map(createObjectiveItem));
   });
 
+  const levelInfoSection = createSection((rows) => levelInfoRows.replaceChildren(...createRowElements(rows)));
+
+  levelInfoNote.textContent = LEVEL_INFO_NOTE;
+
   // A refused value stays in the field after the edit, so the field takes the value of the level again
   const followField = (input, field) =>
     input.addEventListener("change", () => {
@@ -225,6 +233,7 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarg
     weaponsSection.set(panels.weapons);
     scriptSection.set(panels.script);
     objectivesSection.set(panels.objectives);
+    levelInfoSection.set(panels.levelInfo);
   };
 
   return { setPanels };

@@ -10,11 +10,11 @@ const PEDESTRIAN_1 = { kind: "pedestrian", index: 1 };
 const VEHICLE_1 = { kind: "vehicle", index: 1 };
 
 /*
-  The objectives start at 113974 and an entry has 14 bytes.
-  Objective 0 (113974): type 2, target pedestrian 0 (link 2). Objective 1 (113988): type 16 at 5644, 12164, 256.
-  Entry 2 has the type 0 and ends the list. Entry 3 (114016) has a type and names vehicle 1 (link 23596), but it is
-  after the end.
-  Entry 8 (114086) holds other data in the game files: here 1, 0, 2, 0.
+  The objectives start at 113970 and an entry has 14 bytes: a status of 4 bytes, the type, the link and the position.
+  Objective 0 (type at 113974): type 2, target pedestrian 0 (link 2). Objective 1 (type at 113988): type 16 at
+  5644, 12164, 256. Entry 2 has the type 0 and ends the list. Entry 3 (type at 114016) has a type and names
+  vehicle 1 (link 23596), but it is after the end.
+  The 8 entries end at 114082, where the setup of the computer players starts: here 1, 0, 2, 0 at 114086.
   Tile (3, 2): pedestrian 0 (32776), pedestrian 1 (32868, link 94), vehicle 1 (56370).
 */
 const buildLevel = () => {
@@ -35,23 +35,31 @@ const buildLevel = () => {
 describe("parseObjectives", () => {
   it("lists the entries up to the first one with the type 0, with the entity or the position of each target", () => {
     assert.deepEqual(parseObjectives(buildLevel()), [
-      { index: 0, type: 2, name: "assassinate", target: PEDESTRIAN_0, position: null },
-      { index: 1, type: 16, name: "evacuate", target: null, position: { tileI: 5644, tileJ: 12164, tileK: 256 } },
+      { index: 0, status: 0, type: 2, name: "assassinate", target: PEDESTRIAN_0, position: null },
+      { index: 1, status: 0, type: 16, name: "evacuate", target: null, position: { tileI: 5644, tileJ: 12164, tileK: 256 } },
     ]);
+  });
+
+  it("reads the status of 4 bytes at the start of each entry, which the game sets to 1 for a complete objective", () => {
+    const bytes = buildLevel();
+    bytes.set([1, 0, 0, 0], 113970);
+    bytes.set([4, 3, 2, 1], 113984);
+
+    assert.deepEqual(parseObjectives(bytes).map(({ status }) => status), [1, 16909060]);
   });
 
   it("lists nothing when the first entry has the type 0", () => {
     assert.deepEqual(parseObjectives(buildEmptyLevel()), []);
   });
 
-  it("reads 7 entries at most: the entries 7 to 9 of the game files hold other data", () => {
+  it("reads 8 entries at most, like the game: the setup of the computer players follows them", () => {
     const bytes = buildEmptyLevel();
 
     for (let index = 0; index < 10; index++) {
       writeUint16(bytes, 113974 + index * 14, 11);
     }
 
-    assert.deepEqual(parseObjectives(bytes).map(({ index }) => index), [0, 1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(parseObjectives(bytes).map(({ index }) => index), [0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
   it("gives no target for a link that is not the start of a slot", () => {
@@ -92,12 +100,32 @@ describe("setObjectiveTarget", () => {
     assert.equal(checkDelete(changed, PEDESTRIAN_1), "objective 0 points to it");
   });
 
-  it("keeps the delete lock of an entry after the end of the list, but not of the entries 7 to 9, which are other data", () => {
+  it("keeps the delete lock of an entry after the end of the list, but not of the bytes after the 8 entries", () => {
     const bytes = buildLevel();
     writeUint16(bytes, 113974 + 2, 0);
 
     assert.equal(checkDelete(bytes, VEHICLE_1), "objective 3 points to it");
     assert.equal(checkDelete(bytes, PEDESTRIAN_0), null);
+  });
+
+  it("locks an entity that entry 7 names, with its link at 114074", () => {
+    const bytes = buildLevel();
+    writeUint16(bytes, 113974 + 2, 0);
+    writeUint16(bytes, 114074, 94);
+
+    assert.equal(checkDelete(bytes, PEDESTRIAN_1), "objective 7 points to it");
+  });
+
+  it("writes the link of entry 7 at 114074 when that entry is an objective of the level", () => {
+    const bytes = buildEmptyLevel();
+    placeList(bytes, 3, 2, [pedestrianAt(0), pedestrianAt(1)], [1, 1]);
+
+    for (let index = 0; index < 8; index++) {
+      writeUint16(bytes, 113974 + index * 14, 2);
+      writeUint16(bytes, 113976 + index * 14, 2);
+    }
+
+    assert.deepEqual(listChangedPositions(bytes, setObjectiveTarget(bytes, 7, PEDESTRIAN_1)), [114074]);
   });
 
   it("does not change the bytes it receives, and throws when checkRetarget refuses", () => {

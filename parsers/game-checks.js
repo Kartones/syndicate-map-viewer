@@ -4,7 +4,11 @@ import {
   ENTITY_ARRAYS,
   KIND_PEDESTRIAN,
   KIND_WEAPON,
+  LAST_PLAYER_SLOT,
   NO_LINK,
+  PEDESTRIAN_GROUP_AGENT,
+  PEDESTRIAN_GROUP_OFFSET,
+  PEDESTRIAN_SLOTS_PER_PLAYER,
   UNITS_PER_LEVEL,
   UNITS_PER_TILE,
   VEHICLE_LINK,
@@ -44,11 +48,16 @@ export const CHECK_WEAPON_COUNT = "weapon-count";
 export const CHECK_OBJECTIVE_TARGET = "objective-target";
 export const CHECK_NOT_WALKABLE = "not-walkable";
 export const CHECK_FAR_SCRIPT = "far-script";
+export const CHECK_PLAYER_SLOTS = "player-slots";
+export const CHECK_AGENT_SLOT = "agent-slot";
 
 // A pedestrian that is farther than this from the first point of its script is in the report, in tiles
 export const FAR_SCRIPT_TILES = 8;
 
 const DISTANCE_DIGITS = 1;
+
+// The slots 0 to 7 are those of the first player
+const LAST_FIRST_PLAYER_SLOT = PEDESTRIAN_SLOTS_PER_PLAYER - 1;
 
 const finding = (category, severity, text, ref = null) => ({ category, severity, text, ref });
 
@@ -222,6 +231,39 @@ const checkWeaponCounts = (bytes) =>
       finding(CHECK_WEAPON_COUNT, SEVERITY_WARNING, `${describeRef(ref)} carries ${count} weapons. The game files have ${MAX_CARRIED_WEAPONS} at most.`, ref)
     );
 
+const isAgent = (bytes, ref) =>
+  isUsed(bytes, entityOffset(ref)) && bytes[entityOffset(ref) + PEDESTRIAN_GROUP_OFFSET] === PEDESTRIAN_GROUP_AGENT;
+
+const describeSlots = (slots) => `${slots.length === 1 ? "slot" : "slots"} ${slots.join(", ")}`;
+
+// Each of the 60 game files has an agent in each of the slots 0 to 7. The game takes the squad of the player from them.
+const checkPlayerSlots = (bytes) => {
+  const withoutAgent = Array.from({ length: PEDESTRIAN_SLOTS_PER_PLAYER }, (_, index) => index).filter(
+    (index) => !isAgent(bytes, { kind: KIND_PEDESTRIAN, index })
+  );
+
+  if (withoutAgent.length === 0) {
+    return [];
+  }
+
+  const text = `the pedestrian slots 0 to ${LAST_FIRST_PLAYER_SLOT} do not all hold an agent (group ${PEDESTRIAN_GROUP_AGENT}): ${describeSlots(withoutAgent)}. In each game file each of these slots holds an agent.`;
+
+  return [finding(CHECK_PLAYER_SLOTS, SEVERITY_WARNING, text)];
+};
+
+// Each of the 1844 agents of the 60 game files is in a slot from 0 to 63
+const checkAgentSlots = (bytes) =>
+  listUsedRefs(bytes, [KIND_PEDESTRIAN])
+    .filter((ref) => ref.index > LAST_PLAYER_SLOT && isAgent(bytes, ref))
+    .map((ref) =>
+      finding(
+        CHECK_AGENT_SLOT,
+        SEVERITY_INFO,
+        `${describeRef(ref)} is an agent (group ${PEDESTRIAN_GROUP_AGENT}) in a slot above ${LAST_PLAYER_SLOT}. In each game file the agents are in the slots 0 to ${LAST_PLAYER_SLOT}.`,
+        ref
+      )
+    );
+
 /*
   The report of a level: { slots, findings }. slots is [{ kind, used, total }] for the four kinds of entities.
   map is the map of the level, tileTypes is the parsed COL01.DAT or null, and loaded is the bytes of the level file
@@ -234,6 +276,8 @@ export const checkLevel = (bytes, { map, tileTypes, loaded }) => {
     slots,
     findings: [
       ...checkSlots(slots),
+      ...checkPlayerSlots(bytes),
+      ...checkAgentSlots(bytes),
       ...checkLinks(bytes, loaded),
       ...checkOutside(bytes, map),
       ...checkWeaponPlaces(bytes),

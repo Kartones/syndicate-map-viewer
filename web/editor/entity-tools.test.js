@@ -18,6 +18,7 @@ import {
   isSameRef,
   offsetPosition,
   checkCloneNear,
+  describeCloneSlot,
   formatSlotUsage,
   planClone,
   planDelete,
@@ -191,5 +192,44 @@ describe("formatSlotUsage", () => {
     assert.equal(formatSlotUsage(bytes, "pedestrian"), "pedestrians 2/256");
     assert.equal(formatSlotUsage(bytes, "vehicle"), "vehicles 1/64");
     assert.equal(formatSlotUsage(bytes, "object"), "objects 0/400");
+  });
+});
+
+describe("describeCloneSlot", () => {
+  // The pedestrian slots 0 to 2 and 4 to 63 are in use: the lowest free slot is 3, and it is 64 when slot 3 is in use
+  const buildCrowd = (hasFreeLowSlot) => {
+    const bytes = buildEmptyLevel();
+    const slots = Array.from({ length: 64 }, (_, slot) => slot).filter((slot) => slot !== 3 || !hasFreeLowSlot);
+
+    placeList(bytes, 3, 2, slots.map(pedestrianAt), slots.map(() => 1));
+
+    return bytes;
+  };
+  const civilian = { kind: "pedestrian", index: 10, group: 1 };
+  const agent = { kind: "pedestrian", index: 0, group: 2 };
+
+  it("says when the clone of a pedestrian that is not an agent goes to a slot from 0 to 63", () => {
+    assert.equal(
+      describeCloneSlot(buildCrowd(true), civilian),
+      "A clone goes to pedestrian slot 3. In the game code a player owns 8 of the slots 0 to 63, and this pedestrian is not an agent."
+    );
+    assert.equal(describeCloneSlot(buildCrowd(false), civilian), null);
+  });
+
+  it("says when the clone of an agent goes to a slot above 63", () => {
+    assert.equal(
+      describeCloneSlot(buildCrowd(false), agent),
+      "A clone goes to pedestrian slot 64. In each game file the agents are in the slots 0 to 63."
+    );
+    assert.equal(describeCloneSlot(buildCrowd(true), agent), null);
+  });
+
+  it("says nothing for a kind that is not a pedestrian and when no slot is free", () => {
+    const full = buildEmptyLevel();
+    const slots = Array.from({ length: 256 }, (_, slot) => slot);
+    placeList(full, 3, 2, slots.map(pedestrianAt), slots.map(() => 1));
+
+    assert.equal(describeCloneSlot(buildCrowd(true), { kind: "vehicle", index: 0 }), null);
+    assert.equal(describeCloneSlot(full, civilian), null);
   });
 });

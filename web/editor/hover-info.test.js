@@ -25,11 +25,25 @@ describe("formatHoverInfo", () => {
   });
 
   it("shows the kind, the slot, the position, the frame and the subtype of an entity", () => {
-    const entity = { kind: "vehicle", index: 12, tileI: 300, tileJ: 400, tileK: 128, currentFrame: 55, subtype: 3 };
+    const entity = { kind: "vehicle", index: 12, tileI: 300, tileJ: 400, tileK: 128, currentFrame: 55, subtype: 21 };
 
     assert.equal(
       formatHoverInfo({ kind: "entity", entity }, TILE_TYPES),
-      "Vehicle slot 12 | tileI 300, tileJ 400, tileK 128 | frame 55 | subtype 3"
+      "Vehicle slot 12 | tileI 300, tileJ 400, tileK 128 | frame 55 | subtype 21"
+    );
+  });
+
+  it("names the subtype of a vehicle and of an object, with the source of the name", () => {
+    const vehicle = { kind: "vehicle", index: 0, tileI: 300, tileJ: 400, tileK: 128, currentFrame: 55, subtype: 13 };
+    const object = { kind: "object", index: 4, tileI: 1, tileJ: 2, tileK: 3, currentFrame: 5, subtype: 12 };
+
+    assert.equal(
+      formatHoverInfo({ kind: "entity", entity: vehicle }, TILE_TYPES),
+      "Vehicle slot 0 | tileI 300, tileJ 400, tileK 128 | frame 55 | subtype 13 (regular car, FreeSynd)"
+    );
+    assert.equal(
+      formatHoverInfo({ kind: "entity", entity: object }, TILE_TYPES),
+      "Object slot 4 | tileI 1, tileJ 2, tileK 3 | frame 5 | subtype 12 (door, closed)"
     );
   });
 
@@ -38,16 +52,16 @@ describe("formatHoverInfo", () => {
 
     assert.equal(
       formatHoverInfo({ kind: "entity", entity }, TILE_TYPES, "delete locked: scenario 3 points to it"),
-      "Object slot 4 | tileI 1, tileJ 2, tileK 3 | frame 5 | subtype 22 | delete locked: scenario 3 points to it"
+      "Object slot 4 | tileI 1, tileJ 2, tileK 3 | frame 5 | subtype 22 (tree) | delete locked: scenario 3 points to it"
     );
   });
 
-  it("shows the group of a pedestrian after its subtype", () => {
+  it("shows the group of a pedestrian after its subtype, with its name", () => {
     const entity = { kind: "pedestrian", index: 4, tileI: 1, tileJ: 2, tileK: 3, currentFrame: 5, subtype: 6, group: 2 };
 
     assert.equal(
       formatHoverInfo({ kind: "entity", entity }, TILE_TYPES, "can move and be deleted"),
-      "Pedestrian slot 4 | tileI 1, tileJ 2, tileK 3 | frame 5 | subtype 6 | group 2 | can move and be deleted"
+      "Pedestrian slot 4 | tileI 1, tileJ 2, tileK 3 | frame 5 | subtype 6 | group 2 (agent) | can move and be deleted"
     );
   });
 
@@ -71,7 +85,7 @@ describe("formatHoverInfo for a step of a script", () => {
 
     assert.equal(
       formatHoverInfo(hit, TILE_TYPES),
-      "Script of pedestrian 8, step 2 | entry 56 | type 1, walk to point (deduced) | x 101, z 60, level 2 | drag to move it"
+      "Script of pedestrian 8, step 2 | entry 56 | type 1, walk to a point | x 101, z 60, level 2 | drag to move it"
     );
   });
 
@@ -80,7 +94,7 @@ describe("formatHoverInfo for a step of a script", () => {
 
     assert.equal(
       formatHoverInfo(hit, TILE_TYPES),
-      "Script of pedestrian 8, step 2 | entry 57 | type 8, meaning not known | x 103, z 62, level 2 | cannot move"
+      "Script of pedestrian 8, step 2 | entry 57 | type 8, wait until an agent is in the zone of 5 x 7 tiles from this point | x 103, z 62, level 2 | cannot move"
     );
   });
 });

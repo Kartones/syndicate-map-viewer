@@ -4,6 +4,7 @@ import { parseObjectives } from "../../parsers/game-objectives.js";
 import { STEP_WALK, hasPosition, listScripts, stepPosition } from "../../parsers/game-scripts.js";
 import { MARKER_HALF_HEIGHT, MARKER_HALF_WIDTH } from "../overlay-geometry.js";
 import { projectPosition } from "../projection.js";
+import { describeLimitLines } from "../view-limits.js";
 import { isSameRef } from "./entity-tools.js";
 
 /*
@@ -93,13 +94,13 @@ const describeRings = (level, shows) =>
   pedestrian has its own colour and starts with a line from the pedestrian, so that a pedestrian that is far from
   its first point is easy to see, and its parts are on top of the other parts. Each objective has a ring on its
   target. shows(position) is false for a position that the level slice hides: its marker, its ring and the lines
-  that end at it are not drawn.
+  that end at it are not drawn. viewLimits is the rectangle of the view limits to draw (web/view-limits.js), or null.
 */
-export const describeOverlay = (level, scripts, selection, shows = SHOWS_ALL) => {
+export const describeOverlay = (level, scripts, selection, shows = SHOWS_ALL, viewLimits = null) => {
   const parts = scripts.map((script) => describeScript(level, script, isSameRef(script.ref, selection), shows));
 
   return {
-    lines: parts.flatMap(({ lines }) => lines),
+    lines: [...describeLimitLines(viewLimits), ...parts.flatMap(({ lines }) => lines)],
     markers: parts.flatMap(({ markers }) => markers),
     rings: describeRings(level, shows),
   };

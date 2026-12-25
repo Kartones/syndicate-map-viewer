@@ -7,6 +7,7 @@ import {
   buildEmptyLevel,
   linkTo,
   pedestrianAt,
+  placeAgents,
   placeList,
   vehicleAt,
   weaponAt,
@@ -26,11 +27,14 @@ const buildMap = () => new TileMap(4, 3, 4, Array.from({ length: 16 }, (_, index
 /*
   Pedestrian 0 on the tile (1, 1) carries weapon 0. Its script starts with a walk to the half tile x 4, z 2.
   Each entity is at the centre of its tile at altitude 128, which is on the tile of level 0.
+  The pedestrians 0 to 7 are agents (group 2), like in each game file. The pedestrians 1 to 7 are on the tile (0, 0).
 */
 const buildLevel = () => {
   const bytes = buildEmptyLevel();
 
+  placeAgents(bytes, 0, 0, [1, 2, 3, 4, 5, 6, 7]);
   placeList(bytes, 1, 1, [weaponAt(0), pedestrianAt(0)], [4, 1]);
+  bytes[pedestrianAt(0) + 28] = 2;
   armPedestrian(bytes, pedestrianAt(0), [weaponAt(0)]);
   writeUint16(bytes, pedestrianAt(0) + 38, 8);
   writeUint16(bytes, pedestrianAt(0) + 40, 8);
@@ -48,7 +52,7 @@ describe("checkLevel on a level with no problem", () => {
 
   it("counts the slots in use of each kind", () => {
     assert.deepEqual(report.slots, [
-      { kind: "pedestrian", used: 1, total: 256 },
+      { kind: "pedestrian", used: 8, total: 256 },
       { kind: "vehicle", used: 0, total: 64 },
       { kind: "object", used: 0, total: 400 },
       { kind: "weapon", used: 1, total: 512 },
@@ -214,5 +218,48 @@ describe("checkLevel: the weapons", () => {
 
     assert.deepEqual(textsOf(check(bytes), "weapon-count"), ["warning: pedestrian 0 carries 7 weapons. The game files have 6 at most."]);
     assert.deepEqual(textsOf(check(armPedestrian(bytes, pedestrianAt(0), weapons.slice(0, 6))), "weapon-count"), []);
+  });
+});
+
+describe("checkLevel: the slots of the agents", () => {
+  const agentTexts = (bytes) => [...textsOf(check(bytes), "player-slots"), ...textsOf(check(bytes), "agent-slot")];
+
+  it("warns when a slot from 0 to 7 holds a pedestrian of a different group or no pedestrian, and names the slots", () => {
+    const bytes = buildLevel();
+    bytes[pedestrianAt(3) + 28] = 1;
+    bytes[pedestrianAt(7) + 28] = 4;
+    const onlyOne = buildEmptyLevel();
+    placeList(onlyOne, 1, 1, [pedestrianAt(0)], [1]);
+    onlyOne[pedestrianAt(0) + 28] = 2;
+
+    assert.deepEqual(agentTexts(bytes), [
+      "warning: the pedestrian slots 0 to 7 do not all hold an agent (group 2): slots 3, 7. In each game file each of these slots holds an agent.",
+    ]);
+    assert.deepEqual(agentTexts(onlyOne), [
+      "warning: the pedestrian slots 0 to 7 do not all hold an agent (group 2): slots 1, 2, 3, 4, 5, 6, 7. In each game file each of these slots holds an agent.",
+    ]);
+  });
+
+  it("tells, as information, which agent is in a slot above 63, and accepts slot 63", () => {
+    const bytes = buildLevel();
+    placeList(bytes, 3, 3, [pedestrianAt(63), pedestrianAt(64), pedestrianAt(200), pedestrianAt(201)], [1, 1, 1, 1]);
+    [63, 64, 200].forEach((slot) => { bytes[pedestrianAt(slot) + 28] = 2; });
+    bytes[pedestrianAt(201) + 28] = 1;
+
+    assert.deepEqual(findingsOf(check(bytes), "agent-slot"), [
+      {
+        category: "agent-slot",
+        severity: "info",
+        text: "pedestrian 64 is an agent (group 2) in a slot above 63. In each game file the agents are in the slots 0 to 63.",
+        ref: { kind: "pedestrian", index: 64 },
+      },
+      {
+        category: "agent-slot",
+        severity: "info",
+        text: "pedestrian 200 is an agent (group 2) in a slot above 63. In each game file the agents are in the slots 0 to 63.",
+        ref: { kind: "pedestrian", index: 200 },
+      },
+    ]);
+    assert.deepEqual(findingsOf(check(bytes), "player-slots"), []);
   });
 });

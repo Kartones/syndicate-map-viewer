@@ -1,6 +1,13 @@
 import { GIF_FRAME_DELAY_MS, NUM_TILES } from "../constants.js";
 import { DIRECTION_COUNT, DIRECTION_STEP, MAX_ORIENTATION } from "../parsers/direction.js";
-import { KIND_OBJECT, KIND_PEDESTRIAN, KIND_VEHICLE, arrayOfKind } from "../parsers/game-layout.js";
+import {
+  KIND_OBJECT,
+  KIND_PEDESTRIAN,
+  KIND_VEHICLE,
+  LAST_PLAYER_SLOT,
+  PEDESTRIAN_SLOTS_PER_PLAYER,
+  arrayOfKind,
+} from "../parsers/game-layout.js";
 import { MAX_CARRIED_WEAPONS } from "../parsers/game-weapons.js";
 import { ENTITY_NUDGE_STEP, ZOOM_LEVELS } from "./constants.js";
 import { MAX_UNDO_STEPS } from "./editor/history.js";
@@ -43,7 +50,7 @@ export const CONTROL_HINTS = Object.freeze({
     "Select a map file (MAPxx.DAT). An entry with (edited) is the copy that this editor saved. A map that is not the map of the level closes the level."
   ),
   "palette-select": hint(
-    "Select the colours (HPALxx.DAT). The palette that a level uses in the game is not known, so you select it."
+    "Select the colours (HPALxx.DAT). When you select a level, the editor selects its palette. The rule of the game code is: palette number = (level number modulo 5) + 1. The multiplayer levels 90 to 99 use HPAL01.DAT. The game has no palette file for level 50, so the palette of the level before stays. You can select a different palette. The choice is not saved in any file."
   ),
   "zoom-out": hint(`Zoom out. Key: -. The smallest zoom is ${MIN_ZOOM_TEXT}.`, "Zoom out"),
   "zoom-in": hint(`Zoom in. Key: +. The largest zoom is ${MAX_ZOOM_TEXT}.`, "Zoom in"),
@@ -63,6 +70,9 @@ export const CONTROL_HINTS = Object.freeze({
   "show-walkable": hint(
     `Tint the tiles where a pedestrian can stand. The rule comes from libsyndicate and is unverified in the game. In the game files ${WALKABLE_FIT_PERCENT}% of the pedestrians stand on such a tile. This control needs COL01.DAT.`
   ),
+  "show-view-limits": hint(
+    "Draw the limits of the view position of the level on the map and on the minimap. The game does not scroll the view outside these limits. The visible area is larger than this rectangle by the size of the screen. FreeSynd divides the numbers of the file by 2 to get tiles. The editor does not change the limits. This control needs a level."
+  ),
   "show-animate": hint(
     `Play the animation of each entity. A frame lasts ${GIF_FRAME_DELAY_MS} ms, like in the animation exporter. The speed of the game is not known. A click still uses the frame of the level file.`
   ),
@@ -70,15 +80,17 @@ export const CONTROL_HINTS = Object.freeze({
     "Type a column and a row, such as 64,48, and press Enter to show that place. A third number is the level. Type an entity, such as pedestrian 8, to select it."
   ),
   check: hint(
-    "Check the level and show the report. The report lists the slot use, the broken links and the entities in places that are not normal. A save runs the check too."
+    "Check the level and show the report. The report lists the slot use, the broken links and the entities in places or slots that are not normal. A save runs the check too."
   ),
   "check-close": hint("Close the check report."),
   "minimap-summary": hint("Show or hide the minimap."),
   "minimap-canvas": hint(
-    "The map from above. Click or drag to show that place. The white shape is the part of the ground that the window shows. Each dot is an entity.",
+    "The map from above. Click or drag to show that place. The white shape is the part of the ground that the window shows. Each dot is an entity. The green rectangle is the view limits of the level, with the View limits option.",
     "Minimap"
   ),
-  "entity-panel-summary": hint("Show or hide the fields of the selected entity."),
+  "entity-panel-summary": hint(
+    "Show or hide the fields of the selected entity. A name with FreeSynd comes from that source. The group name agent and the flags of the bytes 10 and 11 come from the game code. The editor does not change the flags."
+  ),
   "direction-value": hint(
     `Set the direction of the selected entity, from 0 to ${MAX_ORIENTATION} for a full turn. Only a pedestrian turns its picture. A vehicle, an object and a weapon keep their picture. ${UNVERIFIED}`
   ),
@@ -90,10 +102,13 @@ export const CONTROL_HINTS = Object.freeze({
     "Select the weapon to give. The list holds the weapon subtypes that a pedestrian of this level carries. The names come from libsyndicate and are not verified."
   ),
   "script-panel-summary": hint(
-    "Show or hide the script of the selected pedestrian. The meaning of a step type is a deduction from the game files."
+    "Show or hide the script of the selected pedestrian. The names of the step types come from the game code. A script repeats from its first step."
   ),
   "objectives-panel-summary": hint(
     "Show or hide the objectives of the level. The names come from libsyndicate and are not verified."
+  ),
+  "level-info-panel-summary": hint(
+    `Show or hide the setup of the computer players of the level. The use of each byte comes from the game code. The agents of player p start at the pedestrian slot ${PEDESTRIAN_SLOTS_PER_PLAYER}p. The editor does not change these bytes.`
   ),
   "tile-palette-canvas": hint(
     `Click a tile to select it for Paint and Stack. The game has ${NUM_TILES} tiles and no free number for a new tile. The type name comes from COL01.DAT.`,
@@ -105,6 +120,10 @@ export const CONTROL_HINTS = Object.freeze({
 
 const listNumbers = (numbers) => numbers.join(", ");
 
+// What the code of the game does with the transparent tiles (see doc/level-file-research.md)
+const ERASE_FINDING =
+  "In the game code tile 0 has no floor and tile 3 is open air. The game does not draw an entity that is in a tile 4, which is the inside of a building. To write one of them, select it and use Paint.";
+
 // The loaded tile set decides which tile Erase writes
 const describeEraseTile = ({ eraseTile, transparentTiles }) => {
   if (eraseTile === null) {
@@ -113,7 +132,7 @@ const describeEraseTile = ({ eraseTile, transparentTiles }) => {
 
   const others =
     transparentTiles.length > 1
-      ? `${transparentTiles.length} tiles are transparent: ${listNumbers(transparentTiles)}. It is not known which one the game uses as empty.`
+      ? `${transparentTiles.length} tiles are transparent: ${listNumbers(transparentTiles)}. ${ERASE_FINDING}`
       : `Tile ${eraseTile} is the only transparent tile.`;
 
   return `Replace the tile under the pointer with tile ${eraseTile}. Drag to erase more tiles. Key: E. ${others}`;
@@ -159,6 +178,9 @@ const SAVE_HINT =
 const NOTHING_TO_SAVE = "Load a map first.";
 const CLONE_HINT =
   `Copy the selected entity to a tile next to it. Keys: C, or Ctrl or Cmd + D. The copy keeps every byte of the source, so the fields with no known meaning have valid values. The copy has no weapon, no vehicle and no script. ${SLOT_LIMITS}`;
+const NOTE_PLAYER_SLOT =
+  `In the game code a player owns ${PEDESTRIAN_SLOTS_PER_PLAYER} of the slots 0 to ${LAST_PLAYER_SLOT}, and this pedestrian is not an agent.`;
+const NOTE_AGENT_SLOT = `In each game file the agents are in the slots 0 to ${LAST_PLAYER_SLOT}.`;
 const DELETE_HINT =
   "Delete the selected entity. Key: Delete or Backspace. The editor refuses when something in the level names the entity.";
 
@@ -197,6 +219,12 @@ export const DIRECTION_BUTTONS = Object.freeze(
   )
 );
 
+/*
+  The note about the slot of a clone, for the selection bar and the Clone hint. The editor does not refuse the clone.
+*/
+export const cloneSlotNote = (slot, isAgent) =>
+  `A clone goes to pedestrian slot ${slot}. ${isAgent ? NOTE_AGENT_SLOT : NOTE_PLAYER_SLOT}`;
+
 export const undoHint = (canUndo) => (canUndo ? UNDO_HINT : NOTHING_TO_UNDO);
 
 export const redoHint = (canRedo) => (canRedo ? REDO_HINT : NOTHING_TO_REDO);
@@ -204,7 +232,14 @@ export const redoHint = (canRedo) => (canRedo ? REDO_HINT : NOTHING_TO_REDO);
 export const saveHint = (canSave) => (canSave ? SAVE_HINT : NOTHING_TO_SAVE);
 
 // reason is null when the action is possible. A refusal reason of the editor starts with a small letter.
-export const cloneHint = (reason) => (reason === null ? CLONE_HINT : `Clone is not possible: ${reason}.`);
+// note is a text about the slot of the copy (see describeCloneSlot in editor/entity-tools.js), or null.
+export const cloneHint = (reason, note = null) => {
+  if (reason !== null) {
+    return `Clone is not possible: ${reason}.`;
+  }
+
+  return note === null ? CLONE_HINT : `${CLONE_HINT} ${note}`;
+};
 
 export const deleteHint = (reason) => (reason === null ? DELETE_HINT : `Delete is not possible: ${reason}.`);
 
@@ -242,6 +277,8 @@ export const HELP_SECTIONS = Object.freeze([
       "Minimap: click or drag to move the view. The white shape is the part of the ground that the window shows.",
       "Go to: type 64,48 or pedestrian 8 and press Enter.",
       "Check: lists the slot use and the problems of the level. Click a line to select its entity. A save runs the check.",
+      "View limits: draws the limits of the view position of the level. The visible area is larger by the size of the screen.",
+      "Palette: a new level selects the palette of the game code. You can select a different palette.",
     ]),
   }),
   Object.freeze({
@@ -253,6 +290,8 @@ export const HELP_SECTIONS = Object.freeze([
       "Script: the steps of the selected pedestrian. A yellow marker on the map is a walk point. Drag it with the Entities tool.",
       "Objectives: click a target to select it. Set target makes the selected entity the target.",
       "A red ring on the map shows the target of each objective.",
+      "Level info: the setup of the computer players, which the editor does not change. It is closed at the start.",
+      "A name with FreeSynd or libsyndicate comes from that source. A name with no source comes from the game code.",
     ]),
   }),
   Object.freeze({
@@ -283,6 +322,8 @@ const STATE_HINT_TEXTS = [
   CLONE_HINT,
   DELETE_HINT,
   cloneHint(NO_SELECTION_REASON),
+  cloneHint(null, cloneSlotNote(0, false)),
+  cloneHint(null, cloneSlotNote(LAST_PLAYER_SLOT + 1, true)),
   deleteHint(NO_SELECTION_REASON),
   GIVE_WEAPON_HINT,
   REMOVE_WEAPON_HINT,

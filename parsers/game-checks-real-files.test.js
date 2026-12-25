@@ -41,6 +41,10 @@ describe("the check report of the 60 level files of the game", { skip }, () => {
     assert.deepEqual([totalOf("links-new"), totalOf("weapon-count")], [0, 0]);
   });
 
+  it("has each agent in the slots 0 to 63, and agents in the slots 0 to 7, in each original file", () => {
+    assert.deepEqual([totalOf("agent-slot"), totalOf("player-slots")], [0, 0]);
+  });
+
   it("names the 10 files with broken links in the original file", () => {
     assert.deepEqual(filesWith("links-loaded"), [
       "GAME03.DAT", "GAME04.DAT", "GAME05.DAT", "GAME06.DAT", "GAME10.DAT",

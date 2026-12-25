@@ -3,7 +3,7 @@ import { projectPosition } from "./projection.js";
 /*
   The lines and the markers that the viewer draws over the map, as plain arrays for the graphics card.
   An overlay is { lines, markers, rings } with positions in entity units and colours as [red, green, blue] from 0 to 1:
-    lines    [{ from, to, color, isOnTop }]    a line between two positions
+    lines    [{ from, to, color, isOnTop, width }]    a line between two positions. width is optional, in source pixels
     markers  [{ position, color, isOnTop }]    a filled diamond, for a step of a script
     rings    [{ position, color }]             the outline of a larger diamond with a line up, for the target of an objective
   The result is { fills }: { positions, colors, count } with 3 numbers for each point of a triangle, and count points.
@@ -18,7 +18,7 @@ const RING_HALF_WIDTH = 24;
 const RING_HALF_HEIGHT = 12;
 const PIN_HEIGHT = 32;
 const LINE_WIDTH = 3;
-const OUTLINE_WIDTH = 5;
+const OUTLINE_EXTRA_WIDTH = 2;
 const OUTLINE_COLOR = Object.freeze([0.05, 0.05, 0.05]);
 const OVERLAY_Z = 0;
 export const OVERLAY_ITEM_SIZE = 3;
@@ -69,8 +69,8 @@ const toArrays = (coloredPoints) => ({
 
 // One layer: the dark quads of its lines, the lines in their colour, then the markers
 const layerPoints = (segments, markers) => [
-  ...segments.flatMap(({ ends }) => withColor(lineTriangles(ends, OUTLINE_WIDTH), OUTLINE_COLOR)),
-  ...segments.flatMap(({ ends, color }) => withColor(lineTriangles(ends, LINE_WIDTH), color)),
+  ...segments.flatMap(({ ends, width }) => withColor(lineTriangles(ends, width + OUTLINE_EXTRA_WIDTH), OUTLINE_COLOR)),
+  ...segments.flatMap(({ ends, color, width }) => withColor(lineTriangles(ends, width), color)),
   ...markers.flatMap(({ point, color }) => withColor(markerTriangles(point), color)),
 ];
 
@@ -79,8 +79,8 @@ const isOnLayer = (isOnTop) => (part) => Boolean(part.isOnTop) === isOnTop;
 export const buildOverlayGeometry = ({ lines, markers, rings }, map) => {
   const toWorld = (position) => projectPosition(position, map);
   const segments = [
-    ...lines.map(({ from, to, color, isOnTop }) => ({ ends: [toWorld(from), toWorld(to)], color, isOnTop })),
-    ...rings.flatMap(({ position, color }) => ringSegments(toWorld(position)).map((ends) => ({ ends, color }))),
+    ...lines.map(({ from, to, color, isOnTop, width = LINE_WIDTH }) => ({ ends: [toWorld(from), toWorld(to)], color, isOnTop, width })),
+    ...rings.flatMap(({ position, color }) => ringSegments(toWorld(position)).map((ends) => ({ ends, color, width: LINE_WIDTH }))),
   ];
   const points = markers.map(({ position, color, isOnTop }) => ({ point: toWorld(position), color, isOnTop }));
 

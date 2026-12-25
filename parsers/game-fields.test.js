@@ -39,6 +39,8 @@ const buildLevel = () => {
   writeUint16(bytes, 32776 + 16, 609);
   writeUint16(bytes, 32776 + 18, 110);
   writeUint16(bytes, 32776 + 20, 16);
+  bytes[32776 + 10] = 4;
+  bytes[32776 + 11] = 16;
   bytes[32776 + 25] = 3;
   bytes[32776 + 28] = 2;
   [32776, 71160, 71232].forEach((offset) => writeUint16(bytes, offset + 26, 64));
@@ -54,6 +56,8 @@ describe("readEntityFields", () => {
       type: 1,
       subtype: 3,
       group: 2,
+      flags10: 4,
+      flags11: 16,
       baseAnim: 100,
       currentAnim: 110,
       currentFrame: 609,
@@ -68,6 +72,8 @@ describe("readEntityFields", () => {
 
     assert.equal(fields.health, -1);
     assert.equal("group" in fields, false);
+    assert.equal("flags10" in fields, false);
+    assert.equal("flags11" in fields, false);
   });
 });
 

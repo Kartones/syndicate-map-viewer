@@ -58,6 +58,7 @@
         <span class="group">
           <label><input id="show-walkable" type="checkbox" data-view-option="walkable" /> Walkable</label>
           <label><input id="show-animate" type="checkbox" data-view-option="animate" /> Animate</label>
+          <label><input id="show-view-limits" type="checkbox" data-view-option="limits" /> View limits</label>
         </span>
       </div>
     </div>
@@ -105,6 +106,11 @@
         <summary id="script-panel-summary">Script</summary>
         <div id="script-note" class="panel-note"></div>
         <ol id="script-steps"></ol>
+      </details>
+      <details id="level-info-panel" class="bar panel">
+        <summary id="level-info-panel-summary">Level info</summary>
+        <div id="level-info-note" class="panel-note"></div>
+        <dl id="level-info-rows"></dl>
       </details>
     </aside>
     <aside id="check-panel" class="bar" hidden>

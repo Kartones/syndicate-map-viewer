@@ -65,6 +65,7 @@ export const createToolbar = ({ onMapChange, onPaletteChange, onLevelChange, onZ
     getSelection,
     setSelection,
     setMap: (mapName) => { mapSelect.value = mapName; },
+    setPalette: (paletteName) => { paletteSelect.value = paletteName; },
     clearLevel: () => { levelSelect.value = NO_LEVEL_VALUE; },
     setZoom: (zoom) => { zoomLabel.textContent = formatZoom(zoom); },
     showStatus: (message) => { statusLabel.textContent = message; },

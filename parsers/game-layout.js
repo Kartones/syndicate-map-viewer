@@ -30,10 +30,11 @@ export const TABLE_SIDE = 128;
 
 export const SCENARIOS = Object.freeze({ offset: 97128, count: 2048, entrySize: 8, linkOffset: 2 });
 /*
-  The libsyndicate documentation gives 10 objectives. In the 60 game files the entries 7, 8 and 9 hold other data,
-  for example the bytes 1, 0, 2, 0 at the start of entry 8, which are not a type and a link. So the list has 7 entries.
+  The game code reads 8 objectives of 14 bytes: a status of 4 bytes, the type, the link and the position
+  (see doc/level-file-research.md). The libsyndicate documentation gives 10 entries that start with the type,
+  4 bytes later. The setup of the computer players follows the 8 entries.
 */
-export const OBJECTIVES = Object.freeze({ offset: 113974, count: 7, entrySize: 14, linkOffset: 2 });
+export const OBJECTIVES = Object.freeze({ offset: 113970, count: 8, entrySize: 14, linkOffset: 6 });
 
 // Fields of a scenario entry. The next step is an offset in bytes from the start of the array, not a link.
 export const SCENARIO_NEXT_OFFSET = 0;
@@ -42,13 +43,34 @@ export const SCENARIO_Z_OFFSET = 5;
 export const SCENARIO_LEVEL_OFFSET = 6;
 export const SCENARIO_TYPE_OFFSET = 7;
 
-// Fields of an objective
-export const OBJECTIVE_TYPE_OFFSET = 0;
-export const OBJECTIVE_POSITION_OFFSET = 4;
+// Fields of an objective. The game sets the status to 1 when the objective is complete.
+export const OBJECTIVE_STATUS_OFFSET = 0;
+export const OBJECTIVE_TYPE_OFFSET = 4;
+export const OBJECTIVE_POSITION_OFFSET = 8;
 
 export const MAPINFOS_OFFSET = 113960;
 export const MAPINFOS_SIZE = 10;
 export const MAP_NUMBER_OFFSET = 0;
+
+// The limits of the view position: minimum x, minimum y, maximum x and maximum y, 2 bytes each
+export const VIEW_LIMITS_OFFSET = 2;
+
+// The setup of the computer players: 8 bytes after the objectives, with the use that the code of the game shows
+export const PLAYER_SETUP_OFFSET = 114082;
+export const SETUP_PLAYERS_OFFSET = 0;
+export const SETUP_AGENTS_OFFSET = 1;
+export const SETUP_DECISION_TURNS_OFFSET = 2;
+export const SETUP_BODY_MODIFICATIONS_OFFSET = 3;
+export const SETUP_TIME_BOMB_OFFSET = 4;
+export const SETUP_PERSUADERTRON_OFFSET = 5;
+export const SETUP_TARGETS_OFFSET = 6;
+export const SETUP_WEAPON_OFFSET = 7;
+
+// The task records of the computer players. The last record ends at the end of the file.
+export const TASKS = Object.freeze({ offset: 114090, count: 128, entrySize: 15 });
+export const TASK_COUNT_OFFSET = 4;
+export const TASK_FLAGS_OFFSET = 6;
+export const TASK_UNUSED_FLAG = 64;
 
 // Fields of each entity slot, as offsets from the start of the slot
 export const NEXT_OFFSET = 0;
@@ -63,6 +85,8 @@ export const HEALTH_OFFSET = 20;
 export const TYPE_OFFSET = 24;
 export const SUBTYPE_OFFSET = 25;
 export const ORIENTATION_OFFSET = 26;
+export const PEDESTRIAN_FLAGS_10_OFFSET = 10;
+export const PEDESTRIAN_FLAGS_11_OFFSET = 11;
 export const PEDESTRIAN_GROUP_OFFSET = 28;
 export const PEDESTRIAN_SCRIPT_CURRENT_OFFSET = 38;
 export const PEDESTRIAN_SCRIPT_START_OFFSET = 40;
@@ -73,6 +97,12 @@ export const WEAPON_PREVIOUS_OFFSET = 30;
 export const WEAPON_OWNER_OFFSET = 32;
 
 export const UNUSED_TYPE = 0;
+
+// The code of the game treats the pedestrians of group 2 as agents. The player of a pedestrian is its slot divided by 8.
+export const PEDESTRIAN_GROUP_AGENT = 2;
+export const PEDESTRIAN_SLOTS_PER_PLAYER = 8;
+export const MAX_PLAYERS = 8;
+export const LAST_PLAYER_SLOT = PEDESTRIAN_SLOTS_PER_PLAYER * MAX_PLAYERS - 1;
 
 // Entity coordinates: 256 units for one tile, 128 units for one altitude level
 export const UNITS_PER_TILE = 256;

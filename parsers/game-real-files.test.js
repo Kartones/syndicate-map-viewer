@@ -7,6 +7,7 @@ import { DATA_FOLDER } from "../constants.js";
 import { parseSpriteAnims, parseSpriteFrames } from "./ani-parser.js";
 import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "./game-edit.js";
 import { checkEntityField, readEntityFields, setEntityField, turnsWithPicture } from "./game-fields.js";
+import { readLevelInfo, readViewLimits } from "./game-info.js";
 import { entityOffset, findReferences, readEntityList, readInventory, readPrev, validateLevelLinks } from "./game-links.js";
 import { checkRetarget, parseObjectives, setObjectiveTarget } from "./game-objectives.js";
 import { parseGame } from "./game-parser.js";
@@ -280,6 +281,29 @@ describe("measurements of the 60 level files", { skip: skipTotals }, () => {
     assert.deepEqual([all.length, Math.max(...objectives.map((list) => list.length))], [110, 5]);
     assert.deepEqual([countKind("pedestrian"), countKind("vehicle"), countKind("weapon")], [52, 11, 4]);
     assert.equal(all.filter(({ position }) => position !== null).length, 32);
+  });
+
+  it("each objective has the status 0, and the entries 5, 6 and 7 are zero in each file", () => {
+    assert.equal(levels.flatMap(parseObjectives).filter(({ status }) => status !== 0).length, 0);
+    assert.equal(levels.filter((bytes) => bytes.subarray(113970 + 5 * 14, 114082).some((byte) => byte !== 0)).length, 0);
+  });
+
+  it("296 task records are in use, 29 at most in a file, and the files have 0 to 8 players", () => {
+    const infos = levels.map(readLevelInfo);
+    const players = infos.map((info) => info.players);
+
+    assert.deepEqual([sum(infos.map((info) => info.tasksInUse)), Math.max(...infos.map((info) => info.tasksInUse))], [296, 29]);
+    assert.deepEqual([Math.min(...players), Math.max(...players)], [0, 8]);
+    assert.equal(infos.filter((info) => info.givesPersuadertron).length, 0);
+    assert.equal(infos.filter((info) => info.givesTimeBomb).length, 5);
+    assert.equal(infos.filter((info) => info.targets === 2).length, 19);
+  });
+
+  it("the view limits of each file have a minimum below the maximum", () => {
+    const limits = levels.map(readViewLimits);
+
+    assert.equal(limits.filter(({ minX, minY, maxX, maxY }) => minX < maxX && minY < maxY).length, 60);
+    assert.deepEqual([Math.max(...limits.map(({ maxX }) => maxX)), Math.max(...limits.map(({ maxY }) => maxY))], [204, 218]);
   });
 });
 

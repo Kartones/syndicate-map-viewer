@@ -2,7 +2,15 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Map as TileMap } from "../../entities/map.js";
-import { buildEmptyLevel, linkTo, pedestrianAt, placeList, vehicleAt, writeUint16 } from "../../test-support/game-level.js";
+import {
+  buildEmptyLevel,
+  linkTo,
+  pedestrianAt,
+  placeAgents,
+  placeList,
+  vehicleAt,
+  writeUint16,
+} from "../../test-support/game-level.js";
 import {
   EVENT_ACTION,
   EVENT_GO_TO,
@@ -30,15 +38,18 @@ const PEDESTRIAN = { kind: "pedestrian", index: 0 };
 /*
   A map of 4 x 4 columns and 2 levels of ground, where the column (2, 1) has a second ground tile on the first one.
   The level has pedestrian 0 on the tile (1, 1) and vehicle 0 on the tile (2, 2), at altitude 128 with frame 7.
+  The pedestrians 0 to 7 are agents (group 2), like in each game file. The pedestrians 1 to 7 are on the tile (3, 3).
 */
 const buildMap = () => new TileMap(4, 2, 4, Array.from({ length: 16 }, (_, index) => (index === 6 ? [1, 1] : [1, 0])));
 
 const buildLevel = () => {
   const bytes = buildEmptyLevel();
 
-  placeList(bytes, 1, 1, [pedestrianAt(0)], [1]);
+  placeAgents(bytes, 1, 1, [0]);
+  placeAgents(bytes, 3, 3, [1, 2, 3, 4, 5, 6, 7]);
   placeList(bytes, 2, 2, [vehicleAt(0)], [2]);
-  [pedestrianAt(0), vehicleAt(0)].forEach((offset) => writeUint16(bytes, offset + 16, 7));
+  [0, 1, 2, 3, 4, 5, 6, 7].forEach((slot) => writeUint16(bytes, pedestrianAt(slot) + 16, 7));
+  writeUint16(bytes, vehicleAt(0) + 16, 7);
 
   return bytes;
 };
@@ -71,9 +82,67 @@ describe("the view options", () => {
   it("are off at the start, and each one follows its checkbox", () => {
     const state = run(start(), [{ type: EVENT_VIEW_OPTION, option: "walkable", isOn: true }]).state;
 
-    assert.deepEqual(view(start()).viewOptions, { walkable: false, animate: false });
-    assert.deepEqual(view(state).viewOptions, { walkable: true, animate: false });
-    assert.deepEqual(view(run(state, [{ type: EVENT_VIEW_OPTION, option: "animate", isOn: true }]).state).viewOptions, { walkable: true, animate: true });
+    assert.deepEqual(view(start()).viewOptions, { walkable: false, animate: false, limits: false });
+    assert.deepEqual(view(state).viewOptions, { walkable: true, animate: false, limits: false });
+    assert.deepEqual(view(run(state, [{ type: EVENT_VIEW_OPTION, option: "animate", isOn: true }]).state).viewOptions, { walkable: true, animate: true, limits: false });
+  });
+
+  // The view limits of the level are at 113962: min x 2, min y 1, max x 6, max y 5, which are half tiles
+  const withLimits = () => {
+    const level = buildLevel();
+    [2, 1, 6, 5].forEach((value, position) => writeUint16(level, 113962 + position * 2, value));
+
+    return level;
+  };
+
+  it("draw the view limits of the level on the map and give their rectangle to the minimap, only when the option is on", () => {
+    const off = start(buildScene(withLimits()));
+    const on = run(off, [{ type: EVENT_VIEW_OPTION, option: "limits", isOn: true }]).state;
+
+    assert.deepEqual([view(off).viewLimits, view(off).overlay.lines], [null, []]);
+    assert.deepEqual(view(on).viewLimits, { minX: 1, minZ: 0.5, maxX: 3, maxZ: 2.5 });
+    assert.deepEqual(view(on).overlay.lines.map(({ from }) => from), [
+      { tileI: 256, tileJ: 128, tileK: 0 },
+      { tileI: 768, tileJ: 128, tileK: 0 },
+      { tileI: 768, tileJ: 640, tileK: 0 },
+      { tileI: 256, tileJ: 640, tileK: 0 },
+    ]);
+  });
+
+  it("have no view limits for a map with no level", () => {
+    const state = run(start(buildScene(null)), [{ type: EVENT_VIEW_OPTION, option: "limits", isOn: true }]).state;
+
+    assert.deepEqual([view(state).viewLimits, view(state).overlay.lines], [null, []]);
+  });
+});
+
+describe("the note about the slot of a clone", () => {
+  // Pedestrian 9 is a civilian (group 1) on the tile (2, 1): the lowest free slot is 8, a slot of the players
+  const withCivilian = () => {
+    const level = buildLevel();
+    placeList(level, 2, 1, [pedestrianAt(9)], [1]);
+    level[pedestrianAt(9) + 28] = 1;
+    writeUint16(level, pedestrianAt(9) + 16, 7);
+
+    return level;
+  };
+  const NOTE = "A clone goes to pedestrian slot 8. In the game code a player owns 8 of the slots 0 to 63, and this pedestrian is not an agent.";
+  const select = (ref) => ({ type: "entity-select", ref });
+
+  it("is in the selection bar and in the data of the Clone button for a pedestrian that is not an agent", () => {
+    const shown = view(run(start(buildScene(withCivilian())), [select({ kind: "pedestrian", index: 9 })]).state);
+
+    assert.equal(shown.selectionInfo.endsWith(`| pedestrians 9/256 | ${NOTE}`), true, shown.selectionInfo);
+    assert.deepEqual(shown.entityActions, { cloneReason: null, deleteReason: null, cloneNote: NOTE });
+  });
+
+  it("is not there for an agent whose clone goes to a slot of the players, and for a vehicle", () => {
+    const state = start(buildScene(withCivilian()));
+    const agent = view(run(state, [select(PEDESTRIAN)]).state);
+    const vehicle = view(run(state, [select({ kind: "vehicle", index: 0 })]).state);
+
+    assert.equal(agent.selectionInfo.endsWith("| pedestrians 9/256"), true, agent.selectionInfo);
+    assert.deepEqual([agent.entityActions.cloneNote, vehicle.entityActions.cloneNote], [null, null]);
   });
 });
 
@@ -101,12 +170,12 @@ describe("the Go to field", () => {
   });
 
   it("refuses a slot that is not in use and a text that names no place", () => {
-    assert.equal(run(start(), [goTo("pedestrian 7")]).state.notice, "Cannot go to pedestrian 7: the level has no such entity.");
+    assert.equal(run(start(), [goTo("pedestrian 8")]).state.notice, "Cannot go to pedestrian 8: the level has no such entity.");
     assert.equal(
       run(start(), [goTo("door 3")]).state.notice,
       "Cannot go to \"door 3\": type a column and a row such as 64,48, or an entity such as pedestrian 8."
     );
-    assert.deepEqual(run(start(), [goTo("pedestrian 7"), goTo("door 3")]).effects, []);
+    assert.deepEqual(run(start(), [goTo("pedestrian 8"), goTo("door 3")]).effects, []);
   });
 
   it("clears the notice of an earlier refusal", () => {
@@ -124,7 +193,7 @@ describe("the check report", () => {
   it("is closed at the start, and the Check button opens it with the slot use and no problem", () => {
     assert.equal(view(start()).report, null);
     assert.deepEqual(view(checked).report, {
-      slots: ["pedestrians 1/256", "vehicles 1/64", "objects 0/400", "weapons 0/512"],
+      slots: ["pedestrians 8/256", "vehicles 1/64", "objects 0/400", "weapons 0/512"],
       lines: [],
       summary: "Errors: 0. Warnings: 0. Information: 0.",
     });

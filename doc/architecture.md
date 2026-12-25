@@ -128,7 +128,10 @@ The level in memory is the bytes of the `GAMExx.DAT` file. The editor derives th
 - `parsers/game-weapons.js` reads the weapons that a pedestrian carries and has `giveWeapon` and `removeWeapon`.
 - `parsers/game-scripts.js` reads the script of a pedestrian and has `setWalkPoint`. `parsers/game-objectives.js` reads the objectives and has `setObjectiveTarget`.
 - `web/editor/panels.js` describes the panels as plain data, and `web/editor/panels-ui.js` writes them to the page.
-- `web/editor/level-overlay.js` describes the lines, the markers and the rings of the scripts and the objectives. `web/overlay-geometry.js` turns them into triangles: a line is a quad of 3 pixels over a dark quad of 5 pixels, and the parts of the selected script come last. `web/overlay-layer.js` draws them with three.js over the map.
+- `web/editor/level-overlay.js` describes the lines, the markers and the rings of the scripts and the objectives. `web/overlay-geometry.js` turns them into triangles: a line is a quad of 3 pixels, or of its own width, over a dark quad that is 2 pixels wider, and the parts of the selected script come last. `web/overlay-layer.js` draws them with three.js over the map.
+- `parsers/game-info.js` reads the view limits, the setup of the computer players and the use of the task records. `parsers/game-names.js` holds the names of the subtypes, the groups, the flags and the target bits. The Level info panel and the entity panel show them.
+- `web/view-limits.js` turns the view limits of the level into a rectangle for the overlay and for the minimap.
+- `web/level-palette.js` gives the palette of a level by the rule of the game. `web/main.js` selects it when the user selects a level, unless the address has a `palette` parameter.
 - `parsers/game-checks.js` holds the checks of a level as pure functions. `web/editor/level-report.js` builds the report one time for each state of the level and gives its texts.
 - `entities/walkable.js` holds the rule for a floor tile, and `web/walkable-tiles.js` finds the floor tiles of a map. A third tile layer tints them.
 - `web/animation-frames.js` gives the frame of an entity at a step of its animation. The sprite atlas holds each frame of the loops in use. Its largest size is 1024 x 1123 pixels, for `GAME04.DAT`.

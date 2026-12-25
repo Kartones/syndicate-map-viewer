@@ -57,6 +57,7 @@ export const EVENT_REPORT_CLOSE = "report-close";
 
 export const OPTION_WALKABLE = "walkable";
 export const OPTION_ANIMATE = "animate";
+export const OPTION_VIEW_LIMITS = "limits";
 
 export const EFFECT_SAVE = "save";
 export const EFFECT_SAVED = "saved";
@@ -88,10 +89,11 @@ const REASON_NO_ENTITY = "the level has no such entity";
   clipboard     the block of columns that the Block tool copied (entities/map-block.js), or null
   display       { maxLevel, hiddenKinds }: the level slice and the hidden entity kinds
   showsAllScripts   true when the editor draws the script of each pedestrian, not only of the selected one
-  viewOptions   { walkable, animate }: true when the viewer tints the floors and when it plays the animations
+  viewOptions   { walkable, animate, limits }: true when the viewer tints the floors, when it plays the animations
+                and when the editor draws the view limits of the level
   isReportOpen  true while the check report is open
   hoverPoint    the world point under the pointer, or null
-  notice        the reason of the last refused edit
+  notice        the reason of the last refused edit, or a text about the scene that the page loaded
   saveNote      the text about the last save
   isHelpOpen    true while the help panel is open
 */
@@ -106,7 +108,7 @@ export const createEditorState = (selectedTile) =>
     clipboard: null,
     display: { maxLevel: Infinity, hiddenKinds: new Set() },
     showsAllScripts: false,
-    viewOptions: { [OPTION_WALKABLE]: false, [OPTION_ANIMATE]: false },
+    viewOptions: { [OPTION_WALKABLE]: false, [OPTION_ANIMATE]: false, [OPTION_VIEW_LIMITS]: false },
     isReportOpen: false,
     hoverPoint: null,
     notice: NO_TEXT,
@@ -186,7 +188,8 @@ const applyPatch = (state, patch) => ({
 // A copied block holds whole stacks, so it fits only a map with the same number of levels
 const fitsMap = (clipboard, map) => clipboard !== null && clipboard.stacks.every((stack) => stack.length === map.ySize);
 
-const startScene = (state, { scene }) => {
+// notice is a text about the new scene, for example about its palette
+const startScene = (state, { scene, notice = NO_TEXT }) => {
   const highestLevel = scene.map.ySize - 1;
   const keepsSlice = scene.mapName === state.scene?.mapName;
 
@@ -197,7 +200,7 @@ const startScene = (state, { scene }) => {
     gesture: null,
     selection: null,
     clipboard: fitsMap(state.clipboard, scene.map) ? state.clipboard : null,
-    notice: NO_TEXT,
+    notice,
     saveNote: NO_TEXT,
     display: { ...state.display, maxLevel: keepsSlice ? Math.min(state.display.maxLevel, highestLevel) : highestLevel },
   };
@@ -455,7 +458,7 @@ const listEffects = (state, event, newState, context) => {
 /*
   The state machine of the editor: (state, event, context) -> { state, effects }. It has no DOM and draws nothing.
   An event is plain data { type, ... } with one of the EVENT_* types:
-    scene { scene }, hover { point }, pointer-down { point, button, isSpaceDown, isShiftDown }, pointer-move { point },
+    scene { scene, notice }, hover { point }, pointer-down { point, button, isSpaceDown, isShiftDown }, pointer-move { point },
     pointer-up, action { action } (an action of shortcuts.js), select-tile { tileNumber },
     kind-shown { kind, isShown }, help-toggle, help-close, saved { scene, state, names },
     field { field, value }, weapon-give { subtype }, weapon-remove { index }, objective-target { index },

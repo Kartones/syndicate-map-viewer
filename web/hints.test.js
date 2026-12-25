@@ -77,6 +77,11 @@ describe("the hints that follow a state", () => {
     assert.match(deleteHint(null), /Key: Delete or Backspace/);
   });
 
+  it("add the note about the slot of the copy to the Clone hint", () => {
+    assert.match(cloneHint(null, "A clone goes to pedestrian slot 64."), /64 vehicles and 400 objects\. A clone goes to pedestrian slot 64\.$/);
+    assert.equal(cloneHint("the slot is not in use", "A clone goes to pedestrian slot 64."), "Clone is not possible: the slot is not in use.");
+  });
+
   it("give the reason when clone or delete is refused", () => {
     assert.equal(cloneHint("no free pedestrian slot: 256 of 256 in use"), "Clone is not possible: no free pedestrian slot: 256 of 256 in use.");
     assert.equal(deleteHint("scenario 3 points to it"), "Delete is not possible: scenario 3 points to it.");
@@ -134,7 +139,7 @@ describe("the numbers in the hints", () => {
   it("name the tile that Erase writes and the transparent tiles of the loaded tile set", () => {
     assert.equal(
       TOOL_HINTS.erase,
-      "Replace the tile under the pointer with tile 0. Drag to erase more tiles. Key: E. 5 tiles are transparent: 0, 1, 2, 3, 4. It is not known which one the game uses as empty."
+      "Replace the tile under the pointer with tile 0. Drag to erase more tiles. Key: E. 5 tiles are transparent: 0, 1, 2, 3, 4. In the game code tile 0 has no floor and tile 3 is open air. The game does not draw an entity that is in a tile 4, which is the inside of a building. To write one of them, select it and use Paint."
     );
     assert.equal(
       createToolHints({ eraseTile: 3, transparentTiles: [3] }).erase,
@@ -179,8 +184,42 @@ describe("the hints of the view controls", () => {
     );
   });
 
+  it("say what the view limits are, that the visible area is larger and that the editor does not change them", () => {
+    assert.equal(
+      CONTROL_HINTS["show-view-limits"].hint,
+      "Draw the limits of the view position of the level on the map and on the minimap. The game does not scroll the view outside these limits. The visible area is larger than this rectangle by the size of the screen. FreeSynd divides the numbers of the file by 2 to get tiles. The editor does not change the limits. This control needs a level."
+    );
+  });
+
+  it("give the palette rule of the game code, the two special cases and say that no file saves the choice", () => {
+    assert.equal(
+      CONTROL_HINTS["palette-select"].hint,
+      "Select the colours (HPALxx.DAT). When you select a level, the editor selects its palette. The rule of the game code is: palette number = (level number modulo 5) + 1. The multiplayer levels 90 to 99 use HPAL01.DAT. The game has no palette file for level 50, so the palette of the level before stays. You can select a different palette. The choice is not saved in any file."
+    );
+  });
+
   it("give an example of each text that the Go to field reads", () => {
     assert.match(CONTROL_HINTS["go-to"].hint, /such as 64,48.*press Enter.*such as pedestrian 8/);
+  });
+});
+
+describe("the hints of the panels", () => {
+  it("say where the names of the level data come from", () => {
+    assert.equal(
+      CONTROL_HINTS["script-panel-summary"].hint,
+      "Show or hide the script of the selected pedestrian. The names of the step types come from the game code. A script repeats from its first step."
+    );
+    assert.equal(
+      CONTROL_HINTS["entity-panel-summary"].hint,
+      "Show or hide the fields of the selected entity. A name with FreeSynd comes from that source. The group name agent and the flags of the bytes 10 and 11 come from the game code. The editor does not change the flags."
+    );
+  });
+
+  it("say that the level information is read-only and where the meaning of its bytes comes from", () => {
+    assert.equal(
+      CONTROL_HINTS["level-info-panel-summary"].hint,
+      "Show or hide the setup of the computer players of the level. The use of each byte comes from the game code. The agents of player p start at the pedestrian slot 8p. The editor does not change these bytes."
+    );
   });
 });
 

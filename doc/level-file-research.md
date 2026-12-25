@@ -115,6 +115,8 @@ When the byte at offset 114089 is 0, the game selects the best weapon that the h
 
 The first agent slot of player `p` is the first slot at or after slot `8p` that holds a pedestrian of group 2. For 118 of the 124 computer players in the 60 files, this is exactly the slot `8p`. The code that looks for the slot has no end check. In `GAME21.DAT` the setup names 6 players but two blocks have no such pedestrian, and the effect in the game is not known.
 
+Class A: 1807 pedestrians that are not of group 2 are in the slots 0 to 63, in 49 files. So a pedestrian of a different group in these slots is normal.
+
 For an editor this means that the first 64 pedestrian slots are special. Each pedestrian of group 2 in the 60 files is in the slots 0 to 63. The game uses the first 4 slots of the block of the human player for the squad, and it deletes each of the 8 slots of that block that is not in the squad. The slots 4 to 7 hold a pedestrian of group 2 in each file, and those pedestrians never show in play.
 
 ### What the game gives to a computer agent
@@ -222,7 +224,7 @@ The table shows each field of the 92 bytes. The 60 files have 8311 pedestrians.
 
 | Offset | Content | Class | Evidence |
 | --- | --- | --- | --- |
-| 10 | Flags. Bit 4: the pedestrian is in the list of a tile. Bit 1: in a vehicle, or a dead body. Bit 8: hidden or busy | X | 4 for 7844 pedestrians. 5 for exactly the 112 drivers. 13 for 308 dead pedestrians and 20 passengers |
+| 10 | Flags, see "The flags of an entity". 4 on the map, 5 for a driver, 13 for a passenger or a dead body | X | 4 for 7844 pedestrians. 5 for exactly the 112 drivers. 13 for 308 dead pedestrians and 20 passengers |
 | 11 | Flags. Bit 1: dead. Bit 16: the default action is to walk around | X | 16 for 5399, 0 for 2587, 17 for 308. Each one with 17 has the health -1 |
 | 12, 13 | Flags of a hit that waits for a reaction. The game clears them | X | Not 0 in 4 pedestrians |
 | 22 | The last pedestrian that attacked or persuaded this one | X | Set in 28 pedestrians |
@@ -354,10 +356,10 @@ Class X: the bytes 10 and 11 of each entity are one word of flags, with the same
 
 | Bit | Meaning |
 | --- | --- |
-| 1 | The game does not draw the entity |
+| 1 | The game does not draw the entity. A driver, a passenger, a dead body after its animation and a carried weapon have this bit |
 | 2 | The game does not draw the tiles in front of the entity again. Without this bit, a tile in front covers the entity |
 | 4 | The entity is in the list of a tile |
-| 8 | Dead or destroyed |
+| 8 | Not active: dead, destroyed, or a passenger in a vehicle. The entity cannot get a command and does not look around |
 | 256 | Destroyed. It cannot be selected or hit |
 
 So byte 10 is 4 for a visible entity, 5 for a weapon that a pedestrian carries, 6 for most objects and 7 for an object that is hidden.
