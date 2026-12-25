@@ -54,7 +54,7 @@ A subtile is 16 rows of 20 bytes. A row is 5 groups of 4 bytes. The first group 
 
 ## HPALxx.DAT: the palette
 
-A palette file is 768 bytes: 256 colors with one byte for red, one for green and one for blue. Each value is from 0 to 63. The parser multiplies it by 4 to get the range 0 to 252. The tiles and the in-game sprites use only the first 16 colors. The game has 5 palette files (`HPAL01.DAT` to `HPAL05.DAT`). The rule that connects a level to its palette is not known in this project, so the viewer lets the user select the palette. A search of the parts of the level file with no known meaning found no value that is constant for a map or that looks like a palette index.
+A palette file is 768 bytes: 256 colors with one byte for red, one for green and one for blue. Each value is from 0 to 63. The parser multiplies it by 4 to get the range 0 to 252. The tiles and the in-game sprites use only the first 16 colors. The game has 5 palette files (`HPAL01.DAT` to `HPAL05.DAT`). The rule that connects a level to its palette is not known in this project, so the palette is not in the level file. The game program computes it: the palette number is the level number modulo 5, plus 1. For example, `GAME01.DAT` uses `HPAL02.DAT`. [level-file-research.md](level-file-research.md) has the evidence and the two special cases.
 
 ## GAMExx.DAT: the level
 
@@ -62,7 +62,7 @@ A level file is always 116010 bytes after decompression. It is a memory image of
 
 | Offset | Content | Slots | Bytes for each slot |
 | --- | --- | --- | --- |
-| 0 | Header, meaning not known | 1 | 6 |
+| 0 | State of a running game: random seed, pedestrian index, turn counter | 3 | 2 |
 | 6 | Table of 128 x 128 entries: the entity on each tile | 16384 | 2 |
 | 32776 | Pedestrians | 256 | 92 |
 | 56328 | Vehicles | 64 | 42 |
@@ -70,12 +70,15 @@ A level file is always 116010 bytes after decompression. It is a memory image of
 | 71016 | Weapons | 512 | 36 |
 | 89448 | Effects (flames, shots) | 256 | 30 |
 | 97128 | Scenarios (paths and scripts of pedestrians) | 2048 | 8 |
-| 113512 | Not known | 1 | 448 |
-| 113960 | Map information | 1 | 14 |
-| 113974 | Objectives | 7 | 14 |
-| 114072 | Not known | 1 | 1938 |
+| 113512 | State of a wind vector in the first 12 bytes, then zero | 1 | 448 |
+| 113960 | Map number and limits of the view | 5 | 2 |
+| 113970 | Objectives | 8 | 14 |
+| 114082 | Setup of the computer players | 8 | 1 |
+| 114090 | Task records of the computer players | 128 | 15 |
 
-The viewer reads the pedestrians, the vehicles, the objects, the weapons and the map number. The editor also reads and writes the table of entities and the links. The other parts are not verified.
+The first rows and the last five rows of this table come from the machine code of the game and are different from the libsyndicate layout. [level-file-research.md](level-file-research.md) gives the evidence and the meaning of each part.
+
+The viewer reads the pedestrians, the vehicles, the objects, the weapons and the map number. The editor also reads and writes the table of entities and the links. The meaning of the other parts is in [level-file-research.md](level-file-research.md).
 
 The table at offset 6 has one link for each tile, at index `row * 128 + column`. The column is `tileI` divided by 256 and the row is `tileJ` divided by 256, without the remainder. The link names the first entity on the tile. The entities of one tile form a list through their next and previous links. In the 60 level files, each of the 16653 entities in use is in such a list. The longest list has 33 entities.
 
@@ -104,15 +107,15 @@ The pedestrians, vehicles, objects and weapons start with the same fields:
 
 A link is an offset in the file minus 32774. The value 0 means "no link". A weapon has one more field that the viewer uses: at offset 32 of the slot, the link to the pedestrian that owns the weapon. The viewer does not draw a weapon that has an owner.
 
-More fields hold a link to an entity. These offsets come from a measurement of the 60 files: each value is 0 or the exact start of a slot. For a pedestrian: 22, 34, 36 (its vehicle), 42, 44, 58 (its first weapon) and 68 (its current weapon). For a vehicle: 22, 28 (its passenger) and 32. For a weapon: 22, 28 and 30 (the list of weapons of one owner) and 32 (the owner). A scenario entry and an objective have a link at offset 2. Byte 28 of a pedestrian slot is a group. The measured values are 1 (4712 pedestrians), 2 (1844), 4 (1192), 8 (509) and 16 (54). The libsyndicate documentation names 1 a pedestrian, 2 an agent, 4 the police and 8 a guard. These names are not verified, and the value 16 has no name.
+More fields hold a link to an entity. These offsets come from a measurement of the 60 files: each value is 0 or the exact start of a slot. For a pedestrian: 22, 34 and 36 (the vehicle of a driver, or the chain of the passengers of a vehicle), 42, 44 (the target of the current script step, which can also be a count), 58 (its first weapon) and 68 (the weapon that it holds). For a vehicle: 28 (its driver) and 32 (the next car of a train). For a weapon: 22, 28 and 30 (the list of weapons of one owner) and 32 (the owner). A scenario entry and an objective have a link at offset 2. Byte 28 of a pedestrian slot is a group. The measured values are 1 (4712 pedestrians), 2 (1844), 4 (1192), 8 (509) and 16 (54). The libsyndicate documentation names 1 a pedestrian, 2 an agent, 4 the police and 8 a guard. FreeSynd names 16 a criminal. The code of the game confirms that group 2 is the agents. The other names are not verified.
 
-The pedestrian fields at offsets 38 and 40 name scenario entries. In the 5930 pedestrians with no link and no scenario, the fields at offsets 46 and 50 are 0. The field at offset 48 is not 0 in 600 of them, so its meaning is not known.
+The pedestrian fields at offsets 38 and 40 name scenario entries. The fields at offsets 46, 48 and 50 hold the target position of the current script step.
 
 A pedestrian inside a vehicle and the vehicle name each other and have the same position. This is true for each of the 112 such pedestrians in the 60 files.
 
 Some subtypes from the libsyndicate documentation, not verified: for an object, 12 is a door, 18 an open window, 19 a closed window and 22 a tree. For a weapon, 1 is the persuadertron, 2 the pistol, 4 the shotgun, 5 the uzi and 6 the minigun.
 
-The map information at offset 113960 starts with the map number (2 bytes). The level uses the file `MAP` + the number with two digits + `.DAT`. The level number and the map number can be different: `GAME50.DAT` uses `MAP54.DAT`. The next four numbers of 2 bytes are the minimum and maximum of x and y of an area. Their exact use is not verified.
+The map information at offset 113960 starts with the map number (2 bytes). The level uses the file `MAP` + the number with two digits + `.DAT`. The level number and the map number can be different: `GAME50.DAT` uses `MAP54.DAT`. The next four numbers of 2 bytes are the limits of the view position: minimum x, minimum y, maximum x and maximum y. The game does not let the player scroll the view outside these limits.
 
 ## GAMExx.DAT: scripts, objectives, weapons and direction
 
@@ -135,31 +138,32 @@ The next step is an offset, not an index: 1445 of the 1448 values that are not 0
 
 The libsyndicate documentation gives the position as `tileI = (value << 7) | 0x40` and `tileK = value << 7`. The horizontal positions agree with the data: the steps with a position in `GAME01.DAT` have x values from 101 to 160 and z values from 60 to 155 in half tiles, which is inside the map and around its base. The third position byte is a level. For 1388 of the 1459 positions inside the map in the 60 files, the tile below that level is visible and the tile at that level is transparent. So the byte names the level where the pedestrian stands at that point.
 
-Each entry of type 1 and each entry of type 8 has a position inside the map. The entries of the other types do not.
+Each entry of type 1 and each entry of type 8 has a position inside the map. The game reads the position only for these two types. Some entries of the other types hold old position bytes.
 
-490 pedestrians of the 60 files have a script. The pedestrian field at offset 40 names the first step, and the field at offset 38 names the current step. For 375 of them the two fields are equal. No two pedestrians share an entry. 756 entries in use are not in the script of a pedestrian, and nothing that names them was found. No field of a vehicle that names a script was found.
+490 pedestrians of the 60 files have a script. The pedestrian field at offset 40 names the first step, and the field at offset 38 names the current step. For 375 of them the two fields are equal. No two pedestrians share an entry. 750 entries in use, in 233 chains, are not in the script of a pedestrian, and nothing names them. A vehicle has no script: the script of its driver moves it.
 
-The 60 files use 12 types. The count of each type is: type 1, 1140 entries. Type 8, 300. Type 2, 268. Type 9, 261. Type 5, 79. Type 3, 51. Type 11, 19. Type 7, 17. Type 10, 15. Type 6, 12. Type 16, 6. Type 4, 4. The largest number of entries in one file is 172, in `GAME31.DAT`.
+The 60 files use 11 types, and the code of the game handles exactly the types 1 to 11. The count of each type is: type 1, 1140 entries. Type 8, 300. Type 2, 268. Type 9, 261. Type 5, 79. Type 3, 51. Type 11, 19. Type 7, 17. Type 10, 15. Type 6, 12. Type 4, 4. Six more entries have the type byte 16. They are not steps: they hold an old copy of the wind block. The largest number of entries in one file is 172, in `GAME31.DAT`.
 
 What the data shows about the types:
 
-- Type 1 has a position and no link. It is very probably "walk to this point".
-- Type 2 has a link and no position. In `GAME01.DAT` the link of each step of type 2 names vehicle 0. It is very probably "use this vehicle".
-- Type 8 has a position and follows a step of type 1 in each script of `GAME01.DAT`. Its meaning is not known.
-- Types 7 and 9 have no position and no link, and each is the last step of a script. In `GAME01.DAT`, a script that uses the vehicle ends with type 7 and a script that only walks ends with type 9. Their meaning is not known.
-- An entry that is not in use is not all zero. It holds the byte 186 at offset 5.
+- Type 1 is "walk to this point". The code of the game sets the target position of the pedestrian from the step.
+- Type 2 is "go to this vehicle and use it". Each of the 268 links names a vehicle.
+- Type 8 is a second kind of walk step. FreeSynd says that the pedestrian also reacts to agents that are near.
+- Type 9 sends the script back to its start. Type 7 sets a flag of the mission, and FreeSynd says that it means "the target escaped". After the last step, a script starts again from its first step.
+- [level-file-research.md](level-file-research.md) has the table of the 11 types.
+- An entry that is not in use is not always all zero. In 20 of the 60 files it holds a filler byte at offset 5, for example 186 in `GAME01.DAT`.
 
 In `GAME01.DAT` the scripts are chains of 3 to 5 steps. The 8 pedestrians of group 2 have no script. Five of the other six pedestrians have one.
 
 ### Objectives
 
-The objectives start at offset 113974. The libsyndicate documentation gives 10 entries of 14 bytes: the type (2 bytes), a link to an entity (2 bytes), a position of 3 numbers of 2 bytes, a status byte and 3 bytes with no known meaning.
+The game reads 8 objectives of 14 bytes from offset 113970. Each entry is a status (4 bytes), the type (2 bytes), a link to an entity (2 bytes) and a position of 3 numbers of 2 bytes. The status is 0 in each file, and the game sets it to 1 when the objective is complete. The libsyndicate documentation gives 10 entries from offset 113974 with the status at the end, which is not correct.
 
 The first objective of `GAME01.DAT` has the type 2 and the link 738. The link names pedestrian 8, because 738 + 32774 is the start of slot 8 of the pedestrian array. The libsyndicate documentation names type 2 "assassinate", and the first mission of the game is an assassination. So the data agrees with the documentation for this entry.
 
-The count of each type in the 600 entries of the 60 files is: type 0, 485. Types 1 and 16, 30 each. Type 2, 22. Type 11, 12. Type 14, 8. Type 3, 5. Type 5, 4. Type 15, 3. Type 10, 1. The libsyndicate documentation names 1 persuade, 2 assassinate, 3 protect, 5 get equipment, 10 and 11 eliminate, 13 rescue, 14 use a vehicle and 16 evacuate. These names are not verified. Type 15 is in the files and has no name.
+The 60 files have 110 objectives. The count of each type is: type 16, 30. Type 1, 25. Type 2, 22. Type 11, 12. Type 14, 8. Type 3, 5. Type 5, 4. Type 15, 3. Type 10, 1. The libsyndicate documentation names 1 persuade, 2 assassinate, 3 protect, 5 get equipment, 10 and 11 eliminate, and 16 evacuate. FreeSynd names 14 destroy a vehicle and 15 use a vehicle. Most of these names are not verified.
 
-The list of objectives ends at the first entry with the type 0. The 60 files have 110 objectives, and one file has 5 at most. The entries 7, 8 and 9 of the libsyndicate layout hold different data: entry 8 is not zero in 60 files, entry 7 in 56 files and entry 9 in 47 files. So the list has 7 entries at most. The counts of the types in this section include these three entries. For example, 5 of the 30 entries of type 1 are entry 8 and are not objectives.
+The list of objectives ends at the first entry with the type 0. The largest number in one file is 5, in `GAME17.DAT` and `GAME39.DAT`. The entries 5, 6 and 7 are zero in each file. The 8 bytes after the last entry, at offset 114082, are the setup of the computer players.
 
 The target depends on the type. The types 1, 2 and 3 name a pedestrian. The types 14 and 15 name a vehicle. Type 5 names a weapon on the ground. Type 16 has a position and no link. The types 10 and 11 have no target.
 

@@ -233,6 +233,7 @@ It reads the three animation descriptor files (`HSTA-0.ANI`, `HFRA-0.ANI`, `HELE
 - [Architecture of the level viewer](doc/architecture.md): the layers of the code, the data flow and the drawing method.
 - [Input files](doc/input-files.md): the format of each game file that the tools read.
 - [Limits](doc/limits.md): the limits of the maps, the levels and the graphics of the game, and the limits of the viewer.
+- [Research on the level file](doc/level-file-research.md): the meaning of the fields of the level file, with the evidence for each one. It includes the palette rule, the script step types and the setup of the computer players.
 
 ## Testing
 

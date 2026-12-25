@@ -19,7 +19,7 @@ The file formats are in [input-files.md](input-files.md). The design of the view
 - Map size, not verified: the libsyndicate documentation says that each map is 128 x 128 tiles. The files have 96 rows. The largest entity position in the 60 levels is column 126, row 95, which agrees with 128 x 96. It is not known if the game accepts a map with a different size.
 - Tile types, format: a tile number is one byte, so a map can use 256 different tiles. `HBLK01.DAT` holds exactly 256 tiles, and the maps use numbers up to 255. There is no free tile number for a new tile.
 - Tile images, format and measured: a tile is 64 x 48 pixels with 16 colors and one transparency bit for each pixel. `HBLK01.DAT` stores 986 different subtiles of 32 x 16 pixels for the 1536 subtile positions.
-- Transparent tiles, measured: five tiles are fully transparent: 0, 1, 2, 3 and 4. Their types in `COL01.DAT` are 0, 16, 5, 0 and 0. In the maps of the game, tile 0 is the usual tile at level 0, and tile 3 is the most frequent transparent tile above a visible tile. The Erase tool writes tile 0. It is not known which of these tiles the game treats as empty space.
+- Transparent tiles, measured: five tiles are fully transparent: 0, 1, 2, 3 and 4. Their types in `COL01.DAT` are 0, 16, 5, 0 and 0. In the maps of the game, tile 0 is the usual tile at level 0, and tile 3 is the most frequent transparent tile above a visible tile. The Erase tool writes tile 0. The maps use tile 3 for open air and tile 0 below a roof, and pedestrians stand in the tiles 0, 2, 3 and 4. It is not known if the game treats these tiles in different ways.
 - Tile set, measured: the game has one tile file, `HBLK01.DAT`, for all the maps.
 - Number of maps, format: a level names its map with a number of 2 bytes, and the file name has two digits (`MAP01.DAT` to `MAP99.DAT`). The game has 59 map files, and the 60 levels use 53 of them.
 
@@ -31,9 +31,12 @@ A level file (`GAMExx.DAT`) has a fixed size of 116010 bytes. Each kind of entit
 - Vehicles: 64 slots (format). The largest use is 19, in `GAME06.DAT` (measured).
 - Objects, such as doors, windows and trees: 400 slots (format). The largest use is 305, in `GAME43.DAT` (measured).
 - Weapons: 512 slots (format). The largest use is 102, in `GAME99.DAT` (measured). A weapon that a pedestrian carries also uses a slot.
-- Effects, such as flames and shots: 256 slots (format). No level file uses a slot (measured). The game fills this array while it runs (not verified).
-- Scenario entries, the points of the paths and scripts of pedestrians: 2048 slots of 8 bytes (format, not verified by this project). The largest use is 172, in `GAME31.DAT` (measured with the rule "the type byte of the entry is not zero").
-- Objectives: 7 slots (measured: the next entries hold different data). The largest use is 5 (measured).
+- Effects, such as flames and shots: 256 slots (format). No level file uses a slot (measured). The game fills this array while it runs (from the code of the game).
+- Scenario entries, the steps of the scripts of pedestrians: 2048 slots of 8 bytes (format). The game handles the step types 1 to 11 (from the code of the game). The largest use is 172, in `GAME31.DAT` (measured).
+- Objectives: 8 slots (from the code of the game). The largest use is 5 (measured).
+- Task records of the computer players: 128 slots of 15 bytes (from the code of the game). The largest use is 29, in `GAME30.DAT` (measured).
+- Players: 0 to 8 (measured). Player `p` owns the pedestrian slots `8p` to `8p + 7`, so the first 64 pedestrian slots are for agents. The slots 0 to 7 hold the agents of the human player in each file.
+- View: the level file holds the limits of the view position. The player cannot scroll outside them, so an entity outside the visible area cannot be seen in the game.
 - Weapons of one pedestrian: 6 at most, in `GAME91.DAT` (measured). The editor does not give a seventh weapon.
 
 Limits of the fields of an entity:
@@ -82,7 +85,7 @@ These limits belong to this project, not to the game.
 - The viewer does not draw an entity whose frame has no size. In `GAME02.DAT` this is 1 of 350 entities.
 - The editor reads the scenarios and the objectives, but it does not know the meaning of most step types.
 - The viewer uses `HSPR-0.DAT` only. The game also has `HSPR-1.DAT`, which the viewer does not load.
-- The viewer does not know which palette a level uses. The user selects the palette.
+- The editor does not select the palette of a level. The rule is known: the palette number is the level number modulo 5, plus 1. The palette of level 50 in the game is not known.
 - The Walkable overlay uses a rule from the libsyndicate documentation that is not verified in the game. The rule fits 95% of the pedestrians of the game files.
 - The minimap and the Go to field use the ground plane of level 0. The ground of most maps is level 1, so the place is half a column off.
 - The zoom has 7 fixed steps: 12.5%, 25%, 50%, 100%, 200%, 400% and 800%.
