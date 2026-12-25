@@ -1,4 +1,6 @@
-import { filterEntities, stepMaxLevel } from "../display-options.js";
+import { isInsideMap } from "../../entities/map-edit.js";
+import { ENTITY_UNITS_PER_LEVEL, ENTITY_UNITS_PER_TILE } from "../constants.js";
+import { filterEntities, isPositionShown, stepMaxLevel } from "../display-options.js";
 import { listLevelEntities } from "../level-entities.js";
 import { GESTURE_EDIT, gestureForPointer } from "../view-state.js";
 import {
@@ -11,10 +13,13 @@ import {
   setSelectionField,
 } from "./entity-actions.js";
 import { findEntity, isSameRef } from "./entity-tools.js";
+import { parseGoTo } from "./go-to.js";
 import { commit, createHistory, markSaved, redo, undo } from "./history.js";
 import { listShownScripts, listStepMarkers } from "./level-overlay.js";
+import { buildReport, needsAttention, saveConfirmation } from "./level-report.js";
 import { planSave } from "./save-plan.js";
 import {
+  ACTION_CHECK,
   ACTION_ENTITY_CLONE,
   ACTION_ENTITY_DELETE,
   ACTION_ENTITY_NUDGE,
@@ -27,7 +32,7 @@ import {
   ACTION_TOOL,
   ACTION_UNDO,
 } from "./shortcuts.js";
-import { TOOL_ENTITIES, TOOL_INSPECT, findTool } from "./tools.js";
+import { TOOL_BLOCK, TOOL_ENTITIES, TOOL_INSPECT, findTool } from "./tools.js";
 
 export const EVENT_SCENE = "scene";
 export const EVENT_HOVER = "hover";
@@ -46,6 +51,12 @@ export const EVENT_WEAPON_REMOVE = "weapon-remove";
 export const EVENT_OBJECTIVE_TARGET = "objective-target";
 export const EVENT_ENTITY_SELECT = "entity-select";
 export const EVENT_SCRIPTS_SHOWN = "scripts-shown";
+export const EVENT_VIEW_OPTION = "view-option";
+export const EVENT_GO_TO = "go-to";
+export const EVENT_REPORT_CLOSE = "report-close";
+
+export const OPTION_WALKABLE = "walkable";
+export const OPTION_ANIMATE = "animate";
 
 export const EFFECT_SAVE = "save";
 export const EFFECT_SAVED = "saved";
@@ -58,6 +69,10 @@ const NO_SCRIPTS = Object.freeze([]);
 const LEVEL_DOWN = -1;
 const LEVEL_UP = 1;
 const SAVE_FOLDER = "output/edited";
+const GROUND_LEVEL = 0;
+const HALF_TILE = ENTITY_UNITS_PER_TILE / 2;
+const GO_TO_HELP = "type a column and a row such as 64,48, or an entity such as pedestrian 8";
+const REASON_NO_ENTITY = "the level has no such entity";
 
 /*
   The state of the editor, as plain immutable data:
@@ -70,8 +85,11 @@ const SAVE_FOLDER = "output/edited";
   tool          the id of the active tool (tools.js)
   selectedTile  the tile number that Paint and Stack write
   selection     the selected entity as { kind, index }, or null
+  clipboard     the block of columns that the Block tool copied (entities/map-block.js), or null
   display       { maxLevel, hiddenKinds }: the level slice and the hidden entity kinds
   showsAllScripts   true when the editor draws the script of each pedestrian, not only of the selected one
+  viewOptions   { walkable, animate }: true when the viewer tints the floors and when it plays the animations
+  isReportOpen  true while the check report is open
   hoverPoint    the world point under the pointer, or null
   notice        the reason of the last refused edit
   saveNote      the text about the last save
@@ -85,8 +103,11 @@ export const createEditorState = (selectedTile) =>
     tool: TOOL_INSPECT,
     selectedTile,
     selection: null,
+    clipboard: null,
     display: { maxLevel: Infinity, hiddenKinds: new Set() },
     showsAllScripts: false,
+    viewOptions: { [OPTION_WALKABLE]: false, [OPTION_ANIMATE]: false },
+    isReportOpen: false,
     hoverPoint: null,
     notice: NO_TEXT,
     saveNote: NO_TEXT,
@@ -115,9 +136,14 @@ export const listDrawnScripts = (state) => {
 };
 
 /*
-  What a tool or an entity action can read. context is { tileOpacity, eraseTile } of the loaded tile set.
+  Tells if the level slice shows a position { tileK } of the level
+*/
+export const showsPosition = (state) => (position) => isPositionShown(position, state.display.maxLevel, state.scene.map);
+
+/*
+  What a tool or an entity action can read. context is { tileOpacity, eraseTile, emptyTiles, tileTypes } of the loaded tile set.
   pickMap is the map as it was at the start of the gesture, so that a tool does not pick on its own changes.
-  stepMarkers are the markers of the drawn scripts, which the Entities tool picks and drags.
+  stepMarkers are the markers of the drawn scripts that the level slice shows, which the Entities tool picks and drags.
 */
 export const buildSession = (state, context, point = state.hoverPoint) => {
   const visibleEntities = listVisibleEntities(state);
@@ -132,9 +158,10 @@ export const buildSession = (state, context, point = state.hoverPoint) => {
     pickMap: (state.gesture?.source ?? state.history.present).map,
     display: state.display,
     selectedTile: state.selectedTile,
+    clipboard: state.clipboard,
     visibleEntities,
     selectedEntity: findEntity(visibleEntities, state.selection),
-    stepMarkers: listStepMarkers(listDrawnScripts(state)),
+    stepMarkers: listStepMarkers(listDrawnScripts(state), showsPosition(state)),
   };
 };
 
@@ -156,6 +183,9 @@ const applyPatch = (state, patch) => ({
   ...("selection" in patch ? { selection: toRef(patch.selection) } : {}),
 });
 
+// A copied block holds whole stacks, so it fits only a map with the same number of levels
+const fitsMap = (clipboard, map) => clipboard !== null && clipboard.stacks.every((stack) => stack.length === map.ySize);
+
 const startScene = (state, { scene }) => {
   const highestLevel = scene.map.ySize - 1;
   const keepsSlice = scene.mapName === state.scene?.mapName;
@@ -166,18 +196,19 @@ const startScene = (state, { scene }) => {
     history: createHistory({ map: scene.map, level: scene.level }),
     gesture: null,
     selection: null,
+    clipboard: fitsMap(state.clipboard, scene.map) ? state.clipboard : null,
     notice: NO_TEXT,
     saveNote: NO_TEXT,
     display: { ...state.display, maxLevel: keepsSlice ? Math.min(state.display.maxLevel, highestLevel) : highestLevel },
   };
 };
 
-const pressPointer = (state, { point, button, isSpaceDown }, context) => {
+const pressPointer = (state, { point, button, isSpaceDown, isShiftDown = false }, context) => {
   if (state.scene === null || gestureForPress(state, { button, isSpaceDown }) !== GESTURE_EDIT) {
     return state;
   }
 
-  return applyPatch(state, findTool(state.tool).press(buildSession(state, context, point)));
+  return applyPatch(state, findTool(state.tool).press({ ...buildSession(state, context, point), isShiftDown }));
 };
 
 const movePointer = (state, { point }, context) => {
@@ -188,12 +219,15 @@ const movePointer = (state, { point }, context) => {
   return applyPatch(state, findTool(state.gesture.toolId).drag(buildSession(state, context, point)));
 };
 
-const releasePointer = (state) => {
+const releasePointer = (state, event, context) => {
   if (state.gesture === null) {
     return state;
   }
 
-  return { ...state, gesture: null, saveNote: NO_TEXT, history: commit(state.history, state.gesture.state) };
+  const patch = findTool(state.gesture.toolId).release(buildSession(state, context));
+  const released = { ...state, gesture: null, saveNote: NO_TEXT, history: commit(state.history, state.gesture.state) };
+
+  return applyPatch(released, patch);
 };
 
 const stepHistory = (step) => (state) => {
@@ -212,18 +246,39 @@ const stepLevel = (delta) => (state) => {
   return { ...state, display: { ...state.display, maxLevel: stepMaxLevel(state.display.maxLevel, delta, state.scene.map) } };
 };
 
-// The Escape key closes the help first. The next press clears the selection.
-const clearSelection = (state) =>
-  state.isHelpOpen ? { ...state, isHelpOpen: false } : { ...state, selection: null, notice: NO_TEXT };
+const isStamping = (state) => state.tool === TOOL_BLOCK && state.clipboard !== null;
+
+// The Escape key closes the help first. The next press leaves the stamp mode of the Block tool or clears the selection.
+const clearSelection = (state) => {
+  if (state.isHelpOpen) {
+    return { ...state, isHelpOpen: false };
+  }
+
+  return isStamping(state) ? { ...state, clipboard: null } : { ...state, selection: null, notice: NO_TEXT };
+};
 
 const editEntity = (edit) => (state, action, context) =>
   state.scene === null ? state : applyPatch(state, edit(buildSession(state, context), action));
+
+/*
+  The check report of the level that the page shows (level-report.js), or null without a level.
+  context.tileTypes is the parsed COL01.DAT, or null.
+*/
+export const reportOf = (state, context) =>
+  buildReport(currentState(state), state.scene.level, context.tileTypes ?? null);
+
+// A save runs the check. The report opens when the check finds an error or a warning.
+const checkBeforeSave = (state, action, context) =>
+  state.history !== null && needsAttention(reportOf(state, context)) ? { ...state, isReportOpen: true } : state;
+
+const openReport = (state) => (state.scene === null ? state : { ...state, isReportOpen: true });
 
 const ACTION_REDUCERS = Object.freeze({
   [ACTION_TOOL]: (state, { tool }) => ({ ...state, tool }),
   [ACTION_UNDO]: stepHistory(undo),
   [ACTION_REDO]: stepHistory(redo),
-  [ACTION_SAVE]: (state) => state,
+  [ACTION_SAVE]: checkBeforeSave,
+  [ACTION_CHECK]: openReport,
   [ACTION_LEVEL_DOWN]: stepLevel(LEVEL_DOWN),
   [ACTION_LEVEL_UP]: stepLevel(LEVEL_UP),
   [ACTION_ENTITY_NUDGE]: editEntity((session, { tileI, tileJ }) => moveSelection(session, { tileI, tileJ })),
@@ -247,6 +302,49 @@ const selectEntity = (state, { ref }) => {
 
   return { ...state, selection: toRef(ref), tool: TOOL_ENTITIES, notice: NO_TEXT };
 };
+
+const describeMapSize = ({ xSize, ySize, zSize }) => `the map has ${xSize} columns, ${zSize} rows and ${ySize} levels`;
+
+const centreOfColumn = ({ x, z, level }) => ({
+  tileI: x * ENTITY_UNITS_PER_TILE + HALF_TILE,
+  tileJ: z * ENTITY_UNITS_PER_TILE + HALF_TILE,
+  tileK: (level ?? GROUND_LEVEL) * ENTITY_UNITS_PER_LEVEL,
+});
+
+const resolveColumn = (state, column, text) => {
+  const isInside = isInsideMap(state.scene.map, { x: column.x, y: column.level ?? GROUND_LEVEL, z: column.z });
+
+  return isInside ? { position: centreOfColumn(column) } : { notice: `Cannot go to ${text}: ${describeMapSize(state.scene.map)}.` };
+};
+
+const resolveEntity = (state, ref, text) =>
+  findEntity(listCurrentEntities(state), ref) === null ? { notice: `Cannot go to ${text}: ${REASON_NO_ENTITY}.` } : { ref };
+
+/*
+  The place that the text of the Go to field names in this state: { position }, { ref } or { notice } with the
+  reason of a refusal
+*/
+const resolveGoTo = (state, text) => {
+  const place = parseGoTo(text);
+
+  if (place === null) {
+    return { notice: `Cannot go to "${text.trim()}": ${GO_TO_HELP}.` };
+  }
+
+  return place.ref === undefined ? resolveColumn(state, place.column, text.trim()) : resolveEntity(state, place.ref, text.trim());
+};
+
+const goTo = (state, { text }) => {
+  if (state.scene === null || state.gesture !== null) {
+    return state;
+  }
+
+  const { ref, notice = NO_TEXT } = resolveGoTo(state, text);
+
+  return ref === undefined ? { ...state, notice } : selectEntity(state, { ref });
+};
+
+const setViewOption = (state, { option, isOn }) => ({ ...state, viewOptions: { ...state.viewOptions, [option]: isOn } });
 
 const setKindShown = (state, { kind, isShown }) => {
   const hiddenKinds = new Set(state.display.hiddenKinds);
@@ -290,6 +388,9 @@ const EVENT_REDUCERS = Object.freeze({
   [EVENT_OBJECTIVE_TARGET]: editEntity(retargetObjective),
   [EVENT_ENTITY_SELECT]: selectEntity,
   [EVENT_SCRIPTS_SHOWN]: (state, { isShown }) => ({ ...state, showsAllScripts: isShown }),
+  [EVENT_VIEW_OPTION]: setViewOption,
+  [EVENT_GO_TO]: goTo,
+  [EVENT_REPORT_CLOSE]: (state) => ({ ...state, isReportOpen: false }),
 });
 
 // An entity that is not drawn, or that an undo removed, cannot stay selected
@@ -299,11 +400,12 @@ const dropHiddenSelection = (state) => {
   return isVisible || state.selection === null ? state : { ...state, selection: null };
 };
 
-const planSaveEffect = (state) => {
+const planSaveEffect = (state, context) => {
   const plan = planSave(state.history);
   const names = { mapName: plan.map ? state.scene.mapName : null, levelName: plan.level ? state.scene.levelName : null };
+  const confirmation = saveConfirmation(reportOf(state, context));
 
-  return { type: EFFECT_SAVE, scene: state.scene, state: state.history.present, plan, names };
+  return { type: EFFECT_SAVE, scene: state.scene, state: state.history.present, plan, names, confirmation };
 };
 
 // The view goes to an entity that a click in a panel selected
@@ -313,19 +415,38 @@ const planCentreEffect = (newState, { ref }) => {
   return entity === null ? NO_EFFECTS : [{ type: EFFECT_CENTRE, position: toPosition(entity) }];
 };
 
+// The view goes to the place that the Go to field names
+const planGoToEffect = (state, newState, { text }) => {
+  if (state.scene === null || state.gesture !== null) {
+    return NO_EFFECTS;
+  }
+
+  const { position, ref } = resolveGoTo(state, text);
+
+  if (ref !== undefined) {
+    return planCentreEffect(newState, { ref });
+  }
+
+  return position === undefined ? NO_EFFECTS : [{ type: EFFECT_CENTRE, position }];
+};
+
 /*
   The work that is not a change of the state: a save writes files, the page must know which files a save wrote,
-  and the view moves to an entity
+  and the view moves to an entity or to a place
 */
-const listEffects = (state, event, newState) => {
+const listEffects = (state, event, newState, context) => {
   const isSave = event.type === EVENT_ACTION && event.action.type === ACTION_SAVE && state.history !== null;
 
   if (isSave) {
-    return [planSaveEffect(state)];
+    return [planSaveEffect(state, context)];
   }
 
   if (event.type === EVENT_ENTITY_SELECT) {
     return planCentreEffect(newState, event);
+  }
+
+  if (event.type === EVENT_GO_TO) {
+    return planGoToEffect(state, newState, event);
   }
 
   return event.type === EVENT_SAVED && newState !== state ? [{ type: EFFECT_SAVED, names: event.names }] : NO_EFFECTS;
@@ -334,16 +455,17 @@ const listEffects = (state, event, newState) => {
 /*
   The state machine of the editor: (state, event, context) -> { state, effects }. It has no DOM and draws nothing.
   An event is plain data { type, ... } with one of the EVENT_* types:
-    scene { scene }, hover { point }, pointer-down { point, button, isSpaceDown }, pointer-move { point },
+    scene { scene }, hover { point }, pointer-down { point, button, isSpaceDown, isShiftDown }, pointer-move { point },
     pointer-up, action { action } (an action of shortcuts.js), select-tile { tileNumber },
     kind-shown { kind, isShown }, help-toggle, help-close, saved { scene, state, names },
     field { field, value }, weapon-give { subtype }, weapon-remove { index }, objective-target { index },
-    entity-select { ref }, scripts-shown { isShown }.
-  The points are world points. An effect is { type: "save", scene, state, plan, names }, { type: "saved", names } or
-  { type: "centre", position }.
+    entity-select { ref }, scripts-shown { isShown }, view-option { option, isOn }, go-to { text }, report-close.
+  The points are world points. An effect is { type: "save", scene, state, plan, names, confirmation },
+  { type: "saved", names } or { type: "centre", position }. confirmation is the question to ask before the save,
+  or null.
 */
 export const updateEditor = (state, event, context) => {
   const newState = dropHiddenSelection(EVENT_REDUCERS[event.type](state, event, context));
 
-  return { state: newState, effects: listEffects(state, event, newState) };
+  return { state: newState, effects: listEffects(state, event, newState, context) };
 };

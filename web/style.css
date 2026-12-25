@@ -118,11 +118,78 @@ body:not([data-tool="inspect"]) #viewport {
   font-variant-numeric: tabular-nums;
 }
 
-/* The status bars end before the tile palette (256 pixels wide, with its padding and margins), and a long text wraps */
+/*
+  The status bars end before the minimap (256 pixels wide), which is next to the tile palette (256 pixels wide), each
+  with its padding and margins. A long text wraps.
+*/
 #status-bars .bar {
   display: block;
-  max-width: calc(100vw - 324px);
+  max-width: calc(100vw - 324px - 284px);
   box-sizing: border-box;
+}
+
+#minimap {
+  position: fixed;
+  right: 300px;
+  bottom: 8px;
+  display: block;
+}
+
+#minimap summary {
+  cursor: pointer;
+  color: #ff9cec;
+}
+
+#minimap-canvas {
+  display: block;
+  margin-top: 6px;
+  cursor: crosshair;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+/* The report is next to the side panels and ends above the minimap */
+#check-panel {
+  position: fixed;
+  top: 124px;
+  left: 316px;
+  width: 440px;
+  max-height: calc(100vh - 124px - 270px);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.9);
+}
+
+#check-panel[hidden] {
+  display: none;
+}
+
+#check-lines {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+#check-lines li {
+  margin: 3px 0;
+}
+
+#check-lines li.error {
+  color: #f66;
+}
+
+#check-lines li.warning {
+  color: #fc6;
+}
+
+#check-lines button {
+  text-align: left;
+}
+
+#go-to {
+  width: 150px;
 }
 
 #selection-info {

@@ -1,0 +1,72 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+import { DATA_FOLDER } from "../constants.js";
+import { parseTileTypes } from "./col-parser.js";
+import { checkLevel } from "./game-checks.js";
+import { mapFileName, parseGame } from "./game-parser.js";
+import { parseMap } from "./map-parser.js";
+import { decompressRnc } from "./rnc-decompressor.js";
+
+const DATA_PATH = join(import.meta.dirname, "..", DATA_FOLDER);
+const GAME_FILE_PATTERN = /^GAME\d+\.DAT$/;
+const TILE_TYPES_FILE = "COL01.DAT";
+
+const readData = (name) => decompressRnc(new Uint8Array(readFileSync(join(DATA_PATH, name))));
+
+const listGameFiles = () =>
+  existsSync(join(DATA_PATH, TILE_TYPES_FILE)) ? readdirSync(DATA_PATH).filter((name) => GAME_FILE_PATTERN.test(name)).sort() : [];
+
+// The findings of the original file of a level, as { category: count }
+const countFindings = (name, tileTypes) => {
+  const bytes = readData(name);
+  const map = parseMap(readData(mapFileName(parseGame(bytes).mapNumber)));
+  const { findings } = checkLevel(bytes, { map, tileTypes, loaded: bytes });
+
+  return Object.fromEntries([...Map.groupBy(findings, ({ category }) => category)].map(([category, group]) => [category, group.length]));
+};
+
+const gameFiles = listGameFiles();
+const skip = gameFiles.length !== 60 && "the data folder does not hold the 60 GAMExx.DAT files and COL01.DAT";
+
+describe("the check report of the 60 level files of the game", { skip }, () => {
+  const tileTypes = skip ? null : parseTileTypes(readData(TILE_TYPES_FILE));
+  const counts = skip ? {} : Object.fromEntries(gameFiles.map((name) => [name, countFindings(name, tileTypes)]));
+  const totalOf = (category) => Object.values(counts).reduce((sum, count) => sum + (count[category] ?? 0), 0);
+  const filesWith = (category) => Object.keys(counts).filter((name) => counts[name][category] !== undefined);
+
+  it("has no new broken link and no pedestrian with more than 6 weapons in an original file", () => {
+    assert.deepEqual([totalOf("links-new"), totalOf("weapon-count")], [0, 0]);
+  });
+
+  it("names the 10 files with broken links in the original file", () => {
+    assert.deepEqual(filesWith("links-loaded"), [
+      "GAME03.DAT", "GAME04.DAT", "GAME05.DAT", "GAME06.DAT", "GAME10.DAT",
+      "GAME11.DAT", "GAME12.DAT", "GAME30.DAT", "GAME93.DAT", "GAME95.DAT",
+    ]);
+  });
+
+  it("finds 402 pedestrians on a tile that is not a floor, in 44 files", () => {
+    assert.deepEqual([totalOf("not-walkable"), filesWith("not-walkable").length], [402, 44]);
+  });
+
+  it("finds 140 pedestrians that are more than 8 tiles from the first point of their script, in 30 files", () => {
+    assert.deepEqual([totalOf("far-script"), filesWith("far-script").length], [140, 30]);
+    assert.equal(counts["GAME31.DAT"]["far-script"], 16);
+  });
+
+  it("finds 101 entities above the top level, in 3 files", () => {
+    assert.deepEqual(filesWith("outside-map").map((name) => `${name} ${counts[name]["outside-map"]}`), ["GAME03.DAT 3", "GAME06.DAT 4", "GAME49.DAT 94"]);
+  });
+
+  it("finds the 3 carried weapons that are not at the position of their owner", () => {
+    assert.deepEqual(filesWith("weapon-place").map((name) => `${name} ${counts[name]["weapon-place"]}`), ["GAME11.DAT 1", "GAME35.DAT 2"]);
+  });
+
+  it("finds the full pedestrian array of GAME50 and the objective of GAME94 that names a slot that is not in use", () => {
+    assert.deepEqual(filesWith("slots-full"), ["GAME50.DAT"]);
+    assert.deepEqual(filesWith("objective-target"), ["GAME94.DAT"]);
+  });
+});

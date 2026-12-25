@@ -8,10 +8,15 @@ const highestLevel = (map) => map.ySize - 1;
 const entityLevel = (entity, map) => Math.min(Math.floor(entity.tileK / ENTITY_UNITS_PER_LEVEL), highestLevel(map));
 
 /*
+  True when the level slice shows a position { tileK } in entity units
+*/
+export const isPositionShown = (position, maxLevel, map) => entityLevel(position, map) <= maxLevel;
+
+/*
   display is { maxLevel, hiddenKinds }: the highest shown level and a Set of entity kinds that are not shown
 */
 export const filterEntities = (entities, { maxLevel, hiddenKinds }, map) =>
-  entities.filter((entity) => !hiddenKinds.has(entity.kind) && entityLevel(entity, map) <= maxLevel);
+  entities.filter((entity) => !hiddenKinds.has(entity.kind) && isPositionShown(entity, maxLevel, map));
 
 export const stepMaxLevel = (maxLevel, delta, map) =>
   Math.min(Math.max(maxLevel + delta, LOWEST_LEVEL), highestLevel(map));

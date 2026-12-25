@@ -39,7 +39,7 @@ const attachPointer = (canvas, { onPan, gestureFor, onEditStart, onEditMove, onE
   let lastPosition = null;
 
   const handlePointerDown = (event) => {
-    const press = { button: event.button, isSpaceDown: isSpaceDown() };
+    const press = { button: event.button, isSpaceDown: isSpaceDown(), isShiftDown: event.shiftKey };
 
     gesture = gestureFor(press);
 
@@ -137,7 +137,7 @@ const attachFocusReturn = (canvas) => {
 /*
   onPan(deltaX, deltaY) in CSS pixels, onWheelZoom(direction, pointer) with the pointer in canvas CSS pixels,
   onZoomAction(action) with one of the ZOOM_ACTION_* values of view-state.js.
-  gestureFor({ button, isSpaceDown }) tells what a press starts: a pan, an edit gesture or nothing (view-state.js).
+  gestureFor({ button, isSpaceDown, isShiftDown }) tells what a press starts: a pan, an edit gesture or nothing (view-state.js).
   An edit gesture calls onEditStart(pointer, press), onEditMove(pointer), onEditEnd(). onHover(pointer) follows each move, with null when the
   pointer leaves the canvas.
 */

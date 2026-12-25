@@ -1,11 +1,14 @@
+import { GIF_FRAME_DELAY_MS } from "../constants.js";
+import { frameAtTick, listLoopFrames } from "./animation-frames.js";
 import { attachControls } from "./controls.js";
 import { filterEntities } from "./display-options.js";
 import { buildEntityInstances } from "./entity-instances.js";
-import { buildMapInstances, buildTileInstance, computeInstanceBounds } from "./map-instances.js";
+import { buildMapInstances, buildTileInstances, computeInstanceBounds } from "./map-instances.js";
 import { createMapRenderer } from "./map-renderer.js";
 import { buildOverlayGeometry } from "./overlay-geometry.js";
 import { projectPosition } from "./projection.js";
 import { layoutSpriteAtlas, paintSpriteAtlas } from "./sprite-atlas.js";
+import { listWalkableTiles } from "./walkable-tiles.js";
 import { buildTileAtlas, findEmptyTiles } from "./tile-atlas.js";
 import {
   ZOOM_ACTION_FIT,
@@ -23,6 +26,8 @@ const ZOOM_IN = 1;
 const ZOOM_OUT = -1;
 const SHOW_ALL = Object.freeze({ maxLevel: Infinity, hiddenKinds: new Set() });
 const NO_OVERLAY = Object.freeze({ lines: [], markers: [], rings: [] });
+const NO_VIEW_OPTIONS = Object.freeze({ walkable: false, animate: false });
+const STILL = null;
 const NO_EDIT_HANDLERS = Object.freeze({
   gestureFor: (press) => gestureForPointer({ ...press, isEditToolActive: false }),
   onHover: () => {},
@@ -31,19 +36,27 @@ const NO_EDIT_HANDLERS = Object.freeze({
   onEditEnd: () => {},
 });
 
-const isSameTile = (a, b) =>
-  a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y && a.z === b.z && a.tileNumber === b.tileNumber);
+const NO_TILES = Object.freeze([]);
+
+const isSameTile = (a, b) => a.x === b.x && a.y === b.y && a.z === b.z && a.tileNumber === b.tileNumber;
+
+const isSameTileList = (a, b) => a.length === b.length && a.every((tile, index) => isSameTile(tile, b[index]));
 
 /*
   Renders on demand: every change asks for one frame, and several changes before that frame share it.
   A scene is { mapName, map, entities, composedFrames }. The editor replaces the map and the entities of the scene
   with setMap and setEntities. The quads of a layer are computed again in the frame that follows a change of the map,
   the entities, the display, the highlight, the selection or the overlay.
+  tileTypes is the parsed COL01.DAT, or null: the viewer then cannot tint the floors.
+  onViewChange(view, viewport) follows each change of the view and of the size of the window.
+  With the animate option a timer asks for one frame at each step of the animations, while the page is visible.
+  Without it no timer runs.
 */
-export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange }) => {
+export const createViewer = (canvas, tiles, { tileTypes, onViewChange, onTileAtlasChange }) => {
   const renderer = createMapRenderer(canvas);
   const emptyTiles = findEmptyTiles(tiles);
-  const stale = { tiles: false, entities: false, highlight: false, selection: false, overlay: false };
+  const stale = { tiles: false, entities: false, walkable: false, highlight: false, selection: false, overlay: false };
+  const loops = new Map();
 
   let view = { x: 0, y: 0, zoom: 1 };
   let palette = null;
@@ -51,9 +64,13 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
   let map = null;
   let entities = [];
   let display = SHOW_ALL;
-  let highlight = null;
+  let highlights = NO_TILES;
   let selectedEntity = null;
   let overlay = NO_OVERLAY;
+  let viewOptions = NO_VIEW_OPTIONS;
+  let animationTick = STILL;
+  let animationStart = 0;
+  let animationTimer = null;
   let pointer = null;
   let editHandlers = NO_EDIT_HANDLERS;
   let isFrameRequested = false;
@@ -63,8 +80,23 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
   const getViewportCentre = () => ({ x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 });
   const toWorld = (point) => screenToWorld(renderer.getDrawnView(view), point, getViewport());
 
-  const buildInstancesOf = (shownEntities) =>
-    buildEntityInstances(shownEntities, scene.composedFrames, scene.layout.rects, map);
+  const buildInstancesOf = (shownEntities, frameOf) =>
+    buildEntityInstances(shownEntities, scene.composedFrames, scene.layout.rects, map, frameOf);
+
+  const loopOf = (frameIndex) => {
+    if (!loops.has(frameIndex)) {
+      loops.set(frameIndex, listLoopFrames(scene.animation.frames, frameIndex));
+    }
+
+    return loops.get(frameIndex);
+  };
+
+  // The frame that the entity shows now: its current frame, or the frame of its animation at this step
+  const drawnFrameOf = (entity) =>
+    animationTick === STILL || scene.animation === null ? entity.currentFrame : frameAtTick(loopOf(entity.currentFrame), animationTick);
+
+  const listShownWalkableTiles = () =>
+    viewOptions.walkable && tileTypes !== null ? listWalkableTiles(map, tileTypes, display.maxLevel) : [];
 
   const refreshStaleLayers = () => {
     if (stale.tiles) {
@@ -72,11 +104,15 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
     }
 
     if (stale.entities) {
-      renderer.entities.setInstances(buildInstancesOf(filterEntities(entities, display, map)));
+      renderer.entities.setInstances(buildInstancesOf(filterEntities(entities, display, map), drawnFrameOf));
+    }
+
+    if (stale.walkable) {
+      renderer.walkable.setInstances(buildTileInstances(map, listShownWalkableTiles()));
     }
 
     if (stale.highlight) {
-      renderer.highlight.setInstances(buildTileInstance(map, highlight));
+      renderer.highlight.setInstances(buildTileInstances(map, highlights));
     }
 
     if (stale.selection) {
@@ -87,7 +123,7 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
       renderer.overlay.setGeometry(buildOverlayGeometry(overlay, map));
     }
 
-    Object.assign(stale, { tiles: false, entities: false, highlight: false, selection: false, overlay: false });
+    Object.assign(stale, { tiles: false, entities: false, walkable: false, highlight: false, selection: false, overlay: false });
   };
 
   const renderFrame = () => {
@@ -124,7 +160,7 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
 
   const setView = (newView) => {
     view = newView;
-    onViewChange(view);
+    onViewChange(view, getViewport());
     requestRender();
     emitHover();
   };
@@ -145,6 +181,7 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
 
     palette = newPalette;
     renderer.tiles.setAtlas(tileAtlas);
+    renderer.walkable.setAtlas(tileAtlas);
     renderer.highlight.setAtlas(tileAtlas);
     paintEntityAtlas();
     onTileAtlasChange(tileAtlas);
@@ -158,21 +195,22 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
     scene = { ...newScene, layout: layoutSpriteAtlas(newScene.composedFrames), bounds };
     map = newScene.map;
     entities = newScene.entities;
-    highlight = null;
+    highlights = NO_TILES;
     selectedEntity = null;
     overlay = NO_OVERLAY;
+    loops.clear();
     paintEntityAtlas();
 
     if (isNewMap) {
       setView(createInitialView(viewParams, scene.bounds, getViewport()));
     }
 
-    markStale({ tiles: true, entities: true, highlight: true, selection: true, overlay: true });
+    markStale({ tiles: true, entities: true, walkable: true, highlight: true, selection: true, overlay: true });
   };
 
   const setMap = (newMap) => {
     map = newMap;
-    markStale({ tiles: true, highlight: true });
+    markStale({ tiles: true, walkable: true, highlight: true });
   };
 
   // The entities must use frames of the scene: a move or a delete of an entity of the scene does
@@ -206,15 +244,53 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
 
   const setDisplay = (newDisplay) => {
     display = newDisplay;
-    markStale({ tiles: true, entities: true });
+    markStale({ tiles: true, entities: true, walkable: true });
   };
 
-  const setHighlight = (tile) => {
-    if (isSameTile(tile, highlight)) {
+  const canAnimate = () => viewOptions.animate && document.visibilityState === "visible";
+
+  const stepAnimation = () => {
+    animationTick = Math.floor((performance.now() - animationStart) / GIF_FRAME_DELAY_MS);
+    animationTimer = setTimeout(stepAnimation, GIF_FRAME_DELAY_MS);
+    markStale({ entities: true });
+  };
+
+  const stopAnimation = () => {
+    clearTimeout(animationTimer);
+    animationTimer = null;
+  };
+
+  // The timer runs only with the animate option, while the page is visible. Without the option the entities are still.
+  const syncAnimation = () => {
+    if (canAnimate() && animationTimer === null) {
+      animationStart = performance.now() - (animationTick ?? 0) * GIF_FRAME_DELAY_MS;
+      stepAnimation();
+    }
+
+    if (!canAnimate()) {
+      stopAnimation();
+    }
+
+    if (!viewOptions.animate && animationTick !== STILL) {
+      animationTick = STILL;
+      markStale({ entities: true });
+    }
+  };
+
+  // options is { walkable, animate }: tint the tiles where a pedestrian can stand, and play the animations
+  const setViewOptions = (options) => {
+    viewOptions = options;
+    markStale({ walkable: true });
+    syncAnimation();
+  };
+
+  // The tile images to draw tinted over the map, [{ x, y, z, tileNumber }], in paint order
+  const setHighlights = (tiles) => {
+    if (isSameTileList(tiles, highlights)) {
       return;
     }
 
-    highlight = tile;
+    highlights = tiles;
     markStale({ highlight: true });
   };
 
@@ -242,6 +318,7 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
 
   const handleResize = () => {
     isResizePending = true;
+    onViewChange(view, getViewport());
     requestRender();
   };
 
@@ -262,9 +339,11 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
     onHover: handleHover,
   });
 
+  document.addEventListener("visibilitychange", syncAnimation);
+
   /*
     handlers: { gestureFor(press), onHover(worldPoint or null), onEditStart(worldPoint, press), onEditMove(worldPoint),
-    onEditEnd() }, where press is { button, isSpaceDown }
+    onEditEnd() }, where press is { button, isSpaceDown, isShiftDown }
   */
   const setEditHandlers = (handlers) => {
     editHandlers = handlers;
@@ -279,7 +358,8 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
     setOverlay,
     centreOn,
     setDisplay,
-    setHighlight,
+    setViewOptions,
+    setHighlights,
     setEditHandlers,
     applyZoomAction,
   };

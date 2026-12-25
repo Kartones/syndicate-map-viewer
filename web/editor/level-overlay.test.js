@@ -53,6 +53,10 @@ describe("listShownScripts", () => {
     assert.deepEqual(listShownScripts(level, { kind: "vehicle", index: 1 }, false), []);
     assert.deepEqual(listShownScripts(level, PEDESTRIAN_1, true).map(({ ref }) => ref), [PEDESTRIAN_0, PEDESTRIAN_1]);
   });
+
+  it("gives the script of the selected pedestrian last, so that it is drawn and picked over the other scripts", () => {
+    assert.deepEqual(listShownScripts(buildLevel(), PEDESTRIAN_0, true).map(({ ref }) => ref), [PEDESTRIAN_1, PEDESTRIAN_0]);
+  });
 });
 
 describe("listStepMarkers", () => {
@@ -63,6 +67,12 @@ describe("listStepMarkers", () => {
       markers.map(({ owner, order, step, position }) => [owner.index, order, step.index, step.type, position]),
       [[0, 0, 1, 1, WALK_1], [0, 2, 3, 8, STEP_3]]
     );
+  });
+
+  it("gives no marker for a position that is not shown, and keeps the place of the other steps in the script", () => {
+    const markers = listStepMarkers(listShownScripts(buildLevel(), PEDESTRIAN_0, false), ({ tileI }) => tileI !== 576);
+
+    assert.deepEqual(markers.map(({ order, step }) => [order, step.index]), [[2, 3]]);
   });
 });
 
@@ -96,12 +106,12 @@ describe("describeOverlay", () => {
     const overlay = describeOverlay(level, listShownScripts(level, PEDESTRIAN_0, false), PEDESTRIAN_0);
 
     assert.deepEqual(overlay.lines, [
-      { from: { tileI: 384, tileJ: 384, tileK: 128 }, to: WALK_1, color: SELECTED_COLOR },
-      { from: WALK_1, to: STEP_3, color: SELECTED_COLOR },
+      { from: { tileI: 384, tileJ: 384, tileK: 128 }, to: WALK_1, color: SELECTED_COLOR, isOnTop: true },
+      { from: WALK_1, to: STEP_3, color: SELECTED_COLOR, isOnTop: true },
     ]);
     assert.deepEqual(overlay.markers, [
-      { position: WALK_1, color: SELECTED_COLOR },
-      { position: STEP_3, color: STEP_COLOR },
+      { position: WALK_1, color: SELECTED_COLOR, isOnTop: true },
+      { position: STEP_3, color: STEP_COLOR, isOnTop: true },
     ]);
   });
 
@@ -111,8 +121,22 @@ describe("describeOverlay", () => {
     const overlay = describeOverlay(level, listShownScripts(level, PEDESTRIAN_0, true), PEDESTRIAN_0);
 
     assert.deepEqual(overlay.lines.map(({ color }) => color), [SELECTED_COLOR, SELECTED_COLOR]);
-    assert.deepEqual(overlay.markers.at(-1), { position: WALK_5, color: OTHER_COLOR });
+    assert.deepEqual(overlay.markers[0], { position: WALK_5, color: OTHER_COLOR, isOnTop: false });
     assert.equal(overlay.markers.length, 3);
+  });
+
+  it("hides a marker that is not shown and each line that ends at it", () => {
+    const level = buildLevel();
+    const overlay = describeOverlay(level, listShownScripts(level, PEDESTRIAN_0, false), PEDESTRIAN_0, ({ tileI }) => tileI !== 832);
+
+    assert.deepEqual(overlay.lines.map(({ to }) => to), [WALK_1]);
+    assert.deepEqual(overlay.markers.map(({ position }) => position), [WALK_1]);
+  });
+
+  it("hides the ring of a target that is not shown", () => {
+    const overlay = describeOverlay(buildLevel(), [], null, ({ tileK }) => tileK <= 128);
+
+    assert.deepEqual(overlay.rings.map(({ position }) => position), [{ tileI: 640, tileJ: 640, tileK: 128 }]);
   });
 
   it("puts a ring on the entity that an objective names and on the position of an objective", () => {

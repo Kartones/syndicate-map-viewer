@@ -43,14 +43,15 @@ export const buildMapInstances = (map, emptyTiles, maxLevel = Infinity) => {
 };
 
 /*
-  One quad for a tile { x, y, z, tileNumber }, or no quad for null. The highlight of the editor uses it.
+  One quad for each tile { x, y, z, tileNumber } of a list, in the order of the list. The highlight of the editor
+  uses it.
 */
-export const buildTileInstance = (map, tile) => {
-  const offsets = tile === null ? [] : projectTile(map, tile.x, tile.y, tile.z);
-  const rects = tile === null ? [] : tileAtlasRect(tile.tileNumber);
+export const buildTileInstances = (map, tiles) => {
+  const offsets = tiles.flatMap((tile) => projectTile(map, tile.x, tile.y, tile.z));
+  const rects = tiles.flatMap((tile) => tileAtlasRect(tile.tileNumber));
 
   return {
-    count: offsets.length / OFFSET_ITEM_SIZE,
+    count: tiles.length,
     offsets: new Float32Array(offsets),
     rects: new Float32Array(rects),
     maxDepth: computeMaxDepth(map),

@@ -259,6 +259,15 @@ describe("the scripts on the map", () => {
     assert.equal(view(run(all, [{ type: EVENT_SCRIPTS_SHOWN, isShown: false }]).state).overlay.markers.length, 0);
   });
 
+  it("hides the markers and the rings above the level slice, and the pointer does not find a hidden marker", () => {
+    const all = run(start(), [{ type: EVENT_SCRIPTS_SHOWN, isShown: true }, action("tool", { tool: "entities" })]).state;
+    const sliced = run(all, [action("level-down"), { type: EVENT_HOVER, point: at(ON_WALK_MARKER) }]).state;
+
+    assert.deepEqual([view(all).overlay.markers.length, view(all).overlay.rings.length], [2, 1]);
+    assert.deepEqual([view(sliced).overlay.markers.length, view(sliced).overlay.rings.length], [0, 0]);
+    assert.equal(view(sliced).hoverInfo, "");
+  });
+
   it("shows the step under the pointer in the status bar, with the Entities tool", () => {
     const hovering = run(withPedestrian(), [{ type: EVENT_HOVER, point: at(ON_WALK_MARKER) }]).state;
 

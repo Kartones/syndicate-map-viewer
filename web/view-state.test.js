@@ -21,11 +21,15 @@ describe("parseViewParams", () => {
   it("reads map, palette, zoom and position from the query string", () => {
     const params = parseViewParams("?game=GAME01.DAT&map=MAP02.DAT&palette=HPAL03.DAT&zoom=2&x=100.5&y=-250");
 
-    assert.deepEqual(params, { game: "GAME01.DAT", map: "MAP02.DAT", palette: "HPAL03.DAT", zoom: 2, x: 100.5, y: -250 });
+    assert.deepEqual(params, { game: "GAME01.DAT", map: "MAP02.DAT", palette: "HPAL03.DAT", zoom: 2, x: 100.5, y: -250, tool: null });
+  });
+
+  it("reads the tool to select", () => {
+    assert.equal(parseViewParams("?map=MAP02.DAT&tool=fill").tool, "fill");
   });
 
   it("returns null for missing parameters", () => {
-    assert.deepEqual(parseViewParams(""), { game: null, map: null, palette: null, zoom: null, x: null, y: null });
+    assert.deepEqual(parseViewParams(""), { game: null, map: null, palette: null, zoom: null, x: null, y: null, tool: null });
   });
 
   it("ignores non numeric positions and zoom values that are not a crisp zoom level", () => {

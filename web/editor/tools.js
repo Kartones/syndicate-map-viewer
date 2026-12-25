@@ -1,5 +1,7 @@
 import { setTile } from "../../entities/map-edit.js";
+import { blockTool } from "./tools/block-tool.js";
 import { entitiesTool } from "./tools/entities-tool.js";
+import { fillTool } from "./tools/fill-tool.js";
 import { inspectTool } from "./tools/inspect-tool.js";
 import { eraseTool, eyedropperTool, paintTool, stackTool } from "./tools/tile-tools.js";
 
@@ -7,13 +9,24 @@ import { eraseTool, eyedropperTool, paintTool, stackTool } from "./tools/tile-to
   The tools of the editor, in the order of their buttons. To add a tool, write its module with defineTool
   (see tools/tool.js), add it to this list and add its hint to web/hints.js.
 */
-export const TOOLS = Object.freeze([inspectTool, paintTool, stackTool, eraseTool, eyedropperTool, entitiesTool]);
+export const TOOLS = Object.freeze([
+  inspectTool,
+  paintTool,
+  stackTool,
+  eraseTool,
+  eyedropperTool,
+  fillTool,
+  blockTool,
+  entitiesTool,
+]);
 
 export const TOOL_INSPECT = inspectTool.id;
 export const TOOL_PAINT = paintTool.id;
 export const TOOL_STACK = stackTool.id;
 export const TOOL_ERASE = eraseTool.id;
 export const TOOL_EYEDROPPER = eyedropperTool.id;
+export const TOOL_FILL = fillTool.id;
+export const TOOL_BLOCK = blockTool.id;
 export const TOOL_ENTITIES = entitiesTool.id;
 
 export const findTool = (toolId) => TOOLS.find((tool) => tool.id === toolId);

@@ -69,6 +69,17 @@ describe("composeEntityFrames with the animation tables", () => {
   });
 });
 
+describe("composeEntityFrames with the frames of the animations", () => {
+  // The frames 1, 2 and 3 are a loop of 8 x 1 pixels. The frame 4 stands still.
+  const frames = [UNUSED, ...[2, 3, 1, 4].map((next) => ({ first: 1, width: 8, height: 1, flags: 0, next }))];
+  const spriteData = { ...SPRITE_DATA, frames };
+
+  it("also composes each frame of the loop of the current frame, so that the viewer can play it", () => {
+    assert.deepEqual([...composeEntityFrames([{ kind: "vehicle", currentFrame: 2 }], spriteData).keys()].sort(), [1, 2, 3]);
+    assert.deepEqual([...composeEntityFrames([{ kind: "object", currentFrame: 4 }], spriteData).keys()], [4]);
+  });
+});
+
 describe("toAnimation", () => {
   it("gives the first frame of each animation and the frames, or null when the sprite data has no animation list", () => {
     assert.deepEqual(toAnimation({ anims: [0, 4], frames: [{ next: 0 }] }), { anims: [0, 4], frames: [{ next: 0 }] });

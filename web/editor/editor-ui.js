@@ -2,6 +2,7 @@ import { isFormField } from "../form-fields.js";
 import { cloneHint, deleteHint, redoHint, saveHint, undoHint } from "../hints.js";
 import { setHint } from "../hints-ui.js";
 import {
+  ACTION_CHECK,
   ACTION_ENTITY_CLONE,
   ACTION_ENTITY_DELETE,
   ACTION_LEVEL_DOWN,
@@ -22,6 +23,7 @@ const ACTION_BUTTONS = [
   ["#undo", ACTION_UNDO],
   ["#redo", ACTION_REDO],
   ["#save", ACTION_SAVE],
+  ["#check", ACTION_CHECK],
   ["#level-down", ACTION_LEVEL_DOWN],
   ["#level-up", ACTION_LEVEL_UP],
   ["#entity-clone", ACTION_ENTITY_CLONE],
@@ -41,6 +43,11 @@ const selectionInfo = document.querySelector("#selection-info");
 const editNotice = document.querySelector("#edit-notice");
 const kindToggles = document.querySelectorAll("[data-entity-kind]");
 const scriptsToggle = document.querySelector("#show-scripts");
+const optionToggles = document.querySelectorAll("[data-view-option]");
+const walkableToggle = document.querySelector("#show-walkable");
+const goToInput = document.querySelector("#go-to");
+
+const ENTER_KEY = "Enter";
 
 const createToolButton = (toolHints) => ({ id, label }) => {
   const button = document.createElement("button");
@@ -67,9 +74,11 @@ const isTypedInField = (event) => !isCommand(event) && isFormField(event);
 /*
   The editor controls of the page. onAction(action) gets the actions of shortcuts.js, from the buttons and from the keys.
   onKindToggle(kind, isShown) follows the entity kind checkboxes and onScriptsToggle(isShown) the All scripts checkbox.
+  onViewOption(option, isOn) follows the Walkable and Animate checkboxes and onGoTo(text) the Enter key in the Go to
+  field. canShowWalkable is false when the tile types are missing: the Walkable checkbox is then disabled.
   The tool buttons come from the list of tools.js, with the hints of toolHints (see createToolHints in hints.js).
 */
-export const createEditorUi = ({ toolHints, onAction, onKindToggle, onScriptsToggle }) => {
+export const createEditorUi = ({ toolHints, canShowWalkable, onAction, onKindToggle, onScriptsToggle, onViewOption, onGoTo }) => {
   const buttons = TOOLS.map(createToolButton(toolHints));
 
   toolButtons.replaceChildren(...buttons);
@@ -92,6 +101,24 @@ export const createEditorUi = ({ toolHints, onAction, onKindToggle, onScriptsTog
   scriptsToggle.addEventListener("change", () => {
     scriptsToggle.blur();
     onScriptsToggle(scriptsToggle.checked);
+  });
+
+  optionToggles.forEach((toggle) =>
+    toggle.addEventListener("change", () => {
+      toggle.blur();
+      onViewOption(toggle.dataset.viewOption, toggle.checked);
+    })
+  );
+  walkableToggle.disabled = !canShowWalkable;
+
+  // The field loses the focus after Enter, so that the keys of the tools work again
+  goToInput.addEventListener("keydown", (event) => {
+    if (event.key !== ENTER_KEY) {
+      return;
+    }
+
+    goToInput.blur();
+    onGoTo(goToInput.value);
   });
 
   window.addEventListener("keydown", (event) => {
@@ -133,5 +160,6 @@ export const createEditorUi = ({ toolHints, onAction, onKindToggle, onScriptsTog
     setSelectionInfo: (text) => { selectionInfo.textContent = text; },
     setNotice: (text) => { editNotice.textContent = text; },
     setScriptsShown: (isShown) => { scriptsToggle.checked = isShown; },
+    setViewOptions: (options) => optionToggles.forEach((toggle) => { toggle.checked = options[toggle.dataset.viewOption]; }),
   };
 };

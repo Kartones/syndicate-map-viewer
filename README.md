@@ -74,7 +74,7 @@ Put these files in the `data` folder: `HBLK01.DAT`, `HSPR-0.DAT`, `HSPR-0.TAB`, 
 - Map: select a `MAPxx.DAT` file to see and edit only its tiles. If you select a map that is not the map of the level, the editor closes the level.
 - Palette: select the `HPALxx.DAT` file that gives the colors. The palette that a level uses in the game is not known, so you select it.
 
-The address accepts parameters that set the first view, for example `http://127.0.0.1:8080/?game=GAME02.DAT&palette=HPAL01.DAT&zoom=2`.
+The address accepts parameters that set the first view, for example `http://127.0.0.1:8080/?game=GAME02.DAT&palette=HPAL01.DAT&zoom=2`. The address also accepts `tool`, for example `?tool=fill`.
 
 #### How to move the view
 
@@ -82,7 +82,14 @@ The address accepts parameters that set the first view, for example `http://127.
 - Pan: with the Inspect tool, drag the map. With an edit tool, hold the space key and drag, or drag with the middle or the right button.
 - Level slice: the `[` and `]` keys, or the `-` and `+` buttons next to the level label, set the highest altitude level that the editor draws. The editor hides the tiles and the entities above that level. Use the level slice to edit the inside of a building.
 - Entities: the Pedestrians, Vehicles, Objects and Weapons checkboxes hide or show those entities. The Weapons checkbox is for the weapons on the ground. You cannot select a hidden entity.
-- Scripts: the All scripts checkbox draws the script of each pedestrian. Without it, the editor draws only the script of the selected pedestrian.
+- Scripts: the All scripts checkbox draws the script of each pedestrian. Without it, the editor draws only the script of the selected pedestrian. The level slice also hides the markers and the rings above it.
+- Minimap: the panel at the bottom shows the map from above. Click or drag on it to move the view. The white shape is the part of the ground that the window shows. Each dot is an entity.
+- Go to: type a column and a row, such as `64,48`, and press `Enter`. A third number is the level. Type an entity, such as `pedestrian 8`, to select it and to show it.
+- Walkable: this checkbox tints the tiles where a pedestrian can stand. The rule comes from the libsyndicate documentation and is not verified in the game. In the game files, 95% of the pedestrians stand on such a tile. The checkbox needs `COL01.DAT`.
+- Animate: this checkbox plays the animation of each entity, with 250 ms for each frame. The speed of the game is not known. A click still uses the frame of the level file.
+
+![The Walkable overlay with a level slice](doc/level-editor-walkable-screenshot.png)
+
 
 #### How to edit tiles
 
@@ -93,6 +100,8 @@ The panel on the right shows the 256 tiles. Click a tile to select it. Then use 
 - Stack (`S`): puts the selected tile one level above the tile under the pointer. It does nothing on the highest level.
 - Erase (`E`): replaces the tile under the pointer with tile 0. Drag to erase more tiles.
 - Eyedropper (`D`): selects the tile number of the tile under the pointer.
+- Fill (`F`): drag from one tile to a second tile. The tool fills the rectangle of columns between them with the selected tile, at the level of the first tile. With `Shift` it fills with tile 0.
+- Block (`B`): drag a rectangle of columns to copy their stacks, with all the levels. Then each click stamps the copy with its top left column at the pointer. `Escape` drops the copy. Use this tool to copy a building. The tool does not copy entities, and the copy is lost when the page loads again.
 
 A click goes through the transparent part of a tile and hits the tile behind it. The status bar shows the column, the row, the level, the tile number and the tile type of the tile under the pointer. The tile type comes from `COL01.DAT`.
 
@@ -148,6 +157,7 @@ Limits of the level data:
 
 - Undo: `Ctrl` or `Cmd` + `Z`. Redo: `Ctrl` or `Cmd` + `Shift` + `Z`, or `Ctrl` + `Y`. Tile changes and entity changes are in one history of 200 steps. One drag is one step.
 - Save: the Save button, or `Ctrl` or `Cmd` + `S`. Save writes the files that have changes: the map to `output/edited/MAPxx.DAT` and the level to `output/edited/GAMExx.DAT`. With no change, it writes a copy of each loaded file.
+- Check: the Check button opens a report with the slot use of each kind and the problems of the level, for example an entity above the top of the map or a weapon that is not at the position of its owner. Click a line to select its entity. A save runs the check, and the report opens when it finds an error or a warning. The editor asks before it saves a level with a new broken link.
 - The text "Unsaved changes" shows when the map or the level is different from the last saved state. The browser asks before it closes a page with changes that are not saved.
 
 After a save, the Map and Level selectors have a second entry for the file, for example `MAP01.DAT (edited)` and `GAME01.DAT (edited)`. A level uses the original of its map, unless the Map selector shows the edited copy of that map.

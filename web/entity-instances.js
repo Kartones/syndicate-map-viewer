@@ -1,10 +1,15 @@
 import { entityDepth, projectEntity } from "./projection.js";
 
-export const buildEntityInstances = (entities, composedFrames, atlasRects, map) => {
-  const drawable = entities.filter((entity) => composedFrames.has(entity.currentFrame));
-  const offsets = drawable.flatMap((entity) => projectEntity(entity, composedFrames.get(entity.currentFrame), map));
+const currentFrameOf = (entity) => entity.currentFrame;
+
+/*
+  frameOf(entity) names the frame to draw for an entity: its current frame, or a frame of its animation
+*/
+export const buildEntityInstances = (entities, composedFrames, atlasRects, map, frameOf = currentFrameOf) => {
+  const drawable = entities.filter((entity) => composedFrames.has(frameOf(entity)));
+  const offsets = drawable.flatMap((entity) => projectEntity(entity, composedFrames.get(frameOf(entity)), map));
   const rects = drawable.flatMap((entity) => {
-    const { x, y, width, height } = atlasRects.get(entity.currentFrame);
+    const { x, y, width, height } = atlasRects.get(frameOf(entity));
 
     return [x, y, width, height];
   });

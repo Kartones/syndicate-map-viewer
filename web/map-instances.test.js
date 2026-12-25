@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Map } from "../entities/map.js";
-import { buildMapInstances, buildTileInstance, computeInstanceBounds } from "./map-instances.js";
+import { buildMapInstances, buildTileInstances, computeInstanceBounds } from "./map-instances.js";
 
 const EMPTY = 0;
 const EMPTY_TILES = new Set([EMPTY]);
@@ -140,17 +140,18 @@ describe("buildMapInstances with a level slice", () => {
   });
 });
 
-describe("buildTileInstance", () => {
-  it("is one quad at the position of the tile, with the atlas cell of the given tile number", () => {
-    const instances = buildTileInstance(buildMap(), { x: 1, y: 1, z: 0, tileNumber: 35 });
+describe("buildTileInstances", () => {
+  it("is one quad for each tile, at its position, with the atlas cell of its tile number, in the order of the list", () => {
+    const tiles = [{ x: 1, y: 1, z: 0, tileNumber: 35 }, { x: 0, y: 0, z: 0, tileNumber: 1 }];
+    const instances = buildTileInstances(buildMap(), tiles);
 
-    assert.equal(instances.count, 1);
-    assert.deepEqual([...instances.offsets], [96, 0, 2.5]);
-    assert.deepEqual([...instances.rects], [3 * 64, 2 * 48, 64, 48]);
+    assert.equal(instances.count, 2);
+    assert.deepEqual([...instances.offsets], [96, 0, 2.5, 64, 0, 0]);
+    assert.deepEqual([...instances.rects], [192, 96, 64, 48, 64, 0, 64, 48]);
   });
 
   it("is empty without a tile", () => {
-    const instances = buildTileInstance(buildMap(), null);
+    const instances = buildTileInstances(buildMap(), []);
 
     assert.equal(instances.count, 0);
     assert.equal(instances.offsets.length, 0);

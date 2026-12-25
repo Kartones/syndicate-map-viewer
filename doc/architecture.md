@@ -103,6 +103,7 @@ The editor has these parts, all in `web/editor/`:
 
 - `picking.js` finds the tile or the entity under the pointer. It inverts the projection. For each altitude level, at most 3 tiles have the point inside their image. The tile with the largest depth key that has an opaque pixel under the point wins, so a click goes through the transparent part of a tile.
 - `history.js` holds the undo and redo lists. One gesture, for example one drag that paints many tiles, is one undo step. The history keeps 200 steps and knows if the map is different from the last saved map.
+- `entities/map-block.js` fills a rectangle of columns, and it copies and stamps a block of stacks. Each of these edits returns one new map. The Fill tool and the Block tool use it. A tool can also give a preview (a list of tile images to highlight during its gesture).
 - `stroke.js` computes the points between two pointer positions, so a fast drag does not leave gaps.
 - `hover-info.js`, `palette-grid.js` and `shortcuts.js` hold the text of the status bar, the layout of the tile palette and the keyboard keys.
 - `editor-state.js` is a state machine with no DOM code. Its function `updateEditor(state, event, context)` receives an event as plain data, for example a press of the pointer or a key action, and returns the new state and the effects. An effect is a save, the news that a save ended, or a request to show an entity in the center of the view. The rules of the editor are here and have unit tests. For example, the state machine decides if a press of the pointer moves the view or edits, and it makes the `Escape` key close the help before it clears the selection.
@@ -127,7 +128,11 @@ The level in memory is the bytes of the `GAMExx.DAT` file. The editor derives th
 - `parsers/game-weapons.js` reads the weapons that a pedestrian carries and has `giveWeapon` and `removeWeapon`.
 - `parsers/game-scripts.js` reads the script of a pedestrian and has `setWalkPoint`. `parsers/game-objectives.js` reads the objectives and has `setObjectiveTarget`.
 - `web/editor/panels.js` describes the panels as plain data, and `web/editor/panels-ui.js` writes them to the page.
-- `web/editor/level-overlay.js` describes the lines, the markers and the rings of the scripts and the objectives. `web/overlay-geometry.js` turns them into arrays, and `web/overlay-layer.js` draws them with three.js over the map.
+- `web/editor/level-overlay.js` describes the lines, the markers and the rings of the scripts and the objectives. `web/overlay-geometry.js` turns them into triangles: a line is a quad of 3 pixels over a dark quad of 5 pixels, and the parts of the selected script come last. `web/overlay-layer.js` draws them with three.js over the map.
+- `parsers/game-checks.js` holds the checks of a level as pure functions. `web/editor/level-report.js` builds the report one time for each state of the level and gives its texts.
+- `entities/walkable.js` holds the rule for a floor tile, and `web/walkable-tiles.js` finds the floor tiles of a map. A third tile layer tints them.
+- `web/animation-frames.js` gives the frame of an entity at a step of its animation. The sprite atlas holds each frame of the loops in use. Its largest size is 1024 x 1123 pixels, for `GAME04.DAT`.
+- `web/minimap.js` holds the data of the minimap, and `web/minimap-ui.js` draws it at most one time in 100 ms. `web/editor/go-to.js` reads the text of the Go to field.
 
 The scene holds the frame of each of the 8 directions of each pedestrian that follows the direction rule. For this reason a turn shows at once, and the editor needs the file `HSTA-0.ANI` to open a level. `web/editor/entity-tools.js` turns a drag on the screen into a new position and builds the text that explains a refusal.
 
@@ -139,11 +144,11 @@ A state of the undo history is the map together with the level bytes. One state 
 
 ## View state and input
 
-`web/view-state.js` holds the pure logic of the view: the zoom steps (12.5% to 800%), the zoom around a point, the zoom that fits the map in the window, the URL parameters and the keyboard keys. `web/controls.js` connects the mouse and the keyboard to this logic. The viewer draws a new image only after a change. It does not run a permanent animation loop.
+`web/view-state.js` holds the pure logic of the view: the zoom steps (12.5% to 800%), the zoom around a point, the zoom that fits the map in the window, the URL parameters and the keyboard keys. `web/controls.js` connects the mouse and the keyboard to this logic. The viewer draws a new image only after a change. With the Animate option, a timer asks for one image each 250 ms, and only while the page is visible.
 
 ## Tests
 
-The command `pnpm test` runs the tests with the built-in Node.js test runner. The tests cover the parsers, the entities, the server path rules, the request handler and the pure logic in `web/`. The modules that need a browser (`web/main.js`, `web/viewer.js`, `web/map-renderer.js`, `web/controls.js`, `web/toolbar.js`, the `web/quad-*.js` files, `web/editor/editor.js`, `web/editor/editor-ui.js`, `web/editor/tile-palette.js`, `web/help-panel.js`, `web/hints-ui.js`, `web/overlay-layer.js` and `web/editor/panels-ui.js`) have no unit test. These modules hold no rule of the editor. They were checked with a headless Chrome session (a browser without a window) that loaded levels, used the zoom controls and the edit tools, saved a map, opened it again and saved screenshots.
+The command `pnpm test` runs the tests with the built-in Node.js test runner. The tests cover the parsers, the entities, the server path rules, the request handler and the pure logic in `web/`. The modules that need a browser (`web/main.js`, `web/viewer.js`, `web/map-renderer.js`, `web/controls.js`, `web/toolbar.js`, the `web/quad-*.js` files, `web/editor/editor.js`, `web/editor/editor-ui.js`, `web/editor/tile-palette.js`, `web/help-panel.js`, `web/hints-ui.js`, `web/overlay-layer.js`, `web/minimap-ui.js`, `web/editor/panels-ui.js` and `web/editor/report-panel-ui.js`) have no unit test. These modules hold no rule of the editor. They were checked with a headless Chrome session (a browser without a window) that loaded levels, used the zoom controls and the edit tools, saved a map, opened it again and saved screenshots.
 
 ## What an editor needs next
 

@@ -22,6 +22,7 @@
           <button id="zoom-in" type="button">+</button>
           <button id="zoom-fit" type="button">Fit</button>
         </span>
+        <label>Go to <input id="go-to" type="text" size="14" placeholder="64,48 or pedestrian 8" /></label>
         <button id="help-button" type="button">?</button>
         <span id="status"></span>
       </div>
@@ -35,6 +36,7 @@
           <button id="undo" type="button">Undo</button>
           <button id="redo" type="button">Redo</button>
           <button id="save" type="button">Save</button>
+          <button id="check" type="button">Check</button>
           <span id="save-status"></span>
         </span>
       </div>
@@ -52,6 +54,10 @@
         </span>
         <span class="group">
           <label><input id="show-scripts" type="checkbox" /> All scripts</label>
+        </span>
+        <span class="group">
+          <label><input id="show-walkable" type="checkbox" data-view-option="walkable" /> Walkable</label>
+          <label><input id="show-animate" type="checkbox" data-view-option="animate" /> Animate</label>
         </span>
       </div>
     </div>
@@ -101,6 +107,17 @@
         <ol id="script-steps"></ol>
       </details>
     </aside>
+    <aside id="check-panel" class="bar" hidden>
+      <div id="check-title" class="panel-title">Check report</div>
+      <div id="check-summary"></div>
+      <div id="check-slots" class="panel-note"></div>
+      <ul id="check-lines"></ul>
+      <button id="check-close" type="button">Close</button>
+    </aside>
+    <details id="minimap" class="bar" open>
+      <summary id="minimap-summary">Minimap</summary>
+      <canvas id="minimap-canvas"></canvas>
+    </details>
     <aside id="help-panel" class="bar" hidden>
       <div id="help-content"></div>
       <button id="help-close" type="button">Close</button>

@@ -91,3 +91,14 @@ describe("buildEntityInstances", () => {
     assert.deepEqual([instances.count, instances.offsets.length, instances.rects.length, instances.maxDepth], [0, 0, 0, 0]);
   });
 });
+
+describe("buildEntityInstances with a frame for each entity", () => {
+  it("draws the frame that frameOf names, and no quad for an entity whose frame has no image", () => {
+    const entities = [buildEntity({ currentFrame: 10 }), buildEntity({ currentFrame: 20 })];
+    const frameOf = (entity) => (entity.currentFrame === 10 ? 20 : 999);
+    const instances = buildEntityInstances(entities, FRAMES, RECTS, MAP, frameOf);
+
+    assert.equal(instances.count, 1);
+    assert.deepEqual([...instances.rects], [0, 0, 81, 49]);
+  });
+});

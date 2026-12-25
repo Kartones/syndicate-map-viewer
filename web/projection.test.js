@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  columnAtPlane,
   entityDepth,
   listTilesAtPixel,
   projectEntity,
@@ -92,3 +93,21 @@ describe("toEntityOffset", () => {
   });
 });
 
+
+describe("columnAtPlane", () => {
+  it("names the column whose top face at that level holds the point", () => {
+    assert.deepEqual(columnAtPlane(MAP, { x: 96.5, y: -16.5 }, 0), { x: 0, z: 0 });
+    assert.deepEqual(columnAtPlane(MAP, { x: 120.5, y: -16.5 }, 0), { x: 0, z: 0 });
+    assert.deepEqual(columnAtPlane(MAP, { x: 130.5, y: -17.5 }, 0), { x: 1, z: 0 });
+    assert.deepEqual(columnAtPlane(MAP, { x: 62.5, y: -17.5 }, 0), { x: 0, z: 1 });
+  });
+
+  it("moves 2 columns to the front for each 2 levels of the plane, at the same point", () => {
+    assert.deepEqual(columnAtPlane(MAP, { x: 96.5, y: -40.5 }, 0), { x: 1, z: 1 });
+    assert.deepEqual(columnAtPlane(MAP, { x: 96.5, y: -40.5 }, 2), { x: 2, z: 2 });
+  });
+
+  it("gives a column outside the map for a point outside it", () => {
+    assert.deepEqual(columnAtPlane(MAP, { x: 96.5, y: 40.5 }, 0), { x: -2, z: -2 });
+  });
+});

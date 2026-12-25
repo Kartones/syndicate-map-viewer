@@ -54,7 +54,7 @@ A subtile is 16 rows of 20 bytes. A row is 5 groups of 4 bytes. The first group 
 
 ## HPALxx.DAT: the palette
 
-A palette file is 768 bytes: 256 colors with one byte for red, one for green and one for blue. Each value is from 0 to 63. The parser multiplies it by 4 to get the range 0 to 252. The tiles and the in-game sprites use only the first 16 colors. The game has 5 palette files (`HPAL01.DAT` to `HPAL05.DAT`). The rule that connects a level to its palette is not known in this project, so the viewer lets the user select the palette.
+A palette file is 768 bytes: 256 colors with one byte for red, one for green and one for blue. Each value is from 0 to 63. The parser multiplies it by 4 to get the range 0 to 252. The tiles and the in-game sprites use only the first 16 colors. The game has 5 palette files (`HPAL01.DAT` to `HPAL05.DAT`). The rule that connects a level to its palette is not known in this project, so the viewer lets the user select the palette. A search of the parts of the level file with no known meaning found no value that is constant for a map or that looks like a palette index.
 
 ## GAMExx.DAT: the level
 
@@ -179,6 +179,21 @@ In `GAME01.DAT`, the health field at offset 20 is 16 for each of the 8 pedestria
 
 The direction of a pedestrian sets its picture. The direction index is `((orientation + 16) >> 5) & 7`, which gives 8 directions. For 7977 of the 8311 pedestrians, the current animation is the base animation plus a state plus the direction index. The state is 0 (2378 pedestrians), 8 (5569), 24 (22) or 64 (8). No such rule holds for each vehicle or each object. Each vehicle in the files has the orientation 0, 64, 128 or 192.
 
+## GAMExx.DAT: what the check report finds in the original files
+
+The editor has a check report. This table shows what it finds in the 60 level files of the game, with no edit.
+
+| Finding | Count | Files |
+| --- | --- | --- |
+| An entity above the top of the map (level 13 or more) | 101 | 3: `GAME03.DAT` 3, `GAME06.DAT` 4, `GAME49.DAT` 94 |
+| A carried weapon that is not at the position of its owner | 3 | 2: `GAME11.DAT` 1, `GAME35.DAT` 2 |
+| A pedestrian with more than 6 weapons | 0 | 0 |
+| An array with no free slot | 1 | `GAME50.DAT` (pedestrians) |
+| An objective that names a slot that is not in use | 1 | `GAME94.DAT` |
+| A pedestrian that does not stand on a floor tile | 402 | 44 |
+| A pedestrian more than 8 tiles from the first walk point of its script | 140 | 30 |
+| A file with broken links in its lists of entities | 10 | 10 |
+
 ## The sprite files
 
 An entity is drawn from four files that point to each other in a chain:
@@ -187,7 +202,7 @@ An entity is drawn from four files that point to each other in a chain:
 GAMExx.DAT entity -> current frame (HFRA-0.ANI) -> list of elements (HELE-0.ANI) -> sprite (HSPR-0.TAB) -> pixels (HSPR-0.DAT)
 ```
 
-`HFRA-0.ANI` is a list of frames of 8 bytes. A frame holds the index of its first element (2 bytes), its width and height (1 byte each), flags (2 bytes) and the index of the next frame of the animation (2 bytes). The file has 8948 frames.
+`HFRA-0.ANI` is a list of frames of 8 bytes. A frame holds the index of its first element (2 bytes), its width and height (1 byte each), flags (2 bytes) and the index of the next frame of the animation (2 bytes). The file has 8948 frames. The next frames form a loop. Of the 9414 current frames that the entities of the 60 level files use, 7 are not in the loop that they lead to. The longest loop has 41 frames.
 
 `HELE-0.ANI` is a list of elements of 10 bytes. An element is one sprite part of a frame, for example a head or a leg. It holds the offset of the sprite in `HSPR-0.TAB` (2 bytes, divide it by 6 to get the sprite index), the horizontal and vertical position relative to the anchor point of the entity (2 bytes each, signed), a flag for a horizontal flip (2 bytes) and the index of the next element (2 bytes). The index 0 ends the list. The file has 10486 elements.
 
@@ -195,11 +210,13 @@ GAMExx.DAT entity -> current frame (HFRA-0.ANI) -> list of elements (HELE-0.ANI)
 
 `HSPR-0.DAT` holds the pixels. The first 2 bytes are 0 for this file. Each row of a sprite is a sequence of blocks of 8 pixels. A block is 5 bytes: one byte for transparency and one byte for each of the 4 bits of the color number. The bit order is the same as in a subtile. A width that is not a multiple of 8 uses a full last block.
 
-`HSTA-0.ANI` is a list of numbers of 2 bytes: the index of the first frame of each animation. The file has 1970 animations. The viewer does not load it, because it draws only the current frame of each entity.
+`HSTA-0.ANI` is a list of numbers of 2 bytes: the index of the first frame of each animation. The file has 1970 animations. The viewer loads it to turn a pedestrian.
 
 ## COL01.DAT: the tile types
 
-`COL01.DAT` is 256 bytes: one type for each tile. The libsyndicate documentation says that the game uses the type to decide where a pedestrian can walk. The editor shows the type in the status bar and does not use it for a rule.
+`COL01.DAT` is 256 bytes: one type for each tile. The libsyndicate documentation says that the game uses the type to decide where a pedestrian can walk. The editor shows the type in the status bar and uses it for the Walkable overlay and for the check report.
+
+The rule for a floor comes from the libsyndicate documentation: a tile is a floor when its type is 1 to 15 and not 12, and the tile above it has the type 0, 12 or 16, or the tile is on the highest level. A measurement of the 60 level files supports the rule. Of the 8096 pedestrians that are not in a vehicle, 7694 stand on such a tile, which is 95%. Most of the others stand part way up a slope tile. 70 stand above a tile of type 0.
 
 The type numbers, with the names from libsyndicate, are: 0 None, 1 SlopeSN, 2 SlopeNS, 3 SlopeEW, 4 SlopeWE, 5 Ground, 6 RoadSideEW, 7 RoadSideWE, 8 RoadSideSN, 9 RoadSideNS, 10 Wall, 11 RoadCurve, 12 HandrailLight, 13 Roof, 14 RoadPedCross and 15 RoadMark. The file also uses the value 16, which has no name.
 

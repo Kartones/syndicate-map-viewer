@@ -1,4 +1,4 @@
-import { NUM_TILES } from "../constants.js";
+import { GIF_FRAME_DELAY_MS, NUM_TILES } from "../constants.js";
 import { DIRECTION_COUNT, DIRECTION_STEP, MAX_ORIENTATION } from "../parsers/direction.js";
 import { KIND_OBJECT, KIND_PEDESTRIAN, KIND_VEHICLE, arrayOfKind } from "../parsers/game-layout.js";
 import { MAX_CARRIED_WEAPONS } from "../parsers/game-weapons.js";
@@ -21,6 +21,12 @@ const VEHICLE_SLOTS = arrayOfKind(KIND_VEHICLE).count;
 const OBJECT_SLOTS = arrayOfKind(KIND_OBJECT).count;
 const SLOT_LIMITS = `A level holds ${PEDESTRIAN_SLOTS} pedestrians, ${VEHICLE_SLOTS} vehicles and ${OBJECT_SLOTS} objects.`;
 const FULL_TURN = MAX_ORIENTATION + 1;
+
+/*
+  The share of the pedestrians of the 60 level files that stand on a floor by the rule of entities/walkable.js:
+  7694 of the 8096 pedestrians that are not in a vehicle and are over a tile of the map
+*/
+const WALKABLE_FIT_PERCENT = 95;
 
 // No edit of the level was tested in the game. A control that writes data whose meaning is a deduction says so.
 const UNVERIFIED = "This change is unverified in the game.";
@@ -53,6 +59,24 @@ export const CONTROL_HINTS = Object.freeze({
   "show-weapon": hint("Show or hide the weapons on the ground. The editor does not draw a weapon that a pedestrian carries."),
   "show-scripts": hint(
     "Draw the script of each pedestrian on the map. Without it the editor draws only the script of the selected pedestrian."
+  ),
+  "show-walkable": hint(
+    `Tint the tiles where a pedestrian can stand. The rule comes from libsyndicate and is unverified in the game. In the game files ${WALKABLE_FIT_PERCENT}% of the pedestrians stand on such a tile. This control needs COL01.DAT.`
+  ),
+  "show-animate": hint(
+    `Play the animation of each entity. A frame lasts ${GIF_FRAME_DELAY_MS} ms, like in the animation exporter. The speed of the game is not known. A click still uses the frame of the level file.`
+  ),
+  "go-to": hint(
+    "Type a column and a row, such as 64,48, and press Enter to show that place. A third number is the level. Type an entity, such as pedestrian 8, to select it."
+  ),
+  check: hint(
+    "Check the level and show the report. The report lists the slot use, the broken links and the entities in places that are not normal. A save runs the check too."
+  ),
+  "check-close": hint("Close the check report."),
+  "minimap-summary": hint("Show or hide the minimap."),
+  "minimap-canvas": hint(
+    "The map from above. Click or drag to show that place. The white shape is the part of the ground that the window shows. Each dot is an entity.",
+    "Minimap"
   ),
   "entity-panel-summary": hint("Show or hide the fields of the selected entity."),
   "direction-value": hint(
@@ -95,6 +119,12 @@ const describeEraseTile = ({ eraseTile, transparentTiles }) => {
   return `Replace the tile under the pointer with tile ${eraseTile}. Drag to erase more tiles. Key: E. ${others}`;
 };
 
+const describeFill = ({ eraseTile }) => {
+  const shift = eraseTile === null ? "" : ` With Shift it fills with tile ${eraseTile}, like Erase.`;
+
+  return `Drag from one tile to a second tile. The tool fills the rectangle of columns between them with the selected tile, at the level of the first tile. Key: F.${shift} One fill is one undo step.`;
+};
+
 /*
   The hints of the tool buttons, by tool id of web/editor/tools.js.
   facts is { eraseTile, transparentTiles }: the tile that Erase writes (or null) and the fully transparent tiles.
@@ -107,6 +137,9 @@ export const createToolHints = (facts) => Object.freeze({
     "Put the selected tile one level above the tile under the pointer. Key: S. It does nothing on the highest level.",
   erase: describeEraseTile(facts),
   eyedropper: "Select the tile number of the tile under the pointer. Key: D.",
+  fill: describeFill(facts),
+  block:
+    "Drag a rectangle of columns to copy their stacks, with all the levels. Then click to stamp the copy with its top left column at the pointer. Key: B. Escape drops the copy. The tool does not copy entities. A stamp drops the part that is outside the map. One stamp is one undo step.",
   entities:
     "Select an entity of the level. Drag it to move it. Key: N. With a selection you can clone it or delete it. The editor refuses an edit that breaks a link of the level file. Drag a yellow marker of a script to move that walk point. A moved walk point is unverified in the game.",
 });
@@ -136,6 +169,8 @@ const RETARGET_HINT =
   `Make the selected entity the target of this objective. The new target must be of the kind of the old target. ${UNVERIFIED}`;
 
 export const SELECT_TARGET_HINT = "Select the target of this objective and show it in the centre of the view.";
+
+export const SELECT_FINDING_HINT = "Select the entity of this line and show it in the centre of the view.";
 
 /*
   The 8 direction buttons of the entity panel: the value that each one writes and its name in the libsyndicate
@@ -195,7 +230,18 @@ export const HELP_SECTIONS = Object.freeze([
       `Arrow keys: move the selected entity ${ENTITY_NUDGE_STEP} units along a tile axis. With Shift: one whole tile.`,
       "PageUp and PageDown: move the selected entity one level up or down.",
       "C, or Ctrl or Cmd + D: clone the selected entity. Delete or Backspace: delete it.",
-      "Escape: close this help, or clear the selection.",
+      "Shift and drag with the Fill tool: fill with the tile of Erase.",
+      "Escape: close this help, drop the copy of the Block tool, or clear the selection.",
+    ]),
+  }),
+  Object.freeze({
+    title: "View",
+    lines: Object.freeze([
+      "Walkable: tints the tiles where a pedestrian can stand. The rule comes from libsyndicate and is unverified in the game.",
+      `Animate: plays the animations with ${GIF_FRAME_DELAY_MS} ms for each frame. The speed of the game is not known.`,
+      "Minimap: click or drag to move the view. The white shape is the part of the ground that the window shows.",
+      "Go to: type 64,48 or pedestrian 8 and press Enter.",
+      "Check: lists the slot use and the problems of the level. Click a line to select its entity. A save runs the check.",
     ]),
   }),
   Object.freeze({
@@ -242,6 +288,7 @@ const STATE_HINT_TEXTS = [
   REMOVE_WEAPON_HINT,
   RETARGET_HINT,
   SELECT_TARGET_HINT,
+  SELECT_FINDING_HINT,
   giveWeaponHint(NO_SELECTION_REASON),
   removeWeaponHint(NO_SELECTION_REASON),
   retargetHint(NO_SELECTION_REASON),

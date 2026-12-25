@@ -67,6 +67,7 @@ export const parseViewParams = (search) => {
     zoom: parseZoom(params.get("zoom")),
     x: parseNumber(params.get("x")),
     y: parseNumber(params.get("y")),
+    tool: params.get("tool"),
   };
 };
 

@@ -5,6 +5,7 @@ export const ACTION_TOOL = "tool";
 export const ACTION_UNDO = "undo";
 export const ACTION_REDO = "redo";
 export const ACTION_SAVE = "save";
+export const ACTION_CHECK = "check";
 export const ACTION_LEVEL_DOWN = "level-down";
 export const ACTION_LEVEL_UP = "level-up";
 

@@ -6,6 +6,7 @@ import {
   ShaderMaterial,
   UnsignedByteType,
   Vector2,
+  Vector3,
 } from "three";
 
 // instanceRect is the atlas rect (x, y, width, height) in texels. The quad has the size of the rect: 1 texel = 1 world unit.
@@ -47,16 +48,15 @@ const FRAGMENT_SHADER = `
   }
 `;
 
-// Same as FRAGMENT_SHADER, with the colour mixed with a fixed highlight colour
-const HIGHLIGHT_FRAGMENT_SHADER = `
+// Same as FRAGMENT_SHADER, with the colour mixed with a tint colour
+const TINT_FRAGMENT_SHADER = `
   uniform sampler2D atlas;
   uniform vec2 atlasSize;
+  uniform vec3 tintColor;
+  uniform float tintStrength;
 
   varying vec2 vRectUv;
   varying vec4 vRect;
-
-  const vec3 highlightColor = vec3(1.0, 0.25, 0.85);
-  const float highlightStrength = 0.55;
 
   void main() {
     vec2 texelInRect = clamp(vRectUv * vRect.zw, vec2(0.5), vRect.zw - 0.5);
@@ -66,29 +66,47 @@ const HIGHLIGHT_FRAGMENT_SHADER = `
       discard;
     }
 
-    gl_FragColor = vec4(mix(texel.rgb, highlightColor, highlightStrength), 1.0);
+    gl_FragColor = vec4(mix(texel.rgb, tintColor, tintStrength), 1.0);
   }
 `;
 
-const createMaterial = (fragmentShader, usesDepth) =>
+const HIGHLIGHT_TINT = Object.freeze({ color: [1, 0.25, 0.85], strength: 0.55 });
+const WALKABLE_TINT = Object.freeze({ color: [0.2, 1, 0.35], strength: 0.45 });
+
+const createMaterial = ({ fragmentShader, testsDepth, writesDepth, uniforms = {} }) =>
   new ShaderMaterial({
     uniforms: {
       atlas: { value: null },
       atlasSize: { value: new Vector2(1, 1) },
+      ...uniforms,
     },
     vertexShader: VERTEX_SHADER,
     fragmentShader,
-    depthTest: usesDepth,
-    depthWrite: usesDepth,
+    depthTest: testsDepth,
+    depthWrite: writesDepth,
     toneMapped: false,
   });
 
-export const createQuadMaterial = () => createMaterial(FRAGMENT_SHADER, true);
+export const createQuadMaterial = () => createMaterial({ fragmentShader: FRAGMENT_SHADER, testsDepth: true, writesDepth: true });
+
+const createTintMaterial = ({ color, strength }, testsDepth) =>
+  createMaterial({
+    fragmentShader: TINT_FRAGMENT_SHADER,
+    testsDepth,
+    writesDepth: false,
+    uniforms: { tintColor: { value: new Vector3(...color) }, tintStrength: { value: strength } },
+  });
 
 /*
   Draws its quads tinted and over everything, with no depth test
 */
-export const createHighlightMaterial = () => createMaterial(HIGHLIGHT_FRAGMENT_SHADER, false);
+export const createHighlightMaterial = () => createTintMaterial(HIGHLIGHT_TINT, false);
+
+/*
+  Draws its quads tinted where they are the nearest thing: a quad of a tile has the depth of that tile, so the tint
+  is on the pixels of the tile that no nearer tile and no entity hides. It must be drawn after the tiles and the entities.
+*/
+export const createWalkableMaterial = () => createTintMaterial(WALKABLE_TINT, true);
 
 /*
   The atlas has its first row at the top and the quad uv has v = 0 at the top, so the texture is not flipped.

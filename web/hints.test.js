@@ -36,7 +36,7 @@ describe("the hints of the page", () => {
     const withoutHint = listControlIds().filter((id) => !hintedIds.includes(id));
 
     assert.deepEqual(withoutHint, []);
-    assert.ok(listControlIds().length >= 24);
+    assert.ok(listControlIds().length >= 29);
   });
 
   it("has no hint for an element that is not in index.html", () => {
@@ -58,7 +58,7 @@ describe("the hints of the page", () => {
   it("gives an aria-label to the controls that show only a symbol or an image", () => {
     const labelled = Object.keys(CONTROL_HINTS).filter((id) => CONTROL_HINTS[id].label !== null);
 
-    assert.deepEqual(labelled, ["zoom-out", "zoom-in", "level-down", "level-up", "tile-palette-canvas", "help-button"]);
+    assert.deepEqual(labelled, ["zoom-out", "zoom-in", "level-down", "level-up", "minimap-canvas", "tile-palette-canvas", "help-button"]);
   });
 });
 
@@ -144,6 +144,43 @@ describe("the numbers in the hints", () => {
       createToolHints({ eraseTile: null, transparentTiles: [] }).erase,
       "This tile set has no transparent tile, so Erase changes nothing. Key: E."
     );
+  });
+});
+
+describe("the hints of the tools for many tiles", () => {
+  it("say what Fill writes, its key and the tile that Shift gives", () => {
+    assert.equal(
+      TOOL_HINTS.fill,
+      "Drag from one tile to a second tile. The tool fills the rectangle of columns between them with the selected tile, at the level of the first tile. Key: F. With Shift it fills with tile 0, like Erase. One fill is one undo step."
+    );
+    assert.doesNotMatch(createToolHints({ eraseTile: null, transparentTiles: [] }).fill, /Shift/);
+  });
+
+  it("say that Block copies whole stacks and no entity, and how to leave the stamp mode", () => {
+    assert.equal(
+      TOOL_HINTS.block,
+      "Drag a rectangle of columns to copy their stacks, with all the levels. Then click to stamp the copy with its top left column at the pointer. Key: B. Escape drops the copy. The tool does not copy entities. A stamp drops the part that is outside the map. One stamp is one undo step."
+    );
+  });
+});
+
+describe("the hints of the view controls", () => {
+  it("say that the floor rule is unverified, and give the measured share of the pedestrians that it fits", () => {
+    assert.equal(
+      CONTROL_HINTS["show-walkable"].hint,
+      "Tint the tiles where a pedestrian can stand. The rule comes from libsyndicate and is unverified in the game. In the game files 95% of the pedestrians stand on such a tile. This control needs COL01.DAT."
+    );
+  });
+
+  it("give the time of a frame and say that the speed of the game is not known", () => {
+    assert.equal(
+      CONTROL_HINTS["show-animate"].hint,
+      "Play the animation of each entity. A frame lasts 250 ms, like in the animation exporter. The speed of the game is not known. A click still uses the frame of the level file."
+    );
+  });
+
+  it("give an example of each text that the Go to field reads", () => {
+    assert.match(CONTROL_HINTS["go-to"].hint, /such as 64,48.*press Enter.*such as pedestrian 8/);
   });
 });
 

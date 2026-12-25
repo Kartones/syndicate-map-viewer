@@ -117,3 +117,25 @@ export const toEntityOffset = (worldDelta) => {
   // + 0 turns the -0 of Math.round into 0
   return { tileI: Math.round((alongY + alongX) / 2) + 0, tileJ: Math.round((alongY - alongX) / 2) + 0 };
 };
+
+/*
+  The point { x, z } of the plane of the top faces of one level that is at the world point, in columns with a
+  fraction
+*/
+export const planePointAt = (map, worldPoint, level) => {
+  const diagonal = (worldPoint.x - map.zSize * TILE_STEP_X - ENTITY_ANCHOR_X) / TILE_STEP_X;
+  const row = (-worldPoint.y + level * ALTITUDE_STEP) / TILE_STEP_Y;
+
+  return { x: (row + diagonal) / 2, z: (row - diagonal) / 2 };
+};
+
+/*
+  Inverse of the tile projection on the plane of the top faces of one level: the column { x, z } whose top face
+  holds the world point. The top face of a tile is the diamond in the upper 32 rows of its image.
+  The column can be outside the map.
+*/
+export const columnAtPlane = (map, worldPoint, level) => {
+  const { x, z } = planePointAt(map, worldPoint, level);
+
+  return { x: Math.floor(x), z: Math.floor(z) };
+};

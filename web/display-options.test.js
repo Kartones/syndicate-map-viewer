@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { filterEntities, formatLevelSlice, stepMaxLevel } from "./display-options.js";
+import { filterEntities, formatLevelSlice, isPositionShown, stepMaxLevel } from "./display-options.js";
 
 const MAP = { ySize: 12 };
 const ENTITIES = [
@@ -15,6 +15,18 @@ const ENTITIES = [
 const describeEntity = ({ kind, index }) => `${kind} ${index}`;
 const filter = (maxLevel, hiddenKinds) =>
   filterEntities(ENTITIES, { maxLevel, hiddenKinds: new Set(hiddenKinds) }, MAP).map(describeEntity);
+
+describe("isPositionShown", () => {
+  it("is true for a position at or below the highest shown level", () => {
+    assert.equal(isPositionShown({ tileK: 383 }, 2, MAP), true);
+    assert.equal(isPositionShown({ tileK: 384 }, 2, MAP), false);
+  });
+
+  it("puts a position above the levels of the map on the highest level", () => {
+    assert.equal(isPositionShown({ tileK: 3968 }, 11, MAP), true);
+    assert.equal(isPositionShown({ tileK: 3968 }, 10, MAP), false);
+  });
+});
 
 describe("filterEntities", () => {
   it("keeps each entity when all the levels and all the kinds are shown, also above the levels of the map", () => {

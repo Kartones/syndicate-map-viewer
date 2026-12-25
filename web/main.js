@@ -7,11 +7,16 @@ import { fetchDataFile, fetchEditedFile, fetchFileList, saveEditedFile } from ".
 import { createEditor, createEditorContext } from "./editor/editor.js";
 import { createEditorUi } from "./editor/editor-ui.js";
 import { createPanelsUi } from "./editor/panels-ui.js";
+import { createReportPanel } from "./editor/report-panel-ui.js";
+import { ACTION_TOOL } from "./editor/shortcuts.js";
+import { findTool } from "./editor/tools.js";
 import { createHelpPanel } from "./help-panel.js";
 import { createToolHints } from "./hints.js";
 import { applyControlHints } from "./hints-ui.js";
 import { createTilePalette } from "./editor/tile-palette.js";
 import { createLatestOnly } from "./latest-only.js";
+import { averageTileColors } from "./minimap.js";
+import { createMinimap } from "./minimap-ui.js";
 import { editedSource, parseSource } from "./file-source.js";
 import { createSceneLoader } from "./scene-loader.js";
 import { loadSpriteData } from "./sprite-data.js";
@@ -116,7 +121,7 @@ const warnAboutUnsavedChanges = (event) => {
 };
 
 const createEditorParts = (tiles, tileTypes) => {
-  const context = createEditorContext(tiles);
+  const context = createEditorContext(tiles, tileTypes);
   const toolHints = createToolHints(context);
   const tilePalette = createTilePalette({ onSelect: (tileNumber) => app.editor.selectTile(tileNumber) });
   const helpPanel = createHelpPanel({
@@ -129,7 +134,15 @@ const createEditorParts = (tiles, tileTypes) => {
     onAction: (action) => app.editor.handleAction(action),
     onKindToggle: (kind, isShown) => app.editor.setKindShown(kind, isShown),
     onScriptsToggle: (isShown) => app.editor.setScriptsShown(isShown),
+    onViewOption: (option, isOn) => app.editor.setViewOption(option, isOn),
+    onGoTo: (text) => app.editor.goTo(text),
+    canShowWalkable: tileTypes !== null,
   });
+  const reportPanel = createReportPanel({
+    onClose: () => app.editor.closeReport(),
+    onSelect: (ref) => app.editor.selectEntity(ref),
+  });
+  const minimap = createMinimap({ onNavigate: (position) => app.viewer.centreOn(position) });
   const panels = createPanelsUi({
     onField: (field, value) => app.editor.setField(field, value),
     onGiveWeapon: (subtype) => app.editor.giveWeapon(subtype),
@@ -138,22 +151,37 @@ const createEditorParts = (tiles, tileTypes) => {
     onSelectEntity: (ref) => app.editor.selectEntity(ref),
   });
 
-  app.viewer = createViewer(canvas, tiles, {
-    onViewChange: (view) => app.toolbar.setZoom(view.zoom),
-    onTileAtlasChange: (atlas) => tilePalette.setAtlas(atlas),
-  });
+  const showView = (view, viewport) => {
+    app.toolbar.setZoom(view.zoom);
+    minimap.setView(view, viewport);
+  };
+  const showTileAtlas = (atlas) => {
+    tilePalette.setAtlas(atlas);
+    minimap.setTileColors(averageTileColors(atlas));
+  };
+
+  app.viewer = createViewer(canvas, tiles, { tileTypes, onViewChange: showView, onTileAtlasChange: showTileAtlas });
   app.editor = createEditor({
     viewer: app.viewer,
     ui,
     panels,
     tilePalette,
     helpPanel,
+    reportPanel,
+    minimap,
     context,
-    tileTypes,
     saveFile: saveEditedFile,
+    confirm: (question) => window.confirm(question),
     onSaved: (names) => handleSaved(names).catch(showError),
     onError: showError,
   });
+};
+
+// The address can name the tool to start with, for example ?tool=fill
+const selectToolOfAddress = (toolId) => {
+  if (findTool(toolId) !== undefined) {
+    app.editor.handleAction({ type: ACTION_TOOL, tool: toolId });
+  }
 };
 
 const start = async () => {
@@ -175,6 +203,7 @@ const start = async () => {
   app.files = files;
   app.toolbar.setFiles(files, params);
   createEditorParts(parseTiles(tilesBytes), tileTypes);
+  selectToolOfAddress(params.tool);
   window.addEventListener("beforeunload", warnAboutUnsavedChanges);
 
   await Promise.all([showPalette(), showScene(params)]);

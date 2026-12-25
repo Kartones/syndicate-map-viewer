@@ -10,9 +10,9 @@ export const findEraseTile = (emptyTiles) => (emptyTiles.size === 0 ? null : Mat
 
 const levelAbove = (map, { x, y, z }) => (y + 1 < map.ySize ? { x, y: y + 1, z } : null);
 
-const pickTileAt = ({ pickMap, tileOpacity, display }, point) => pickTile(pickMap, tileOpacity, point, display.maxLevel);
+export const pickTileAt = ({ pickMap, tileOpacity, display }, point) => pickTile(pickMap, tileOpacity, point, display.maxLevel);
 
-const pickTileHit = (session) => {
+export const pickTileHit = (session) => {
   const tile = pickTileAt(session, session.point);
 
   return tile === null ? null : { kind: HIT_TILE, tile };

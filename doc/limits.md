@@ -40,7 +40,7 @@ Limits of the fields of an entity:
 
 - Position, format: `tileI` and `tileJ` are numbers of 2 bytes with 256 units for each tile. Thus the largest column or row is 255, and a position has 256 steps inside one tile. The table of 128 x 128 entries limits the useful range to 0 to 127.
 - Altitude, format: `tileK` is a number of 2 bytes with 128 units for each level.
-- Altitude, measured: the maps have 12 levels, but 109 of the 16653 entities in the 60 levels have an altitude of level 12 or more. The largest is level 31. The meaning of these values is not known. One possible cause is that the game stores entities that are not on the map there.
+- Altitude, measured: the maps have 12 levels, but 109 of the 16653 entities in the 60 levels have an altitude of level 12 or more. 101 of them, in 3 files, are at level 13 or more, which is above the top of the highest tile. The largest is level 31. The meaning of these values is not known. One possible cause is that the game stores entities that are not on the map there.
 - Animation and frame, format: an entity names its frame and its animations with numbers of 2 bytes. The files hold 8948 frames and 1970 animations (measured), so a valid frame index is below 8948.
 - Links, format: an entity points to a different entity with a number of 2 bytes, which is the offset in the file minus 32774. Thus a link can reach an offset up to 98309. This range covers the pedestrians, the vehicles, the objects, the weapons and the effects. It also covers the first part of the scenario array.
 - Orientation, measured: the value 0 to 255 is a full turn. A pedestrian has 8 drawn directions of 32 units each. Each vehicle in the files uses 0, 64, 128 or 192.
@@ -64,7 +64,8 @@ These limits belong to this project, not to the game.
 - A turn changes the picture of a pedestrian only. A vehicle, an object and a weapon keep their picture.
 - The editor refuses to remove the weapon that a pedestrian holds.
 - The editor refuses to move a pedestrian whose weapon is not at its position. Three pedestrians in the game files are like this.
-- The markers of the scripts and the rings of the objectives ignore the level slice.
+- The Block tool copies whole stacks and no entity. The copy is lost when the page loads again.
+- The highlights of the Fill tool and the Block tool draw over the buildings in front of them.
 - No edited file was tested in the game.
 - The editor refuses to delete an entity that a link field, a scenario entry or an objective names, and an entity that names a different entity. In `GAME01.DAT`, 31 of the 38 drawn entities can be deleted and all 38 can be moved.
 - The editor refuses to move a pedestrian that is inside a vehicle and a vehicle that carries a pedestrian. It also refuses to move an entity whose list has broken links or that a second list names.
@@ -74,7 +75,7 @@ These limits belong to this project, not to the game.
 - A move does not change the scenario entries of the entity. A pedestrian or a vehicle with a path keeps its old path points, and the result in the game is not known.
 - A moved entity becomes the first entity in the list of its new tile. The effect of the order in a list on the game is not known.
 - The undo history keeps 200 steps.
-- The viewer draws the current frame of each entity. It does not play animations.
+- The viewer plays the animations on request, with 250 ms for each frame. The speed of the game is not known.
 - The vertical position of an entity on the tiles (`ENTITY_ANCHOR_Y` = 16 pixels) comes from a visual comparison. An error of 1 or 2 pixels is possible.
 - The depth order of an entity against the tiles is an approximation. A wide sprite, such as a car, can lose pixels where it reaches two rows forward.
 - The viewer does not draw a weapon that has an owner, and it does not draw effects. In `GAME01.DAT` all 6 weapons have an owner, so no weapon is on the screen. No weapon on the ground was checked by eye.
@@ -82,7 +83,8 @@ These limits belong to this project, not to the game.
 - The editor reads the scenarios and the objectives, but it does not know the meaning of most step types.
 - The viewer uses `HSPR-0.DAT` only. The game also has `HSPR-1.DAT`, which the viewer does not load.
 - The viewer does not know which palette a level uses. The user selects the palette.
-- The editor shows the tile type from `COL01.DAT` and does not use it for a rule. It does not know where a pedestrian can walk.
+- The Walkable overlay uses a rule from the libsyndicate documentation that is not verified in the game. The rule fits 95% of the pedestrians of the game files.
+- The minimap and the Go to field use the ground plane of level 0. The ground of most maps is level 1, so the place is half a column off.
 - The zoom has 7 fixed steps: 12.5%, 25%, 50%, 100%, 200%, 400% and 800%.
 - The server listens on `127.0.0.1` only. It answers `GET` and `HEAD` requests and the `PUT` request that saves an edited map.
 - The modules that need a browser have no unit test. They were checked in headless Chrome. No test ran in Firefox or Safari.

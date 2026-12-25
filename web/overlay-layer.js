@@ -1,22 +1,12 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  DoubleSide,
-  LineBasicMaterial,
-  LineSegments,
-  Mesh,
-  MeshBasicMaterial,
-  SRGBColorSpace,
-} from "three";
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, Mesh, MeshBasicMaterial, SRGBColorSpace } from "three";
 
 import { OVERLAY_ITEM_SIZE } from "./overlay-geometry.js";
 
-const OVERLAY_RENDER_ORDER = 2;
+const OVERLAY_RENDER_ORDER = 3;
 
 // The overlay is drawn after the map and over it, with no depth test
-const createMaterial = (Material, parameters = {}) =>
-  new Material({ vertexColors: true, depthTest: false, depthWrite: false, toneMapped: false, ...parameters });
+const createMaterial = () =>
+  new MeshBasicMaterial({ vertexColors: true, depthTest: false, depthWrite: false, toneMapped: false, side: DoubleSide });
 
 /*
   The built-in materials of three.js take a vertex colour as a linear value and write it to the screen as sRGB, which
@@ -42,31 +32,21 @@ const toGeometry = ({ positions, colors }) => {
   return geometry;
 };
 
-const setPart = (object, part) => {
-  object.geometry.dispose();
-  object.geometry = toGeometry(part);
-  object.visible = part.count > 0;
-};
-
 /*
-  The lines and the filled markers of web/overlay-geometry.js, as two three.js objects.
-  A line is one pixel wide at each zoom.
+  The triangles of web/overlay-geometry.js as one three.js object: the lines and the markers, in paint order
 */
 export const createOverlayLayer = () => {
-  const lines = new LineSegments(new BufferGeometry(), createMaterial(LineBasicMaterial));
-  const fills = new Mesh(new BufferGeometry(), createMaterial(MeshBasicMaterial, { side: DoubleSide }));
-  const objects = [lines, fills];
+  const fills = new Mesh(new BufferGeometry(), createMaterial());
 
-  objects.forEach((object) => {
-    object.frustumCulled = false;
-    object.visible = false;
-    object.renderOrder = OVERLAY_RENDER_ORDER;
-  });
+  fills.frustumCulled = false;
+  fills.visible = false;
+  fills.renderOrder = OVERLAY_RENDER_ORDER;
 
   const setGeometry = (geometry) => {
-    setPart(lines, geometry.lines);
-    setPart(fills, geometry.fills);
+    fills.geometry.dispose();
+    fills.geometry = toGeometry(geometry.fills);
+    fills.visible = geometry.fills.count > 0;
   };
 
-  return { objects, setGeometry };
+  return { objects: [fills], setGeometry };
 };

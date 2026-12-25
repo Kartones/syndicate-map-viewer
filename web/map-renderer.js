@@ -2,14 +2,15 @@ import { OrthographicCamera, Scene, Vector2, WebGLRenderer } from "three";
 
 import { createOverlayLayer } from "./overlay-layer.js";
 import { createQuadLayer } from "./quad-layer.js";
-import { createHighlightMaterial } from "./quad-material.js";
+import { createHighlightMaterial, createWalkableMaterial } from "./quad-material.js";
 import { snapViewToPixels } from "./view-state.js";
 
 const BACKGROUND_COLOR = 0x000000;
 const CAMERA_NEAR = 0.5;
 // Instances use z = depth key in [0, maxDepth]. The camera sits one unit in front of the nearest one.
 const CAMERA_DISTANCE_TO_NEAREST = 1;
-const HIGHLIGHT_RENDER_ORDER = 1;
+const WALKABLE_RENDER_ORDER = 1;
+const HIGHLIGHT_RENDER_ORDER = 2;
 
 const snapView = (renderer, view) => {
   const bufferSize = renderer.getDrawingBufferSize(new Vector2());
@@ -43,14 +44,16 @@ export const createMapRenderer = (canvas) => {
   const scene = new Scene();
   const tiles = createQuadLayer();
   const entities = createQuadLayer();
+  const walkable = createQuadLayer(createWalkableMaterial());
   const highlight = createQuadLayer(createHighlightMaterial());
   const selection = createQuadLayer(createHighlightMaterial());
   const overlay = createOverlayLayer();
 
+  walkable.mesh.renderOrder = WALKABLE_RENDER_ORDER;
   highlight.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
   selection.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
   renderer.setClearColor(BACKGROUND_COLOR);
-  scene.add(tiles.mesh, entities.mesh, highlight.mesh, selection.mesh, ...overlay.objects);
+  scene.add(tiles.mesh, entities.mesh, walkable.mesh, highlight.mesh, selection.mesh, ...overlay.objects);
 
   const resize = (width, height, pixelRatio) => {
     renderer.setPixelRatio(pixelRatio);
@@ -67,5 +70,5 @@ export const createMapRenderer = (canvas) => {
   // The view that render() uses: the centre moves less than one pixel so that the source pixels stay crisp
   const getDrawnView = (view) => snapView(renderer, view);
 
-  return { tiles, entities, highlight, selection, overlay, resize, render, getDrawnView };
+  return { tiles, entities, walkable, highlight, selection, overlay, resize, render, getDrawnView };
 };

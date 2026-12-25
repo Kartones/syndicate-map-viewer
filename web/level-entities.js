@@ -1,6 +1,7 @@
 import { composeFrame } from "../entities/sprite-frame.js";
 import { listDirectionFrames } from "../parsers/direction.js";
 import { parseGame } from "../parsers/game-parser.js";
+import { listLoopFrames } from "./animation-frames.js";
 
 const NO_OWNER = 0;
 
@@ -38,11 +39,13 @@ export const toAnimation = ({ anims, frames }) => (anims === undefined ? null : 
 
 /*
   Returns a Map of frame index -> composed frame, for the frames of the entities that have an image.
-  It also holds the frames that a change of direction can give to an entity, so that the editor can draw them.
+  It also holds the frames that a change of direction can give to an entity, so that the editor can draw them,
+  and the frames of the loop of each of these frames, so that the viewer can play the animations.
 */
 export const composeEntityFrames = (entities, spriteData) => {
   const animation = toAnimation(spriteData);
-  const frameIndexes = new Set(entities.flatMap((entity) => [entity.currentFrame, ...listDirectionFrames(entity, animation)]));
+  const stillFrames = new Set(entities.flatMap((entity) => [entity.currentFrame, ...listDirectionFrames(entity, animation)]));
+  const frameIndexes = new Set(stillFrames.values().flatMap((frameIndex) => listLoopFrames(spriteData.frames, frameIndex).frames));
 
   return new Map(
     frameIndexes
