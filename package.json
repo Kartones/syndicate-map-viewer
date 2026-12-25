@@ -1,7 +1,6 @@
 {
   "name": "syndicate-map-viewer",
   "version": "0.0.1",
-  "main": "exporters/map-exporter.js",
   "author": "Kartones",
   "license": "Unlicense",
   "private": true,

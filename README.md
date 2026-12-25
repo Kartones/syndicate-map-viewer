@@ -1,4 +1,4 @@
-# Syndicate Map Viewer
+# Syndicate Map Viewer and Level Editor
 
 ## Purpose
 
@@ -9,8 +9,6 @@ The repository holds three things:
 - A level editor that runs in the browser. It shows a level, and it edits the tiles of a map and the entities, the scripts, the objectives and the computer players of a level. See [Level editor](#level-editor).
 - Tools that export the tiles, the maps, the sprites and the animations of the game as image files. See [Usage](#usage).
 - Documents about the file formats of the game. See [Documentation](#documentation).
-
-No file that the editor saves was tested in the game.
 
 ## Assumptions
 
@@ -68,7 +66,7 @@ This command starts a local web server and prints its address (`http://127.0.0.1
 
 The page is a viewer and an editor for the tiles of a map and the entities of a level. An entity is a pedestrian, a vehicle or an object (a door, a window, a tree) that the level file puts on the map. The page draws the level with [three.js](https://threejs.org/).
 
-The editor never changes a file in `data`. The Save command writes to `output/edited/`. No saved file was tested in the game.
+The editor never changes a file in `data`. The Save command writes to `output/edited/`.
 
 ![The level editor with the Script panel and the zone of a wait step](doc/level-editor-screenshot.png)
 
@@ -170,7 +168,6 @@ Limits of the level data:
 - The names of the step types come from the code of the game. A script repeats from its first step.
 - A script of a pedestrian that becomes an agent of a computer player has no effect, because the game gives its own orders to that agent.
 - The names of the vehicles and of the groups come from FreeSynd. The names of the weapons, the objectives, the step types and the states of a vehicle come from the code of the game.
-- No change was tested in the game.
 
 #### Undo and save
 
