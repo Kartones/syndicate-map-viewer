@@ -2,8 +2,6 @@ import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, findClon
 import { checkEntityField, setEntityField } from "../../parsers/game-fields.js";
 import { KIND_PEDESTRIAN, KIND_WEAPON, LAST_PLAYER_SLOT, PEDESTRIAN_GROUP_AGENT, PEDESTRIAN_SLOTS_PER_PLAYER } from "../../parsers/game-layout.js";
 import { countSlots } from "../../parsers/game-links.js";
-import { checkRetarget, setObjectiveTarget } from "../../parsers/game-objectives.js";
-import { checkWalkPoint, setWalkPoint } from "../../parsers/game-scripts.js";
 import { checkGiveWeapon, checkRemoveWeapon, giveWeapon, listCarriedWeapons, removeWeapon } from "../../parsers/game-weapons.js";
 import { ENTITY_UNITS_PER_TILE } from "../constants.js";
 import { cloneSlotNote } from "../hints.js";
@@ -70,13 +68,6 @@ const checkCarriedBy = (level, ref, weaponIndex) => {
 
 export const planRemoveWeapon = (level, ref, weaponIndex) =>
   plan(level, checkCarriedBy(level, ref, weaponIndex), () => removeWeapon(level, { kind: KIND_WEAPON, index: weaponIndex }));
-
-export const planRetarget = (level, objectiveIndex, ref) =>
-  plan(level, checkRetarget(level, objectiveIndex, ref), () => setObjectiveTarget(level, objectiveIndex, ref));
-
-// halfTile is { x, z }: the position of a walk step of a script, in half tiles
-export const planWalkPoint = (level, mapSize, stepIndex, halfTile) =>
-  plan(level, checkWalkPoint(level, stepIndex, halfTile, mapSize), () => setWalkPoint(level, stepIndex, halfTile));
 
 // Where a copy can go, from its source: one tile along tileI, along tileJ, back along tileI, back along tileJ
 const CLONE_OFFSETS = Object.freeze([

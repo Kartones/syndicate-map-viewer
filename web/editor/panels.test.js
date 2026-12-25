@@ -15,13 +15,14 @@ import {
   writeUint16,
 } from "../../test-support/game-level.js";
 import { directionButtonsOf } from "../hints.js";
+import { listEditTypes } from "./level-edits.js";
 import { describePanels as describePanelsOn } from "./panels.js";
 
 const ANIMATION = addRuleAnimations(buildAnimation());
 
 // 8 columns, 4 rows and 3 levels of ground under open air. The column (5, 2) holds a tile 4 at level 1.
 const MAP = new TileMap(8, 3, 4, Array.from({ length: 32 }, (_, index) => (index === 21 ? [5, 4, 3] : [5, 3, 3])));
-const describePanels = (level, selection, animation) => describePanelsOn(level, selection, animation, MAP);
+const describePanels = (level, selection, animation, map = MAP, view = undefined) => describePanelsOn(level, selection, animation, map, view);
 const PEDESTRIAN_0 = { kind: "pedestrian", index: 0 };
 const PEDESTRIAN_1 = { kind: "pedestrian", index: 1 };
 const VEHICLE_1 = { kind: "vehicle", index: 1 };
@@ -226,7 +227,7 @@ describe("describePanels: the entity", () => {
   it("is null with no selection", () => {
     const panels = describePanels(buildLevel(), null, ANIMATION);
 
-    assert.deepEqual([panels.entity, panels.weapons, panels.script], [null, null, null]);
+    assert.deepEqual([panels.entity, panels.weapons, panels.forms.seat], [null, null, null]);
   });
 });
 
@@ -284,117 +285,56 @@ describe("describePanels: the weapons", () => {
   });
 });
 
-describe("describePanels: the script", () => {
-  it("lists the steps with the type, the name and the position, marks the current step and says that it repeats", () => {
-    assert.deepEqual(describe0().script, {
-      lines: [
-        "Start: entry 1. Current: entry 3.",
-        "The script repeats from its first step.",
-        "First point: tile 50, 30, level 2.",
-        "Pedestrian: tile 3, 2, level 1.",
-      ],
-      steps: [
-        { text: "1. entry 1: type 1, walk to a point, x 101, z 60, level 2", isCurrent: false },
-        { text: "2. entry 2: type 2, go to vehicle 1 and use it", isCurrent: false },
-        { text: "3. entry 3: type 8, wait until an agent is in the zone of 5 x 7 tiles from this point, x 103, z 62, level 2", isCurrent: true },
-      ],
-    });
+describe("describePanels: the panels that are plain data", () => {
+  const FORMS = ["seat", "script", "objectives", "orders", "difficulty"];
+  const built = (openPanel, selection = PEDESTRIAN_0) =>
+    FORMS.filter((name) => describePanels(buildLevel(), selection, ANIMATION, MAP, { openPanel }).forms[name] !== null);
+
+  it("builds only the panel of the open tab, and the seat with the Entity tab", () => {
+    assert.deepEqual(["entity", "weapons", "script", "objectives", "orders", "difficulty"].map((tab) => built(tab)), [
+      ["seat"],
+      [],
+      ["script"],
+      ["objectives"],
+      ["orders"],
+      ["difficulty"],
+    ]);
   });
 
-  it("says when the chain does not end, and when the current step is not in the chain", () => {
+  it("opens the Entity tab by default and names the open tab", () => {
+    assert.equal(describePanels(buildLevel(), null, ANIMATION).openPanel, "entity");
+    assert.equal(describePanels(buildLevel(), null, ANIMATION, MAP, { openPanel: "orders" }).openPanel, "orders");
+  });
+
+  it("has no script panel and no seat panel with no selection", () => {
+    assert.deepEqual(built("script", null), []);
+    assert.deepEqual(built("entity", null), []);
+  });
+
+  it("gives the free records of the level to the Orders panel and the setup to the Difficulty panel", () => {
     const level = buildLevel();
-    writeUint16(level, 97128 + 3 * 8, 13);
-    writeUint16(level, 32776 + 38, 72);
+    const orders = describePanels(level, null, ANIMATION, MAP, { openPanel: "orders" }).forms.orders;
+    const difficulty = describePanels(level, null, ANIMATION, MAP, { openPanel: "difficulty" }).forms.difficulty;
 
-    assert.deepEqual(describe0(level).script.lines, [
-      "Start: entry 1. Current: entry 9.",
-      "The script repeats from its first step.",
-      "First point: tile 50, 30, level 2.",
-      "Pedestrian: tile 3, 2, level 1.",
-      "The chain of steps does not end correctly.",
-      "The current step is not in this chain.",
-    ]);
+    assert.ok(orders.notes.some((note) => /^Free records: \d+ of 127\.$/.test(note)));
+    assert.deepEqual(difficulty.sections.map(({ title }) => title), ["Setup", "Targets", "Agents of the computer players"]);
   });
 
-  it("is null for a pedestrian with no script", () => {
-    assert.equal(describePanels(buildLevel(), PEDESTRIAN_1, ANIMATION).script, null);
-  });
-});
+  it("gives each control an edit that the editor knows, a hint, and a value name that does not hide the type of the edit", () => {
+    const tabs = ["entity", "script", "objectives", "orders", "difficulty"];
+    const selections = [null, PEDESTRIAN_0, PEDESTRIAN_1, VEHICLE_1];
+    const panels = tabs.flatMap((openPanel) =>
+      selections.flatMap((selection) => Object.values(describePanels(buildLevel(), selection, ANIMATION, MAP, { openPanel }).forms))
+    );
+    const controls = panels
+      .filter((panel) => panel !== null)
+      .flatMap(({ sections }) => sections.flatMap((section) => [...section.controls, ...section.items.flatMap((item) => item.controls)]));
+    const bad = controls.filter(
+      ({ edit, valueName, hint, id }) => !listEditTypes().includes(edit.type) || valueName === "type" || !hint.endsWith(".") || id === ""
+    );
 
-describe("describePanels: the objectives", () => {
-  it("lists each objective with its type, its name from the game code, the rule that completes it and its target", () => {
-    const retargetReason = "select an entity with the Entities tool first";
-
-    assert.deepEqual(describePanels(buildLevel(), null, ANIMATION).objectives, [
-      { index: 0, text: "1. type 2, kill a pedestrian", rule: "Complete when the target is dead.", target: PEDESTRIAN_0, targetText: "pedestrian 0", retargetReason },
-      {
-        index: 1,
-        text: "2. type 16, go to a place",
-        rule: "Complete when each living agent of the squad is within 3 tiles of the position. The game checks it only when each earlier objective is complete.",
-        target: null,
-        targetText: "position 5644, 12164, 256 (tile 22, 47)",
-        retargetReason,
-      },
-      {
-        index: 2,
-        text: "3. type 11, eliminate the agents of the computer players",
-        rule: "Complete when each agent of a computer player is dead or persuaded.",
-        target: null,
-        targetText: "no target",
-        retargetReason,
-      },
-    ]);
-  });
-
-  it("names the types 14 and 15 from the game code: destroy a vehicle and use a vehicle", () => {
-    const texts = [14, 15].map((type) => {
-      const level = buildLevel();
-      writeUint16(level, 113974, type);
-
-      return describePanels(level, null, ANIMATION).objectives[0].text;
-    });
-
-    assert.deepEqual(texts, ["1. type 14, destroy a vehicle", "1. type 15, use a vehicle"]);
-  });
-
-  it("gives the reason why the selected entity cannot be the target, or null when it can", () => {
-    const reasons = (selection) => describePanels(buildLevel(), selection, ANIMATION).objectives.map(({ retargetReason }) => retargetReason);
-
-    assert.deepEqual(reasons(PEDESTRIAN_1), [null, "the objective has no entity as its target", "the objective has no entity as its target"]);
-    assert.equal(reasons(PEDESTRIAN_0)[0], "it is the target already");
-    assert.equal(reasons(VEHICLE_1)[0], "the target of the objective is a pedestrian");
-  });
-
-  it("is empty for a level with no objective", () => {
-    assert.deepEqual(describePanels(buildEmptyLevel(), null, ANIMATION).objectives, []);
-  });
-});
-
-describe("describePanels: the level information", () => {
-  it("shows the setup of the computer players with the use of each byte in the game code, and the task records in use", () => {
-    assert.deepEqual(describePanels(buildLevel(), null, ANIMATION).levelInfo, [
-      ["Players", "5 (player 0 is the human player)"],
-      ["Agents of a computer player", "8"],
-      ["Turns between decisions", "6"],
-      ["Body modifications", "1 (level 0 to 3, for the computer agents)"],
-      ["Time bomb", "0 (no computer agent gets one)"],
-      ["Persuadertron", "1 (each computer agent gets one)"],
-      ["Targets", "3 (police, agents of the human player)"],
-      ["First weapon", "5 (uzi)"],
-      ["Task records in use", "2 of 128"],
-    ]);
-  });
-
-  it("says that the computer agents decide in each turn for 0 and 1, and that the game selects the weapon for 0", () => {
-    const one = buildLevel();
-    one[114084] = 1;
-    const rows = describePanels(buildEmptyLevel(), null, ANIMATION).levelInfo;
-
-    assert.deepEqual(rows[0], ["Players", "0 (player 0 is the human player)"]);
-    assert.deepEqual(rows[2], ["Turns between decisions", "0 (each turn)"]);
-    assert.deepEqual(describePanels(one, null, ANIMATION).levelInfo[2], ["Turns between decisions", "1 (each turn)"]);
-    assert.deepEqual(rows[6], ["Targets", "0 (no target)"]);
-    assert.deepEqual(rows[7], ["First weapon", "0 (the game selects the best weapon of the human player)"]);
-    assert.deepEqual(rows[8], ["Task records in use", "0 of 128"]);
+    assert.deepEqual(bad.map(({ id }) => id), []);
+    assert.ok(controls.length > 40);
+    assert.equal(new Set(controls.map(({ id }) => id)).size, new Set(controls.map(({ id, edit }) => `${id} ${JSON.stringify(edit)}`)).size);
   });
 });

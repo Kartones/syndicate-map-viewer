@@ -59,8 +59,16 @@ describe("checkLevel on a level with no problem", () => {
     ]);
   });
 
-  it("finds nothing", () => {
-    assert.deepEqual(report.findings, []);
+  it("finds only what the small level really has: no objective, and a script on an agent of the human player with the status 0", () => {
+    assert.deepEqual(report.findings.map(({ category, severity, ref }) => `${category} ${severity} ${ref?.index ?? "-"}`), [
+      "objective-none info -",
+      "script-ignored warning 0",
+      "script-status warning 0",
+    ]);
+    assert.equal(
+      report.findings[0].text,
+      "the level has no objective. From the game code, the 8 entries then get the status 1 and the mission succeeds at once. The loaded file has this already."
+    );
   });
 });
 
@@ -253,9 +261,9 @@ describe("checkLevel: the scripts", () => {
 });
 
 describe("checkLevel: the objectives", () => {
-  const withObjective = (link) => {
+  const withObjective = (link, type = 2) => {
     const bytes = buildLevel();
-    writeUint16(bytes, 113974, 2);
+    writeUint16(bytes, 113974, type);
     writeUint16(bytes, 113974 + 2, link);
 
     return bytes;
@@ -263,13 +271,19 @@ describe("checkLevel: the objectives", () => {
 
   it("warns about a target whose slot is not in use", () => {
     assert.deepEqual(textsOf(check(withObjective(linkTo(pedestrianAt(9)))), "objective-target"), [
-      "warning: objective 1 names pedestrian 9, a slot that is not in use",
+      "warning: objective 1 names pedestrian 9, a slot that is not in use. From the game code, this objective never completes. The loaded file has this already.",
     ]);
   });
 
   it("tells that the editor does not draw a target that a pedestrian carries", () => {
+    assert.deepEqual(textsOf(check(withObjective(linkTo(weaponAt(0)), 5)), "objective-target"), [
+      "info: objective 1 names weapon 0, which a pedestrian carries, so the editor does not draw it. The loaded file has this already.",
+    ]);
+  });
+
+  it("warns about a target of a kind that the type does not name", () => {
     assert.deepEqual(textsOf(check(withObjective(linkTo(weaponAt(0)))), "objective-target"), [
-      "info: objective 1 names weapon 0, which a pedestrian carries, so the editor does not draw it",
+      "warning: objective 1 (kill a pedestrian) names weapon 0, and its type needs a pedestrian. The loaded file has this already.",
     ]);
   });
 
@@ -349,5 +363,37 @@ describe("checkLevel: the slots of the agents", () => {
       },
     ]);
     assert.deepEqual(findingsOf(check(bytes), "player-slots"), []);
+  });
+});
+
+describe("checkLevel: the lines of the setup, the task records and the seats", () => {
+  it("has an error line for a computer player with no pedestrian of group 2 at or after its first slot", () => {
+    const bytes = buildLevel();
+
+    bytes[114082] = 2;
+
+    assert.deepEqual(findingsOf(check(bytes), "setup-no-agent").map(({ severity }) => severity), ["error"]);
+  });
+
+  it("has an error line for a task record link that an edit broke, and none when the loaded file has it", () => {
+    const bytes = buildLevel();
+
+    bytes[114090 + 15 + 5] = 255;
+    bytes[114090 + 15 + 7] = 7;
+    bytes[114090 + 15] = 9;
+
+    assert.deepEqual(findingsOf(check(bytes, buildLevel()), "tasks-new").map(({ severity }) => severity), ["error"]);
+    assert.deepEqual(findingsOf(check(bytes), "tasks-new"), []);
+    assert.deepEqual(findingsOf(check(bytes), "tasks-loaded").map(({ severity }) => severity), ["info"]);
+  });
+
+  it("has an error line for a vehicle that names a driver that does not name it back", () => {
+    const bytes = buildLevel();
+
+    placeList(bytes, 3, 3, [vehicleAt(0)], [2]);
+    bytes[vehicleAt(0) + 25] = 13;
+    writeUint16(bytes, vehicleAt(0) + 28, linkTo(pedestrianAt(1)));
+
+    assert.deepEqual(findingsOf(check(bytes, buildLevel()), "seat-chain").map(({ severity }) => severity), ["error"]);
   });
 });

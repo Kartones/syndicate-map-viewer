@@ -5,6 +5,7 @@ import {
   EFFECT_SAVE,
   EFFECT_SAVED,
   EVENT_ACTION,
+  EVENT_EDIT_ARM,
   EVENT_ENTITY_SELECT,
   EVENT_FIELD,
   EVENT_GO_TO,
@@ -12,7 +13,9 @@ import {
   EVENT_HELP_TOGGLE,
   EVENT_HOVER,
   EVENT_KIND_SHOWN,
-  EVENT_OBJECTIVE_TARGET,
+  EVENT_LEVEL_EDIT,
+  EVENT_PANEL_OPEN,
+  EVENT_PLACE_SHOW,
   EVENT_POINTER_DOWN,
   EVENT_POINTER_MOVE,
   EVENT_POINTER_UP,
@@ -66,28 +69,29 @@ export const createEditor = ({ viewer, ui, panels, tilePalette, helpPanel, repor
   let state = createEditorState(context.firstVisibleTile);
   let shown = { map: null, entities: null, display: null, viewOptions: null, selectedTile: null, overlayKey: null };
 
-  let minimapContent = { map: null, entities: null, display: null, viewLimits: null };
+  let minimapContent = { map: null, entities: null, display: null, viewLimits: null, marks: null };
 
-  // The view limits are plain data that the view builds again at each event: their text tells if they changed
-  const isSameRect = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // The view limits and the marks are plain data that the view builds again at each event: their text tells if they changed
+  const isSameData = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   // The minimap has its own record, because setScene names the new map as shown before the first show
-  const showMinimap = ({ map, entities, display, viewLimits }) => {
+  const showMinimap = ({ map, entities, display, viewLimits, marks }) => {
     const isSame =
       map === minimapContent.map &&
       entities === minimapContent.entities &&
       display === minimapContent.display &&
-      isSameRect(viewLimits, minimapContent.viewLimits);
+      isSameData(viewLimits, minimapContent.viewLimits) &&
+      isSameData(marks, minimapContent.marks);
 
     if (map !== null && !isSame) {
-      minimapContent = { map, entities, display, viewLimits };
+      minimapContent = { map, entities, display, viewLimits, marks };
       minimap.setContent(minimapContent);
     }
   };
 
   // The viewer and the palette draw again at each call, so they get only what changed
-  const showScene = ({ map, entities, display, viewOptions, viewLimits, highlights, selectedEntity, overlay, overlayKey }) => {
-    showMinimap({ map, entities, display, viewLimits });
+  const showScene = ({ map, entities, display, viewOptions, viewLimits, minimapMarks, highlights, selectedEntity, overlay, overlayKey }) => {
+    showMinimap({ map, entities, display, viewLimits, marks: minimapMarks });
 
     if (map !== null && map !== shown.map) {
       viewer.setMap(map);
@@ -202,7 +206,10 @@ export const createEditor = ({ viewer, ui, panels, tilePalette, helpPanel, repor
     setField: (field, value) => dispatch({ type: EVENT_FIELD, field, value }),
     giveWeapon: (subtype) => dispatch({ type: EVENT_WEAPON_GIVE, subtype }),
     removeWeapon: (index) => dispatch({ type: EVENT_WEAPON_REMOVE, index }),
-    setObjectiveTarget: (index) => dispatch({ type: EVENT_OBJECTIVE_TARGET, index }),
+    editLevel: (edit) => dispatch({ type: EVENT_LEVEL_EDIT, edit }),
+    armEdit: (edit) => dispatch({ type: EVENT_EDIT_ARM, edit }),
+    openPanel: (panel) => dispatch({ type: EVENT_PANEL_OPEN, panel }),
+    showPlace: (position) => dispatch({ type: EVENT_PLACE_SHOW, position }),
     selectEntity: (ref) => dispatch({ type: EVENT_ENTITY_SELECT, ref }),
     toggleHelp: () => dispatch({ type: EVENT_HELP_TOGGLE }),
     closeHelp: () => dispatch({ type: EVENT_HELP_CLOSE }),

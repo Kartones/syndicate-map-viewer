@@ -70,13 +70,15 @@
       </div>
     </aside>
     <aside id="side-panels" hidden>
-      <details id="objectives-panel" class="bar panel" open>
-        <summary id="objectives-panel-summary">Objectives</summary>
-        <div id="objectives-note" class="panel-note"></div>
-        <ul id="objectives-list"></ul>
-      </details>
-      <details id="entity-panel" class="bar panel" open>
-        <summary id="entity-panel-summary">Entity</summary>
+      <div id="panel-tabs" class="bar">
+        <button id="entity-tab" type="button" data-panel="entity">Entity</button>
+        <button id="weapons-tab" type="button" data-panel="weapons">Weapons</button>
+        <button id="script-tab" type="button" data-panel="script">Script</button>
+        <button id="objectives-tab" type="button" data-panel="objectives">Objectives</button>
+        <button id="orders-tab" type="button" data-panel="orders">Orders</button>
+        <button id="difficulty-tab" type="button" data-panel="difficulty">Difficulty</button>
+      </div>
+      <section id="entity-panel" class="bar panel" data-panel="entity">
         <div id="entity-note" class="panel-note"></div>
         <div id="entity-body">
           <div id="entity-title" class="panel-title"></div>
@@ -94,27 +96,30 @@
             <span id="health-range"></span>
           </div>
           <div id="health-note" class="panel-note"></div>
+          <div id="seat-form"></div>
         </div>
-      </details>
-      <details id="weapons-panel" class="bar panel" open>
-        <summary id="weapons-panel-summary">Weapons</summary>
+      </section>
+      <section id="weapons-panel" class="bar panel" data-panel="weapons">
         <div id="weapons-note" class="panel-note"></div>
         <ul id="weapons-list"></ul>
         <div id="weapons-give" class="panel-row">
           <select id="weapon-give-select"></select>
           <button id="weapon-give" type="button">Give</button>
         </div>
-      </details>
-      <details id="script-panel" class="bar panel" open>
-        <summary id="script-panel-summary">Script</summary>
+      </section>
+      <section id="script-panel" class="bar panel" data-panel="script">
         <div id="script-note" class="panel-note"></div>
-        <ol id="script-steps"></ol>
-      </details>
-      <details id="level-info-panel" class="bar panel">
-        <summary id="level-info-panel-summary">Level info</summary>
-        <div id="level-info-note" class="panel-note"></div>
-        <dl id="level-info-rows"></dl>
-      </details>
+        <div id="script-form"></div>
+      </section>
+      <section id="objectives-panel" class="bar panel" data-panel="objectives">
+        <div id="objectives-form"></div>
+      </section>
+      <section id="orders-panel" class="bar panel" data-panel="orders">
+        <div id="orders-form"></div>
+      </section>
+      <section id="difficulty-panel" class="bar panel" data-panel="difficulty">
+        <div id="difficulty-form"></div>
+      </section>
     </aside>
     <aside id="check-panel" class="bar" hidden>
       <div id="check-title" class="panel-title">Check report</div>

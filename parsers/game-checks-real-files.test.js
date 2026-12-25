@@ -77,4 +77,37 @@ describe("the check report of the 60 level files of the game", { skip }, () => {
     assert.deepEqual(filesWith("slots-full"), ["GAME50.DAT"]);
     assert.deepEqual(filesWith("objective-target"), ["GAME94.DAT"]);
   });
+
+  it("has these lines for the setup, the task records, the objectives, the scripts and the seats of the original files", () => {
+    const table = ["setup-no-agent", "setup-agent-slots", "tasks-new", "tasks-loaded", "task-order", "task-target", "objective-none", "objective-protect",
+      "objective-target", "objective-order", "objective-handler", "script-new", "script-loaded", "script-mission", "script-ignored", "script-step",
+      "script-status", "seat-chain", "seat-place", "seat-state"].map((category) => `${category}: ${totalOf(category)} lines in ${filesWith(category).length} files`);
+
+    assert.deepEqual(table, [
+      "setup-no-agent: 2 lines in 1 files",
+      "setup-agent-slots: 5 lines in 2 files",
+      "tasks-new: 0 lines in 0 files",
+      "tasks-loaded: 1 lines in 1 files",
+      "task-order: 2 lines in 2 files",
+      "task-target: 0 lines in 0 files",
+      "objective-none: 4 lines in 4 files",
+      "objective-protect: 1 lines in 1 files",
+      "objective-target: 1 lines in 1 files",
+      "objective-order: 0 lines in 0 files",
+      "objective-handler: 0 lines in 0 files",
+      "script-new: 0 lines in 0 files",
+      "script-loaded: 37 lines in 37 files",
+      "script-mission: 10 lines in 9 files",
+      "script-ignored: 4 lines in 1 files",
+      "script-step: 0 lines in 0 files",
+      "script-status: 0 lines in 0 files",
+      "seat-chain: 0 lines in 0 files",
+      "seat-place: 0 lines in 0 files",
+      "seat-state: 0 lines in 0 files",
+    ]);
+    assert.deepEqual(
+      [filesWith("setup-no-agent"), filesWith("setup-agent-slots"), filesWith("tasks-loaded"), filesWith("objective-target"), filesWith("objective-protect"), filesWith("script-ignored")],
+      [["GAME21.DAT"], ["GAME05.DAT", "GAME11.DAT"], ["GAME18.DAT"], ["GAME94.DAT"], ["GAME95.DAT"], ["GAME15.DAT"]]
+    );
+  });
 });

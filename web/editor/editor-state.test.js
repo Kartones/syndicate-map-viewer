@@ -317,7 +317,7 @@ describe("entity gestures", () => {
     writeUint16(level, vehicleAt(0) + 28, 2);
     const state = run(start(buildScene(level)), [useTool("entities"), press(ON_VEHICLE), move([191, 62]), RELEASE]).state;
 
-    assert.equal(state.notice, "Cannot move it there: it carries pedestrian 0");
+    assert.equal(state.notice, "Cannot move it there: it carries pedestrian 0, and their seat links are broken");
     assert.deepEqual(positionOf(state, VEHICLE), [384, 384, 128]);
     assert.equal(canUndo(state.history), false);
     assert.equal(isDirty(state.history), false);

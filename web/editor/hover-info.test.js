@@ -89,12 +89,12 @@ describe("formatHoverInfo for a step of a script", () => {
     );
   });
 
-  it("says that a step of a different type cannot move", () => {
+  it("says that a step with a zone can move too", () => {
     const hit = marker({ index: 57, type: 8, link: 0, x: 103, z: 62, level: 2 });
 
     assert.equal(
       formatHoverInfo(hit, TILE_TYPES),
-      "Script of pedestrian 8, step 2 | entry 57 | type 8, wait until an agent is in the zone of 5 x 7 tiles from this point | x 103, z 62, level 2 | cannot move"
+      "Script of pedestrian 8, step 2 | entry 57 | type 8, wait until an agent is in the zone of 5 x 7 tiles from this point | x 103, z 62, level 2 | drag to move it"
     );
   });
 });

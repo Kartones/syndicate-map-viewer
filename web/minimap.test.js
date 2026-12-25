@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { Map as TileMap } from "../entities/map.js";
-import { averageTileColors, buildMinimapImage, listEntityDots, toMapPosition, viewportOutline } from "./minimap.js";
+import { averageTileColors, buildMinimapImage, listEntityDots, listMinimapMarks, toMapPosition, viewportOutline } from "./minimap.js";
 
 const ATLAS_WIDTH = 1024;
 const ATLAS_HEIGHT = 768;
@@ -57,6 +57,17 @@ describe("listEntityDots", () => {
     const entities = [{ kind: "pedestrian", tileI: 640, tileJ: 256, tileK: 128 }, { kind: "vehicle", tileI: 255, tileJ: 2816, tileK: 0 }];
 
     assert.deepEqual(listEntityDots(entities), [{ x: 2, z: 1, kind: "pedestrian" }, { x: 0, z: 11, kind: "vehicle" }]);
+  });
+});
+
+describe("listMinimapMarks", () => {
+  it("gives the column and the row of each mark and keeps its colour", () => {
+    const marks = [
+      { ref: { kind: "pedestrian", index: 8 }, player: 1, color: [1, 0.5, 0], position: { tileI: 767, tileJ: 5120, tileK: 256 } },
+      { ref: { kind: "pedestrian", index: 16 }, player: 2, color: [0, 1, 0], position: { tileI: 768, tileJ: 255, tileK: 0 } },
+    ];
+
+    assert.deepEqual(listMinimapMarks(marks), [{ x: 2, z: 20, color: [1, 0.5, 0] }, { x: 3, z: 0, color: [0, 1, 0] }]);
   });
 });
 

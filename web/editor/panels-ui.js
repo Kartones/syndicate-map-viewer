@@ -1,23 +1,14 @@
 import { FIELD_DIRECTION, FIELD_HEALTH } from "../../parsers/game-fields.js";
-import {
-  NO_SELECTION_REASON,
-  SELECT_TARGET_HINT,
-  giveWeaponHint,
-  removeWeaponHint,
-  retargetHint,
-} from "../hints.js";
+import { NO_SELECTION_REASON, giveWeaponHint, removeWeaponHint } from "../hints.js";
 import { setHint } from "../hints-ui.js";
+import { createFormPanel } from "./panel-form-ui.js";
 
 const SELECTED_CLASS = "selected";
-const CURRENT_CLASS = "current";
-const CURRENT_SUFFIX = " (current)";
 const NO_ENTITY_NOTE = "Select an entity with the Entities tool.";
 const NO_PEDESTRIAN_NOTE = "Select a pedestrian to see its weapons.";
 const NO_WEAPON_NOTE = "This pedestrian carries no weapon.";
-const NO_SCRIPT_NOTE = "Select a pedestrian that has a script.";
-const NO_OBJECTIVE_NOTE = "This level has no objective.";
-const RULE_CLASS = "objective-rule";
-const LEVEL_INFO_NOTE = "The setup of the computer players, at offset 114082 of the level file. The editor does not change it.";
+const NO_SCRIPT_NOTE = "Select a pedestrian to see its script or to make one.";
+const FORM_NAMES = Object.freeze(["seat", "script", "objectives", "orders", "difficulty"]);
 const NO_TEXT = "";
 
 const find = (id) => document.querySelector(`#${id}`);
@@ -41,11 +32,8 @@ const weaponsGive = find("weapons-give");
 const giveSelect = find("weapon-give-select");
 const giveButton = find("weapon-give");
 const scriptNote = find("script-note");
-const scriptSteps = find("script-steps");
-const objectivesNote = find("objectives-note");
-const objectivesList = find("objectives-list");
-const levelInfoNote = find("level-info-note");
-const levelInfoRows = find("level-info-rows");
+const tabs = [...document.querySelectorAll("#panel-tabs button")];
+const tabPanels = [...document.querySelectorAll("#side-panels .panel")];
 
 const createRowElements = (rows) => rows.flatMap(([label, value]) => [createElement("dt", label), createElement("dd", value)]);
 
@@ -98,11 +86,16 @@ const createSection = (render) => {
 };
 
 /*
-  The panels of the page: the fields of the selected entity, its weapons, its script, the objectives of the level
-  and the level information, from the data of panels.js. Each callback gives an edit to the editor:
-  onField(field, value), onGiveWeapon(subtype), onRemoveWeapon(index), onRetarget(objectiveIndex), onSelectEntity(ref).
+  The panels of the page, from the data of panels.js. A row of tabs selects the panel that shows. The fields and
+  the weapons of the selected entity have their own code here. The other panels are plain data that
+  panel-form-ui.js writes. Each callback gives an edit to the editor: onField(field, value), onGiveWeapon(subtype),
+  onRemoveWeapon(index), onEdit(edit), onArm(edit), onSelectEntity(ref), onShowPlace(position), onPanel(panel).
 */
-export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarget, onSelectEntity }) => {
+export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onEdit, onArm, onSelectEntity, onShowPlace, onPanel }) => {
+  const forms = Object.fromEntries(
+    FORM_NAMES.map((name) => [name, createFormPanel(find(`${name}-form`), { onEdit, onArm, onSelectEntity, onShowPlace })])
+  );
+
   const createTurnButton = ({ value, label, hint }, direction) => {
     const button = createButton(label, hint, true, () => onField(FIELD_DIRECTION, value));
 
@@ -186,44 +179,12 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarg
     setHint(giveButton, giveWeaponHint(giveReason, weapons?.items.length ?? 0));
   });
 
-  const createStepItem = ({ text, isCurrent }) => {
-    const item = createElement("li", isCurrent ? `${text}${CURRENT_SUFFIX}` : text);
-
-    item.classList.toggle(CURRENT_CLASS, isCurrent);
-
-    return item;
+  const showOpenPanel = (openPanel) => {
+    tabs.forEach((tab) => tab.classList.toggle(SELECTED_CLASS, tab.dataset.panel === openPanel));
+    tabPanels.forEach((panel) => { panel.hidden = panel.dataset.panel !== openPanel; });
   };
 
-  const scriptSection = createSection((script) => {
-    const lines = script === null ? [NO_SCRIPT_NOTE] : script.lines;
-
-    scriptNote.replaceChildren(...lines.map((line) => createElement("div", line)));
-    scriptSteps.replaceChildren(...(script?.steps ?? []).map(createStepItem));
-  });
-
-  const createTarget = ({ target, targetText }) =>
-    target === null
-      ? createElement("span", targetText)
-      : createButton(targetText, SELECT_TARGET_HINT, true, () => onSelectEntity(target));
-
-  const createObjectiveItem = (objective) => {
-    const { index, text, rule, target, retargetReason } = objective;
-    const retarget = createButton("Set target", retargetHint(retargetReason), retargetReason === null, () => onRetarget(index));
-    const ruleLine = createElement("div", rule);
-
-    ruleLine.className = RULE_CLASS;
-
-    return createItem(`${text}: `, createTarget(objective), ...(target === null ? [] : [retarget]), ruleLine);
-  };
-
-  const objectivesSection = createSection((objectives) => {
-    objectivesNote.textContent = objectives.length === 0 ? NO_OBJECTIVE_NOTE : NO_TEXT;
-    objectivesList.replaceChildren(...objectives.map(createObjectiveItem));
-  });
-
-  const levelInfoSection = createSection((rows) => levelInfoRows.replaceChildren(...createRowElements(rows)));
-
-  levelInfoNote.textContent = LEVEL_INFO_NOTE;
+  tabs.forEach((tab) => tab.addEventListener("click", () => onPanel(tab.dataset.panel)));
 
   // A refused value stays in the field after the edit, so the field takes the value of the level again
   const followField = (input, field) =>
@@ -245,11 +206,11 @@ export const createPanelsUi = ({ onField, onGiveWeapon, onRemoveWeapon, onRetarg
       return;
     }
 
+    showOpenPanel(panels.openPanel);
     entitySection.set(panels.entity);
     weaponsSection.set(panels.weapons);
-    scriptSection.set(panels.script);
-    objectivesSection.set(panels.objectives);
-    levelInfoSection.set(panels.levelInfo);
+    scriptNote.textContent = panels.forms.script === null ? NO_SCRIPT_NOTE : NO_TEXT;
+    FORM_NAMES.forEach((name) => forms[name].set(panels.forms[name]));
   };
 
   return { setPanels };

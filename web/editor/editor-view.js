@@ -8,6 +8,7 @@ import {
   OPTION_VIEW_LIMITS,
   buildSession,
   currentState,
+  describeShownPanelOverlay,
   listCurrentEntities,
   listDrawnScripts,
   reportOf,
@@ -18,6 +19,7 @@ import { canRedo, canUndo, isDirty } from "./history.js";
 import { formatEntityInfo, formatHoverInfo, formatTileLabel } from "./hover-info.js";
 import { describeOverlay } from "./level-overlay.js";
 import { describeReport } from "./level-report.js";
+import { listMinimapMarks, mergeOverlays } from "./panel-overlays.js";
 import { describePanels } from "./panels.js";
 import { HIT_ENTITY, HIT_TILE } from "./picking.js";
 import { findTool } from "./tools.js";
@@ -49,6 +51,7 @@ const EMPTY_SCENE_VIEW = Object.freeze({
   panels: null,
   overlay: NO_OVERLAY,
   viewLimits: null,
+  minimapMarks: NO_ENTITIES,
   report: null,
 });
 
@@ -85,18 +88,37 @@ const describeSelection = (entity, level, map) => {
   };
 };
 
+// The panels are built one time for a level, a selection, a map and an open panel: a move of the pointer changes none
+let shownPanels = { key: [], panels: null };
+
+const describePanelsOnce = (key, describe) => {
+  if (key.length !== shownPanels.key.length || key.some((part, position) => part !== shownPanels.key[position])) {
+    shownPanels = { key, panels: describe() };
+  }
+
+  return shownPanels.panels;
+};
+
 // A map with no level has no panel, no overlay and no view limits
-const describeLevel = (state, { map, level }) => {
+const describeLevel = (state, { map, level }, context, tileTypes) => {
   if (level === null) {
-    return { panels: null, overlay: NO_OVERLAY, viewLimits: null };
+    return { panels: null, overlay: NO_OVERLAY, viewLimits: null, minimapMarks: NO_ENTITIES };
   }
 
   const viewLimits = state.viewOptions[OPTION_VIEW_LIMITS] ? toTileRect(readViewLimits(level)) : null;
+  const { selection, openPanel, scene } = state;
+  const key = [level, map, scene, openPanel, selection?.kind, selection?.index];
 
   return {
-    panels: describePanels(level, state.selection, state.scene.animation, map),
-    overlay: describeOverlay(level, listDrawnScripts(state), state.selection, showsPosition(state), viewLimits),
+    panels: describePanelsOnce(key, () =>
+      describePanels(level, selection, scene.animation, map, { openPanel, tileTypes, loaded: scene.level })
+    ),
+    overlay: mergeOverlays([
+      describeOverlay(level, listDrawnScripts(state), selection, showsPosition(state), viewLimits),
+      describeShownPanelOverlay(state, context),
+    ]),
     viewLimits,
+    minimapMarks: listMinimapMarks(level, openPanel),
   };
 };
 
@@ -112,7 +134,7 @@ const describeScene = (state, context, tileTypes) => {
     levelSlice: formatLevelSlice(state.display.maxLevel, state.scene.map),
     ...describeHover(state, session, current, tileTypes),
     ...describeSelection(session.selectedEntity, level, map),
-    ...describeLevel(state, current),
+    ...describeLevel(state, current, context, tileTypes),
     report: state.isReportOpen ? describeReport(reportOf(state, context)) : null,
   };
 };
@@ -132,6 +154,7 @@ const describeScene = (state, context, tileTypes) => {
     panels                   what the panels show (see panels.js), or null with no level
     overlay                  the lines and the markers of the scripts and the objectives (see level-overlay.js)
     viewLimits               the rectangle of the view limits for the minimap (see view-limits.js), or null
+    minimapMarks             the pedestrians to mark on the minimap (see panel-overlays.js)
     viewOptions              { walkable, animate, limits, hidden }: what the viewer and the editor add to the picture
     report                   what the check report shows (see level-report.js), or null while it is closed
 */

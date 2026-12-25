@@ -1,7 +1,7 @@
 import { tileTypeName } from "../../parsers/col-parser.js";
 import { describeGroup, describeSubtype } from "../../parsers/game-names.js";
-import { STEP_WALK, stepTypeName } from "../../parsers/game-scripts.js";
-import { HIT_ENTITY, HIT_STEP } from "./picking.js";
+import { hasPosition, stepTypeName } from "../../parsers/game-scripts.js";
+import { HIT_ENTITY, HIT_MARKER, HIT_STEP } from "./picking.js";
 
 const SEPARATOR = " | ";
 const NOTHING = "";
@@ -30,7 +30,7 @@ export const formatEntityInfo = ({ kind, index, tileI, tileJ, tileK, currentFram
   ].join(SEPARATOR);
 
 /*
-  The text for the marker of a step of a script (see level-overlay.js). Only a step of type 1 can move.
+  The text for the marker of a step of a script (see level-overlay.js). A step with a position can move.
 */
 export const formatStepInfo = ({ owner, order, step }) =>
   [
@@ -38,10 +38,13 @@ export const formatStepInfo = ({ owner, order, step }) =>
     `entry ${step.index}`,
     `type ${step.type}, ${stepTypeName(step)}`,
     `x ${step.x}, z ${step.z}, level ${step.level}`,
-    step.type === STEP_WALK ? "drag to move it" : "cannot move",
+    hasPosition(step) ? "drag to move it" : "cannot move",
   ].join(SEPARATOR);
 
+const MARKER_INFO = "Marker of the open panel | drag to move it";
+
 const HIT_FORMATTERS = Object.freeze({
+  [HIT_MARKER]: () => MARKER_INFO,
   [HIT_ENTITY]: (hit, tileTypes, lock, hiddenReason) => formatEntityInfo(hit.entity, lock, hiddenReason),
   [HIT_STEP]: (hit) => formatStepInfo(hit.marker),
 });

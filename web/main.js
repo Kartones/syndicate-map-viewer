@@ -175,8 +175,11 @@ const createEditorParts = (tiles, tileTypes) => {
     onField: (field, value) => app.editor.setField(field, value),
     onGiveWeapon: (subtype) => app.editor.giveWeapon(subtype),
     onRemoveWeapon: (index) => app.editor.removeWeapon(index),
-    onRetarget: (index) => app.editor.setObjectiveTarget(index),
+    onEdit: (edit) => app.editor.editLevel(edit),
+    onArm: (edit) => app.editor.armEdit(edit),
     onSelectEntity: (ref) => app.editor.selectEntity(ref),
+    onShowPlace: (position) => app.editor.showPlace(position),
+    onPanel: (panel) => app.editor.openPanel(panel),
   });
 
   const showView = (view, viewport) => {

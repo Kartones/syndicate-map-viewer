@@ -67,7 +67,7 @@ Limits of the fields of an entity:
 
 These limits belong to this project, not to the game.
 
-- The editor changes tiles, and it moves, deletes and clones entities. It sets the direction and the health, gives and removes weapons, moves a walk step of a script and sets the target of an objective. It adds an entity only as a clone of an entity of the level. A clone has no weapon, no vehicle and no script. The editor does not add or remove a step of a script or an objective.
+- The editor changes tiles, and it moves, deletes and clones entities. It sets the direction and the health, gives and removes weapons, moves a walk step of a script and sets the target of an objective. It adds an entity only as a clone of an entity of the level. A clone has no weapon, no vehicle and no script. It adds, removes and changes the steps of a script, the objectives, the orders of the computer players and the setup bytes. It puts a pedestrian in a vehicle and takes it out.
 - A turn changes the picture of a pedestrian, a vehicle and an object. The editor refuses a turn of a weapon, a traffic light, an object with one picture, an object of the subtypes 11, 17 and 28, and a vehicle of a train.
 - The editor draws an entity that the game hides (in a tile 4, or with the "not drawn" flag) with a blue tint, or hides it with the Hidden in the game option.
 - The editor refuses to move or turn one vehicle of a train.
@@ -77,7 +77,10 @@ These limits belong to this project, not to the game.
 - The highlights of the Fill tool and the Block tool draw over the buildings in front of them.
 - No edited file was tested in the game.
 - The editor refuses to delete an entity that a link field, a scenario entry or an objective names, and an entity that names a different entity. In `GAME01.DAT`, 31 of the 38 drawn entities can be deleted and all 38 can be moved.
-- The editor refuses to move a pedestrian that is inside a vehicle and a vehicle that carries a pedestrian. It also refuses to move an entity whose list has broken links or that a second list names.
+- The editor refuses to move a pedestrian that is inside a vehicle. A vehicle moves with the pedestrians inside it. The editor also refuses to move an entity whose list has broken links or that a second list names.
+- The editor does not put a pedestrian of the slots 0 to 7 in a vehicle, and it does not put a pedestrian in a train, in a wreck or in a vehicle that burns. The game files have no pedestrian in a train car.
+- A new script starts with the field at offset 88 equal to 0, like 15 of the 66 pedestrians with the status 1 in the game files. The other 51 hold 1 there, and it is not known which value the game needs.
+- The editor cannot delete the script of a dead pedestrian.
 - The editor refuses a clone of a pedestrian inside a vehicle, of a vehicle that carries a pedestrian and of a carried weapon. It also refuses a clone when the array of the kind has no free slot. Only `GAME50.DAT` has no free pedestrian slot.
 - A clone keeps each byte of its source that the editor does not understand, such as the health and the group. The effect in the game of one more pedestrian of a group is not known.
 - A moved entity must stay inside the map, and it cannot go to a tile of the border columns 0 and 127 or the border rows 0 and 95. 16 pedestrians of 5 game files are on the border.
@@ -93,7 +96,9 @@ These limits belong to this project, not to the game.
 - The viewer uses `HSPR-0.DAT` only. The game also has `HSPR-1.DAT`, which the viewer does not load.
 - The editor selects the palette of a level when the user selects the level: the palette number is the level number modulo 5, plus 1, and `HPAL01.DAT` for the levels 90 to 99. For level 50 the palette stays, like in the game. The user can select a different palette, and no file saves the choice.
 - The check report warns when a pedestrian slot from 0 to 7 holds no agent, and it lists an agent in a slot above 63. A clone of a pedestrian never goes to the slots 0 to 7, unless its source is in one of them.
-- The editor shows the setup of the computer players and the view limits, and it does not change them. It does not show the task records.
+- The editor changes the setup of the computer players and the task records. It shows the view limits and does not change them.
+- Orders: a level holds 127 task records in lists and one default order (from the code of the game).
+- A wait step of a script takes a count from 1 to 500 (from the code of the game). The scenario array has 2047 entries for steps, and each game file has 1875 or more free entries.
 - The Walkable overlay uses the floor function of the game. It fits 7664 of the 7804 pedestrians that walk on the map (98%). The editor leaves out two special cases of the step rule of the game.
 - The minimap and the Go to field use the ground plane of level 0. The ground of most maps is level 1, so the place is half a column off.
 - The zoom has 7 fixed steps: 12.5%, 25%, 50%, 100%, 200%, 400% and 800%.

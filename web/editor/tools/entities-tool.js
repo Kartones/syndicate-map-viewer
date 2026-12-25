@@ -1,13 +1,14 @@
-import { stepPosition } from "../../../parsers/game-scripts.js";
+import { hasPosition, stepPosition } from "../../../parsers/game-scripts.js";
 import { toEntityOffset } from "../../projection.js";
-import { offsetPosition, planMove, planWalkPoint } from "../entity-tools.js";
+import { offsetPosition, planMove } from "../entity-tools.js";
 import { pickStepMarker } from "../level-overlay.js";
-import { HIT_ENTITY, HIT_STEP, pickEntity } from "../picking.js";
+import { HIT_ENTITY, HIT_MARKER, HIT_STEP, pickEntity } from "../picking.js";
 import { defineTool } from "./tool.js";
 
 const NO_TEXT = "";
 const TOOL_ID = "entities";
-const UNITS_PER_HALF_TILE_SHIFT = 7;
+const EDIT_STEP_POSITION = "script-step-position";
+const REASON_NO_POSITION = "only a step with a position can move";
 
 const pickEntityAt = ({ visibleEntities, scene, point }) =>
   pickEntity(visibleEntities, scene.composedFrames, scene.map, point)?.entity ?? null;
@@ -15,7 +16,14 @@ const pickEntityAt = ({ visibleEntities, scene, point }) =>
 // The markers of the scripts are drawn over the entities, so a marker wins
 const pickMarkerAt = ({ stepMarkers, scene, point }) => pickStepMarker(stepMarkers, scene.map, point);
 
+// A marker of a panel that carries an edit, for example the position of an order. It is drawn after the scripts.
+const pickEditMarkerAt = ({ editMarkers, scene, point }) => pickStepMarker(editMarkers, scene.map, point);
+
 const pickHit = (session) => {
+  if (pickEditMarkerAt(session) !== null) {
+    return { kind: HIT_MARKER };
+  }
+
   const marker = pickMarkerAt(session);
 
   if (marker !== null) {
@@ -35,12 +43,14 @@ const startGesture = (session, target) => ({
   ...target,
 });
 
-const toHalfTile = ({ tileI, tileJ }) => ({ x: tileI >> UNITS_PER_HALF_TILE_SHIFT, z: tileJ >> UNITS_PER_HALF_TILE_SHIFT });
+// The edit of the Script panel that puts a step at a position in entity units (see script-edits.js)
+const planStepPosition = (session, level, step, position) =>
+  hasPosition(step) ? session.planEdit(level, { type: EDIT_STEP_POSITION, index: step.index, position }) : { level, reason: REASON_NO_POSITION };
 
 // A press on the marker of a step starts a drag of that step. It keeps the selection, which shows the script.
 const pressMarker = (session, marker) => {
   const { step } = marker;
-  const { reason } = planWalkPoint(session.present.level, session.scene.map, step.index, { x: step.x, z: step.z });
+  const { reason } = planStepPosition(session, session.present.level, step, stepPosition(step));
 
   return reason === null ? { notice: NO_TEXT, gesture: startGesture(session, { marker }) } : { notice: `Cannot move step ${step.index}: ${reason}` };
 };
@@ -53,10 +63,17 @@ const pressEntity = (session) => {
   return entity === null ? selection : { ...selection, gesture: startGesture(session, { entity }) };
 };
 
-const press = (session) => {
+const pressStepOrEntity = (session) => {
   const marker = pickMarkerAt(session);
 
   return marker === null ? pressEntity(session) : pressMarker(session, marker);
+};
+
+// A press on a marker of a panel starts a drag of that marker. It keeps the selection.
+const press = (session) => {
+  const editMarker = pickEditMarkerAt(session);
+
+  return editMarker === null ? pressStepOrEntity(session) : { notice: NO_TEXT, gesture: startGesture(session, { editMarker }) };
 };
 
 const dragOffset = ({ gesture, point }) =>
@@ -82,18 +99,27 @@ const dragEntity = (session) => {
 
 // The step moves from its position at the start of the drag to the half tile under the pointer, on its level
 const dragMarker = (session) => {
-  const { gesture, scene } = session;
+  const { gesture } = session;
   const { step } = gesture.marker;
-  const halfTile = toHalfTile(offsetPosition(stepPosition(step), dragOffset(session)));
 
-  return applyPlan(gesture, planWalkPoint(gesture.source.level, scene.map, step.index, halfTile));
+  return applyPlan(gesture, planStepPosition(session, gesture.source.level, step, offsetPosition(stepPosition(step), dragOffset(session))));
 };
 
-const drag = (session) => (session.gesture.marker === undefined ? dragEntity(session) : dragMarker(session));
+// The marker moves from its position at the start of the drag, and its edit gets the new position
+const dragEditMarker = (session) => {
+  const { gesture } = session;
+  const { position, edit } = gesture.editMarker;
+
+  return applyPlan(gesture, session.planEdit(gesture.source.level, { ...edit, position: offsetPosition(position, dragOffset(session)) }));
+};
+
+const dragStepOrEntity = (session) => (session.gesture.marker === undefined ? dragEntity(session) : dragMarker(session));
+
+const drag = (session) => (session.gesture.editMarker === undefined ? dragStepOrEntity(session) : dragEditMarker(session));
 
 /*
   Selects an entity of the level and moves it with a drag. A drag of the marker of a walk step of a script moves
-  that step. It does not act on tiles.
+  that step, and a drag of a marker of a panel sends the edit of that marker. It does not act on tiles.
 */
 export const entitiesTool = defineTool({
   id: TOOL_ID,

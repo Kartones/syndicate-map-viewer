@@ -123,7 +123,7 @@ For an editor this means that the first 64 pedestrian slots are special. Each pe
 
 Class X: when a level starts, the game does this for each computer agent:
 
-- It deletes each weapon that the agent has in the file. 107 of the 924 computer agents of the 60 files have such a weapon, and it has no effect. In `GAME05.DAT` and `GAME11.DAT`, two players find the same first slot.
+- It deletes each weapon that the agent has in the file. 107 of the 924 computer agents of the 60 files have such a weapon, and it has no effect. In `GAME11.DAT` the players 1 and 2 find the same first slot, 16. In `GAME05.DAT` the first slots are 14 and 16, and the two players share the slots 16 to 21.
 - It sets the health to 16 and the status to 0.
 - It sets the body modifications from the byte at offset 114085: none for 0, and each of the six parts at version 1, 2 or 3 for the values 1, 2 and 3.
 - It gives the first weapon from the byte at offset 114089, with a start ammunition from a table in the program: persuadertron 50, pistol 12, gauss gun 2, shotgun 11, uzi 49, minigun 499, laser 4, flamer 999, long range 29, time bomb 199.
@@ -186,6 +186,8 @@ Kind 1 is special: the game sends the second kind as a command through the same 
 
 Two examples from the files. The list "wait 10, then group mode 0" makes the agents wait together and then act alone. In `GAME08.DAT`, one list is "get in the vehicle, drive to a position, leave the vehicle, use the time bomb, attack the human player".
 
+A free record is all zero with the flag 64 in 46 files, and all zero with no flag in the other 14 files. In `GAME18.DAT`, record 0 names record 1 as its next record. The records 1 to 127 of the 60 files hold 234 orders in 114 lists, and each link agrees in both directions.
+
 For an editor, these fields are safe to change: the next and the previous index (keep both directions correct), the player, the kind, the second kind and the three numbers. The count must be 0, and the flags must be 0 or 64. Record 0 must hold only the default order.
 
 ## The script steps
@@ -213,7 +215,7 @@ More facts of class A:
 - The count of each type is: type 1, 1140. Type 8, 300. Type 2, 268. Type 9, 261. Type 5, 79. Type 3, 51. Type 11, 19. Type 7, 17. Type 10, 15. Type 6, 12. Type 4, 4.
 - A step of type 5 holds a count in its link field. The values are 10, 50, 100, 150, 300, 500, 2000 and 4000.
 - Six entries with the type byte 16 are not steps. In six files, the entries 896 and 897 hold an old copy of the wind block.
-- 750 entries in 233 chains are not in the script of a pedestrian. 143 of these chains look like a chain in use of the same file. A guess is that they are old copies, or the scripts of pedestrians that the level designers deleted.
+- 750 entries in 233 chains are not in the script of a pedestrian. With the six entries of the type byte 16, this is 756 entries in 239 chains. 143 of these chains look like a chain in use of the same file. A guess is that they are old copies, or the scripts of pedestrians that the level designers deleted.
 - A vehicle has no script. Class B: FreeSynd moves a vehicle with the script of its driver.
 - The steps of the types 2, 7 and 9 often hold old position bytes that the code does not read.
 - An entry that is not in use holds a filler byte at offset 5 in 20 of the 60 files. The byte is 0 in the other 40 files.
@@ -316,7 +318,7 @@ Class X: one function runs in each game turn. F is the first pedestrian slot of 
 Three consequences for an editor:
 
 - An objective with a type that has no handler (4, 6 to 9, 12, 13) never completes. The mission can then end only through a script step of type 11.
-- A level with an objective of type 3 needs a script with a step of type 11. Each of the 5 files with type 3 has one.
+- A level with an objective of type 3 needs a script with a step of type 11. Four of the 5 files with type 3 have one in the script of a pedestrian. In `GAME95.DAT` the two steps of type 11 are in no script.
 - Type 16 must be the last objective. It is the last one in each file.
 
 Class A: in `GAME94.DAT` an objective of type 2 names a slot that is not in use. By the code, this objective never completes.
@@ -337,7 +339,8 @@ So an editor does not need to write a correct wind block or a correct vehicle he
 
 Class X for the rule, class A for the counts: the 60 files have 112 drivers and 20 passengers, and each one follows the rule.
 
-- A driver has byte 10 = 5, the field at offset 36 names the vehicle, and the vehicle field at offset 28 names the driver. The driver has the position of the vehicle, and byte 85 of the driver is equal to byte 40 of the vehicle.
+- A driver has byte 10 = 5, the field at offset 36 names the vehicle, and the vehicle field at offset 28 names the driver. The driver has the x and the y of the vehicle, and its altitude in 110 of the 112 cases. Byte 85 of the driver is equal to byte 40 of the vehicle. The status of a driver is 3 in 102 cases.
+- Each of the 112 drivers and each of the 20 passengers has a script. The 20 passengers are in 3 large armored vehicles. No train car holds a pedestrian.
 - A passenger has the status 8 and byte 10 = 13. The field at offset 36 names the previous pedestrian of the chain, and the field at offset 34 of that pedestrian names the passenger. The fields at offsets 52 and 54 hold the x and the y of the vehicle.
 
 ## Limits from the code

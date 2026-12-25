@@ -13,11 +13,17 @@ import { VEHICLE_ORIENTATIONS } from "../parsers/game-vehicles.js";
 import { MAX_CARRIED_WEAPONS, MOST_WEAPONS_IN_FILES } from "../parsers/game-weapons.js";
 import { ENTITY_NUDGE_STEP, ZOOM_LEVELS } from "./constants.js";
 import { MAX_UNDO_STEPS } from "./editor/history.js";
+import { listDifficultyHintTexts } from "./hints/difficulty.js";
+import { listObjectivesHintTexts } from "./hints/objectives.js";
+import { ORDERS_HELP_LINES, listOrdersHintTexts } from "./hints/orders.js";
+import { listScriptHintTexts } from "./hints/script.js";
+import { listSeatHintTexts } from "./hints/seat.js";
 import { formatZoom } from "./view-state.js";
 
 /*
-  Each hint text of the page, in one place. A hint says what a control does, its key and its main limit.
-  The texts use short sentences in plain English.
+  The hint texts of the page. A hint says what a control does, its key and its main limit. The texts use short
+  sentences in plain English. The hints of the controls of the Script, Objectives, Orders and Difficulty panels
+  and of the seats of a vehicle are in the modules of web/hints/, and listHintTexts gives each text of all of them.
 */
 
 const hint = (text, label = null) => Object.freeze({ hint: text, label });
@@ -95,8 +101,8 @@ export const CONTROL_HINTS = Object.freeze({
     "The map from above. Click or drag to show that place. The white shape is the part of the ground that the window shows. Each dot is an entity. The green rectangle is the view limits of the level, with the View limits option.",
     "Minimap"
   ),
-  "entity-panel-summary": hint(
-    "Show or hide the fields of the selected entity. A name with FreeSynd comes from that source. The group name agent and the flags of the bytes 10 and 11 come from the game code. The editor does not change the flags. The state of a vehicle and the names of the weapons come from the game code."
+  "entity-tab": hint(
+    "Show the fields of the selected entity. A name with FreeSynd comes from that source. The group name agent and the flags of the bytes 10 and 11 come from the game code. The editor does not change the flags. The state of a vehicle and the names of the weapons come from the game code. For a pedestrian or a vehicle the panel also shows who is in the vehicle."
   ),
   "direction-value": hint(
     `Set the direction of the selected entity. A pedestrian takes 0 to ${MAX_ORIENTATION} for a full turn. From the game code, a vehicle takes ${VEHICLE_ORIENTATION_LIST}, and an object has two pictures. The editor writes the animation and the frame of the new direction. A weapon, a traffic light and a vehicle of a train do not turn. ${UNVERIFIED}`
@@ -104,20 +110,23 @@ export const CONTROL_HINTS = Object.freeze({
   "health-value": hint(
     `Set the health of the selected entity, or the ammunition of a weapon. The editor accepts only the range that the game files use for the kind. From the game code, the game sets the health of a vehicle from its subtype, so that field is read-only. ${UNVERIFIED}`
   ),
-  "weapons-panel-summary": hint(
-    "Show or hide the weapons that the selected pedestrian carries. The names, the range and the full ammunition come from the table of the game program. A range of 256 is one tile."
+  "weapons-tab": hint(
+    "Show the weapons that the selected pedestrian carries. The names, the range and the full ammunition come from the table of the game program. A range of 256 is one tile."
   ),
   "weapon-give-select": hint(
     "Select the weapon to give. The list holds the weapon subtypes that a pedestrian of this level carries. The names come from the table of the game program."
   ),
-  "script-panel-summary": hint(
-    "Show or hide the script of the selected pedestrian. The names of the step types come from the game code. A script repeats from its first step."
+  "script-tab": hint(
+    "Show the script of the selected pedestrian. You can add, change and remove its steps. The names of the step types come from the game code. A script repeats from its first step."
   ),
-  "objectives-panel-summary": hint(
-    "Show or hide the objectives of the level. The name of each type and the rule that completes it come from the game code."
+  "objectives-tab": hint(
+    "Show the objectives of the level. You can add, change, move and remove them. The name of each type and the rule that completes it come from the game code."
   ),
-  "level-info-panel-summary": hint(
-    `Show or hide the setup of the computer players of the level. The use of each byte comes from the game code. The agents of player p start at the pedestrian slot ${PEDESTRIAN_SLOTS_PER_PLAYER}p. The editor does not change these bytes.`
+  "orders-tab": hint(
+    "Show the orders of the computer players, which the level file holds as 128 task records. The meaning of each order comes from the game code. The map shows a marker for each order with a position."
+  ),
+  "difficulty-tab": hint(
+    `Show the setup of the computer players of the level. The use of each byte comes from the game code. The agents of player p start at the pedestrian slot ${PEDESTRIAN_SLOTS_PER_PLAYER}p. The map and the minimap mark the pedestrians that become computer agents.`
   ),
   "tile-palette-canvas": hint(
     `Click a tile to select it for Paint and Stack. The game has ${NUM_TILES} tiles and no free number for a new tile. The type name comes from COL01.DAT. The tiles 0 to 4 are transparent and show their number. Point at one of them to read what the game code does with it.`,
@@ -207,7 +216,7 @@ export const createToolHints = (facts) => Object.freeze({
   block:
     "Drag a rectangle of columns to copy their stacks, with all the levels. Then click to stamp the copy with its top left column at the pointer. Key: B. Escape drops the copy. The tool does not copy entities. A stamp drops the part that is outside the map. One stamp is one undo step.",
   entities:
-    "Select an entity of the level. Drag it to move it. Key: N. With a selection you can clone it or delete it. The editor refuses an edit that breaks a link of the level file. It does not move one vehicle of a train, and it does not move an entity to the border of the map. From the game code, the game moves an entity on the border columns and rows to the other side of the map. Drag a yellow marker of a script to move that walk point. A moved walk point is unverified in the game.",
+    "Select an entity of the level. Drag it to move it. Key: N. With a selection you can clone it or delete it. The editor refuses an edit that breaks a link of the level file. It does not move one vehicle of a train, and it does not move an entity to the border of the map. From the game code, the game moves an entity on the border columns and rows to the other side of the map. A vehicle moves with the pedestrians inside it. Drag a marker of a script, of an order or of an objective to move that point. A moved point is unverified in the game.",
 });
 
 // The ids of the buttons whose hint follows their state
@@ -234,10 +243,9 @@ const DELETE_HINT =
 const GIVE_WEAPON_HINT =
   `Give the selected pedestrian a copy of a carried weapon of this level, with its ammunition. From the game code, a pedestrian carries ${MAX_CARRIED_WEAPONS} weapons at most. ${UNVERIFIED}`;
 const REMOVE_WEAPON_HINT = `Remove this weapon from the pedestrian and from the level. ${UNVERIFIED}`;
-const RETARGET_HINT =
-  `Make the selected entity the target of this objective. The new target must be of the kind of the old target. ${UNVERIFIED}`;
-
 export const SELECT_TARGET_HINT = "Select the target of this objective and show it in the centre of the view.";
+
+export const SHOW_PLACE_HINT = "Show this place in the centre of the view.";
 
 export const SELECT_FINDING_HINT = "Select the entity of this line and show it in the centre of the view.";
 
@@ -341,8 +349,6 @@ export const giveWeaponHint = (reason, carried = 0) =>
 
 export const removeWeaponHint = (reason) => (reason === null ? REMOVE_WEAPON_HINT : `Remove is not possible: ${reason}.`);
 
-export const retargetHint = (reason) => (reason === null ? RETARGET_HINT : `Set target is not possible: ${reason}.`);
-
 /*
   The help panel. Its first section lists the tools with TOOL_HINTS.
 */
@@ -379,14 +385,17 @@ export const HELP_SECTIONS = Object.freeze([
   Object.freeze({
     title: "Panels",
     lines: Object.freeze([
-      "Click the title of a panel to close it or to open it.",
+      "Click a tab to show its panel. One panel shows at a time, and it scrolls inside its column.",
       "Entity: set the direction and the health of the selected entity. The picture follows the direction.",
       "From the game code, a vehicle has 4 directions and an object has 2 pictures. A vehicle of a train does not turn.",
       "Weapons: the weapons of the selected pedestrian. Give copies a carried weapon of the level. Remove deletes a weapon.",
-      "Script: the steps of the selected pedestrian. A yellow marker on the map is a walk point. Drag it with the Entities tool.",
-      "Objectives: click a target to select it. Set target makes the selected entity the target. Each line gives the rule that completes it.",
-      "A red ring on the map shows the target of each objective.",
-      "Level info: the setup of the computer players, which the editor does not change. It is closed at the start.",
+      "Entity: put a pedestrian in a vehicle with the menu, or take it out. The first one in a vehicle is the driver.",
+      "Script: add, change, move and remove the steps of the selected pedestrian. A marker on the map is a point of a step. Drag it.",
+      "A step of type 8 shows its zone of 5 x 7 tiles on the map. A step of type 7 or 11 ends the mission.",
+      "Objectives: add, change, move and remove objectives. Click a target to select it. Each line gives the rule that completes it.",
+      "A red ring on the map shows the target of each objective. Click the map sets the place of a go to a place objective.",
+      ...ORDERS_HELP_LINES,
+      "Difficulty: the setup of the computer players. A ring in the colour of a player marks each pedestrian that becomes its agent.",
       "A name with FreeSynd or libsyndicate comes from that source. A name with no source comes from the game code.",
     ]),
   }),
@@ -399,7 +408,8 @@ export const HELP_SECTIONS = Object.freeze([
       SLOT_LIMITS,
       "The editor refuses an edit that breaks a link of the level file. The status bar gives the reason.",
       "A cloned entity has no weapon, no vehicle and no script.",
-      "A move does not change the script of a pedestrian or a vehicle.",
+      "A move does not change the script of a pedestrian. A vehicle moves with the pedestrians inside it.",
+      "A delete of a pedestrian frees the entries of its script.",
       "The weapons that a pedestrian carries move with it.",
       `From the game code, a pedestrian carries ${MAX_CARRIED_WEAPONS} weapons at most. The game files use ${MOST_WEAPONS_IN_FILES} at most.`,
       "The names of the weapons, the objectives and the step types come from the game code. No name was tested in the game.",
@@ -426,13 +436,12 @@ const STATE_HINT_TEXTS = [
   deleteHint(NO_SELECTION_REASON),
   GIVE_WEAPON_HINT,
   REMOVE_WEAPON_HINT,
-  RETARGET_HINT,
   SELECT_TARGET_HINT,
+  SHOW_PLACE_HINT,
   SELECT_FINDING_HINT,
   giveWeaponHint(NO_SELECTION_REASON),
   giveWeaponHint(null, MOST_WEAPONS_IN_FILES),
   removeWeaponHint(NO_SELECTION_REASON),
-  retargetHint(NO_SELECTION_REASON),
   ...[...DIRECTION_BUTTONS, ...VEHICLE_DIRECTION_BUTTONS, ...OBJECT_DIRECTION_BUTTONS].map((button) => button.hint),
   ...Object.keys(TRANSPARENT_TILES).map((tileNumber) => transparentTileHint(Number(tileNumber))),
 ];
@@ -445,4 +454,9 @@ export const listHintTexts = (facts) => [
   ...Object.values(createToolHints(facts)),
   ...STATE_HINT_TEXTS,
   ...HELP_SECTIONS.flatMap((section) => section.lines),
+  ...listSeatHintTexts(),
+  ...listScriptHintTexts(),
+  ...listObjectivesHintTexts(),
+  ...listOrdersHintTexts(),
+  ...listDifficultyHintTexts(),
 ];

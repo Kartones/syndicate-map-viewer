@@ -68,9 +68,32 @@ export const SETUP_WEAPON_OFFSET = 7;
 
 // The task records of the computer players. The last record ends at the end of the file.
 export const TASKS = Object.freeze({ offset: 114090, count: 128, entrySize: 15 });
+export const TASK_NEXT_OFFSET = 0;
+export const TASK_PREVIOUS_OFFSET = 2;
 export const TASK_COUNT_OFFSET = 4;
+export const TASK_PLAYER_OFFSET = 5;
 export const TASK_FLAGS_OFFSET = 6;
+export const TASK_KIND_OFFSET = 7;
+export const TASK_SECOND_KIND_OFFSET = 8;
+export const TASK_A_OFFSET = 9;
+export const TASK_B_OFFSET = 11;
+export const TASK_C_OFFSET = 13;
 export const TASK_UNUSED_FLAG = 64;
+
+// The game never takes a record of player 0, the human player: such a record is free
+export const TASK_FREE_PLAYER = 0;
+
+/*
+  The orders whose number a is a link to an entity, as [kind, second kind]. The game reads the second kind only for
+  kind 1, so null stands for each second kind. Each of the 17 such records of the game files names a slot in use.
+*/
+export const TASK_ENTITY_ORDERS = Object.freeze([
+  Object.freeze([1, 4]),
+  Object.freeze([1, 9]),
+  Object.freeze([8, null]),
+  Object.freeze([9, null]),
+  Object.freeze([10, null]),
+]);
 
 // Fields of each entity slot, as offsets from the start of the slot
 export const NEXT_OFFSET = 0;

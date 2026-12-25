@@ -12,6 +12,15 @@ import {
   SCENARIOS,
   TABLE_OFFSET,
   TABLE_SIDE,
+  TASKS,
+  TASK_A_OFFSET,
+  TASK_ENTITY_ORDERS,
+  TASK_FLAGS_OFFSET,
+  TASK_FREE_PLAYER,
+  TASK_KIND_OFFSET,
+  TASK_PLAYER_OFFSET,
+  TASK_SECOND_KIND_OFFSET,
+  TASK_UNUSED_FLAG,
   TILE_I_OFFSET,
   TILE_J_OFFSET,
   TYPE_OFFSET,
@@ -278,14 +287,49 @@ const findRecordReferences = (bytes, { offset, count, entrySize, linkOffset }, n
     .filter((index) => readLink(bytes, offset + index * entrySize + linkOffset) === targetOffset)
     .map((index) => `${name} ${index}`);
 
+const DEFAULT_TASK = 0;
+
+const taskOffset = (index) => TASKS.offset + index * TASKS.entrySize;
+
+/*
+  True for a task record that the game never reads as an order: it has the flag 64 or the player 0. Record 0 is the
+  default order, so it is never free.
+*/
+export const isFreeTask = (bytes, index) => {
+  const offset = taskOffset(index);
+  const isSkipped = (bytes[offset + TASK_FLAGS_OFFSET] & TASK_UNUSED_FLAG) !== 0 || bytes[offset + TASK_PLAYER_OFFSET] === TASK_FREE_PLAYER;
+
+  return index !== DEFAULT_TASK && isSkipped;
+};
+
+const namesEntity = (kind, secondKind) =>
+  TASK_ENTITY_ORDERS.some(([orderKind, orderSecond]) => orderKind === kind && (orderSecond === null || orderSecond === secondKind));
+
+/*
+  The file offset that the order of a task record names in its first number, or 0: for an order of a kind that
+  names an entity, in a record that is not free
+*/
+export const readTaskTarget = (bytes, index) => {
+  const offset = taskOffset(index);
+  const isEntityOrder = namesEntity(bytes[offset + TASK_KIND_OFFSET], bytes[offset + TASK_SECOND_KIND_OFFSET]);
+
+  return isEntityOrder && !isFreeTask(bytes, index) ? readLink(bytes, offset + TASK_A_OFFSET) : NO_LINK;
+};
+
+const findTaskReferences = (bytes, targetOffset) =>
+  Array.from({ length: TASKS.count }, (_, index) => index)
+    .filter((index) => readTaskTarget(bytes, index) === targetOffset)
+    .map((index) => `task record ${index}`);
+
 /*
   Returns a description of each known link field of the file that names the entity at targetOffset:
-  the link fields of the used entities, the scenario entries and the objectives
+  the link fields of the used entities, the scenario entries, the objectives and the task records
 */
 export const findReferences = (bytes, targetOffset) => [
   ...findEntityReferences(bytes, targetOffset),
   ...findRecordReferences(bytes, SCENARIOS, "scenario", targetOffset),
   ...findRecordReferences(bytes, OBJECTIVES, "objective", targetOffset),
+  ...findTaskReferences(bytes, targetOffset),
 ];
 
 export const REASON_BROKEN_INVENTORY = "the list of its weapons has broken links";

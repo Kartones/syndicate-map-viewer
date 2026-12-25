@@ -63,6 +63,17 @@ export const listEntityDots = (entities) =>
   }));
 
 /*
+  The marks of the minimap: [{ x, z, color }] in columns, from marks with a position { tileI, tileJ } in entity units
+  and a colour [red, green, blue] from 0 to 1
+*/
+export const listMinimapMarks = (marks) =>
+  marks.map(({ position, color }) => ({
+    x: Math.floor(position.tileI / ENTITY_UNITS_PER_TILE),
+    z: Math.floor(position.tileJ / ENTITY_UNITS_PER_TILE),
+    color,
+  }));
+
+/*
   The part of the ground plane that the window shows, as its 4 corners { x, z } in columns: top left, top right,
   bottom right and bottom left of the window. The view is isometric, so the shape is a diamond on the minimap.
   view is { x, y, zoom } and viewport is { width, height } in CSS pixels.

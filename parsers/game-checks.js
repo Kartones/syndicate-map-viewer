@@ -1,6 +1,7 @@
 import { findFloor } from "../entities/floor.js";
 import { REASON_BORDER, isBorderTile, readPosition } from "./game-edit.js";
 import { HIDING_TILE, isInHidingTile } from "./game-drawing.js";
+import { SEVERITY_ERROR, SEVERITY_INFO, SEVERITY_WARNING, finding } from "./game-findings.js";
 import { createFloorWorld } from "./game-floor.js";
 import {
   ENTITY_ARRAYS,
@@ -28,20 +29,24 @@ import {
   readLink,
   validateLevelLinks,
 } from "./game-links.js";
-import { parseObjectives } from "./game-objectives.js";
+import { checkObjectiveFindings } from "./game-objectives.js";
+import { checkOccupantFindings } from "./game-occupants.js";
 import { parseGame } from "./game-parser.js";
+import { checkScriptFindings } from "./game-script-edit.js";
 import { hasPosition, listScripts, stepPosition } from "./game-scripts.js";
+import { checkSetupFindings } from "./game-setup.js";
+import { checkTaskFindings } from "./game-tasks.js";
 import { MAX_CARRIED_WEAPONS, MOST_WEAPONS_IN_FILES } from "./game-weapons.js";
 
 /*
-  The checks of a level before a save. Each check is a pure function of the bytes of the level file.
+  The checks of a level before a save. Each check is a pure function of the bytes of the level file. The checks of
+  the seats of the vehicles, the setup of the computer players, the task records, the objectives and the scripts
+  are in the modules of those parts.
   A finding is { category, severity, text, ref }: ref is the entity to show for it, as { kind, index },
   or null. An error is a fault that the editor made. A warning is a fact that can break the level in the game.
   An information is a fact of the game files that is normal there.
 */
-export const SEVERITY_ERROR = "error";
-export const SEVERITY_WARNING = "warning";
-export const SEVERITY_INFO = "info";
+export { SEVERITY_ERROR, SEVERITY_INFO, SEVERITY_WARNING };
 
 export const CHECK_SLOTS_FULL = "slots-full";
 export const CHECK_LINKS_NEW = "links-new";
@@ -49,7 +54,7 @@ export const CHECK_LINKS_LOADED = "links-loaded";
 export const CHECK_OUTSIDE_MAP = "outside-map";
 export const CHECK_WEAPON_PLACE = "weapon-place";
 export const CHECK_WEAPON_COUNT = "weapon-count";
-export const CHECK_OBJECTIVE_TARGET = "objective-target";
+export { CHECK_OBJECTIVE_TARGET } from "./game-objectives.js";
 export const CHECK_NOT_WALKABLE = "not-walkable";
 export const CHECK_FAR_SCRIPT = "far-script";
 export const CHECK_PLAYER_SLOTS = "player-slots";
@@ -64,8 +69,6 @@ const DISTANCE_DIGITS = 1;
 
 // The slots 0 to 7 are those of the first player
 const LAST_FIRST_PLAYER_SLOT = PEDESTRIAN_SLOTS_PER_PLAYER - 1;
-
-const finding = (category, severity, text, ref = null) => ({ category, severity, text, ref });
 
 const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
 
@@ -237,23 +240,6 @@ const checkScripts = (bytes) =>
 
 const ownerOf = (bytes, weapon) => entityRefAt(readLink(bytes, entityOffset(weapon) + WEAPON_OWNER_OFFSET));
 
-const describeTargetProblem = (bytes, target) => {
-  if (!isUsed(bytes, entityOffset(target))) {
-    return [SEVERITY_WARNING, "a slot that is not in use"];
-  }
-
-  return isCarried(bytes, target) ? [SEVERITY_INFO, "which a pedestrian carries, so the editor does not draw it"] : null;
-};
-
-const checkObjectives = (bytes) =>
-  parseObjectives(bytes)
-    .filter(({ target }) => target !== null)
-    .map(({ index, target }) => ({ index, target, problem: describeTargetProblem(bytes, target) }))
-    .filter(({ problem }) => problem !== null)
-    .map(({ index, target, problem: [severity, text] }) =>
-      finding(CHECK_OBJECTIVE_TARGET, severity, `objective ${index + 1} names ${describeRef(target)}, ${text}`)
-    );
-
 const isSamePosition = (a, b) => a.tileI === b.tileI && a.tileJ === b.tileJ && a.tileK === b.tileK;
 
 // The editor does not draw a carried weapon, so the place of the finding is the owner
@@ -332,7 +318,11 @@ export const checkLevel = (bytes, { map, tileTypes, loaded }) => {
       ...checkBorder(bytes, map),
       ...checkWeaponPlaces(bytes),
       ...checkWeaponCounts(bytes),
-      ...checkObjectives(bytes),
+      ...checkOccupantFindings(bytes, loaded),
+      ...checkSetupFindings(bytes, loaded),
+      ...checkTaskFindings(bytes, loaded),
+      ...checkObjectiveFindings(bytes, loaded),
+      ...checkScriptFindings(bytes, loaded),
       ...checkWalkable(bytes, map, tileTypes),
       ...checkHidingTiles(bytes, map),
       ...checkScripts(bytes),

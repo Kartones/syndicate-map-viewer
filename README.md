@@ -62,7 +62,7 @@ The page is a viewer and an editor for the tiles of a map and the entities of a 
 
 The editor never changes a file in `data`. The Save command writes to `output/edited/`. No saved file was tested in the game.
 
-![The level editor with the help panel open](doc/level-editor-screenshot.png)
+![The level editor with the Script panel and the zone of a wait step](doc/level-editor-screenshot.png)
 
 #### Files that the editor needs
 
@@ -131,29 +131,36 @@ The level file connects its entities with links. The editor refuses an edit that
 - Move or clone a pedestrian that is inside a vehicle, and a vehicle that carries a pedestrian.
 - Move or clone an entity to a position outside the map, or to the border columns 0 and 127 and the border rows 0 and 95. The game moves an entity on the border to the other side of the map.
 - Move or turn one vehicle of a train.
+- Put a pedestrian in a train, in a wreck or in a vehicle that burns, and put a pedestrian of the slots 0 to 7 in a vehicle.
+- Delete an entity that an order of a computer player names.
 - Clone when the level has no free slot for the kind. A level holds 256 pedestrians, 64 vehicles and 400 objects. `GAME50.DAT` has no free pedestrian slot.
 - Edit an entity whose links in the original file are not consistent. Ten of the 60 level files have such entities.
 
 Limits of entity editing:
 
-- A move does not change the script of a pedestrian or a vehicle. The entity keeps its old path points.
+- A move does not change the script of a pedestrian. The entity keeps its old path points.
+- A vehicle moves with the pedestrians inside it and with their weapons.
+- A delete of a pedestrian frees the entries of its script.
 - The weapons that a pedestrian carries move with it. The editor refuses to move a pedestrian whose weapon is not at its position.
 
 #### How to edit the level data
 
-The panels on the left show the objectives of the level, the fields, the weapons and the script of the selected entity, and the level information. Click the title of a panel to close it or to open it.
+The panels on the left are tabs: Entity, Weapons, Script, Objectives, Orders and Difficulty. One panel shows at a time.
 
 - Direction: click a direction button or type a number. A pedestrian has 8 directions and takes 0 to 255. A vehicle has 4 directions (0, 64, 128, 192). An object such as a door or a window has 2 pictures. The editor writes the animation and the frame that the game uses for the direction, so the picture turns. A weapon, a traffic light, a tree and a vehicle of a train do not turn.
 - Health: type a number. The editor accepts only the range that the game files use: -13 to 20 for a pedestrian, -2 to 100 for an object, and 0 to 9999 for the ammunition of a weapon. The health of a vehicle is read-only, because the game sets it from the subtype when the level starts. The game also sets the health and the weapons of each agent of a computer player, and the panel says so.
 - Weapons: the Give button adds a copy of a weapon that a pedestrian of the level carries. The Remove button deletes a weapon. A pedestrian carries 8 weapons at most, which is the limit in the code of the game. The game files use 6 at most. The editor does not remove the weapon that a pedestrian holds. The panel shows the range and the full ammunition of each weapon, from the table of the game program.
-- Script: a script is the list of steps that a pedestrian follows, for example "walk to this point" and "use this vehicle". The map shows the steps that have a position as markers with lines between them. Select the Entities tool and drag a yellow marker to move a walk point. No other part of a script can change.
-- Objectives: an objective is a target of the mission, for example a pedestrian to kill. A red ring on the map shows each target. Each objective shows the rule that completes it. Click a target in the panel to select it and to show it in the center of the view. The Set target button makes the selected entity the target, if it is of the same kind as the old target.
+- Vehicle seats: select a pedestrian and select a vehicle in the menu of the Entity panel. The first pedestrian of a vehicle becomes its driver, and each later one a passenger. The Take out button puts the pedestrian on a tile next to the vehicle. The driver cannot leave while the vehicle has passengers.
+- Script: a script is the list of steps that a pedestrian follows, for example "walk to this point" and "use this vehicle". The map shows the steps that have a position as markers with lines between them. You can change the type of a step, its position, its target or its count. You can add, remove and move steps, give a script to a pedestrian that has none, and delete a script. With the Entities tool, drag a marker to move its point. A step of type 8 waits until an agent is in a zone, and the map shows this zone.
+- Objectives: an objective is a target of the mission, for example a pedestrian to kill. A red ring on the map shows each target. Each objective shows the rule that completes it. You can add an objective, remove it, move it up or down, change its type and set its target to the selected entity. For an objective of the type "go to a place", set the place by a typed tile, by the selected entity or by a click on the map. A level holds 8 objectives at most.
+- Orders: the lists of orders of the computer players, in plain words, for example "wait 10 decisions" and "attack the agents of player 0". You can change the number of an order, drag the marker of a walk order, add and remove orders, move them, and create and delete lists.
+- Difficulty: the setup of the computer players. You can set the number of players, the agents of each computer player, the turns between two decisions, the level of the body modifications, the time bomb, the persuadertron, the kinds of targets and the first weapon. A ring in the color of a player marks each pedestrian that becomes its agent.
 
 Limits of the level data:
 
-- The editor cannot add or remove a step of a script or an objective.
+- The panels warn about a level that cannot end. Examples are an objective of the type "protect" with no script step that ends the mission, and an objective of the type "go to a place" that is not the last objective.
 - The names of the step types come from the code of the game. A script repeats from its first step.
-- Level info: this panel shows the setup of the computer players and the number of task records in use. It is closed at the start, and the editor does not change these values.
+- A script of a pedestrian that becomes an agent of a computer player has no effect, because the game gives its own orders to that agent.
 - The names of the vehicles and of the groups come from FreeSynd. The names of the weapons, the objectives, the step types and the states of a vehicle come from the code of the game.
 - No change was tested in the game.
 

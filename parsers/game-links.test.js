@@ -193,6 +193,56 @@ describe("findReferences", () => {
   });
 });
 
+describe("findReferences for the task records", () => {
+  const VEHICLE_1_LINK = 56370 - 32774;
+
+  it("finds each order that names the entity in its first number: kind 1 with the second kinds 4 and 9, and the kinds 8, 9 and 10", () => {
+    const bytes = buildLevel();
+    [[3, 1, 4], [5, 1, 9], [6, 8, 0], [9, 9, 0], [12, 10, 4]].forEach(([index, kind, second]) => {
+      const offset = 114090 + index * 15;
+
+      bytes[offset + 5] = 255;
+      bytes[offset + 7] = kind;
+      bytes[offset + 8] = second;
+      writeUint16(bytes, offset + 9, VEHICLE_1_LINK);
+    });
+
+    assert.deepEqual(findReferences(bytes, 56370), ["task record 3", "task record 5", "task record 6", "task record 9", "task record 12"]);
+  });
+
+  it("ignores an order whose first number is not a link, a free record and the other two numbers", () => {
+    const bytes = buildLevel();
+    const write = (index, player, flags, kind, second, field) => {
+      const offset = 114090 + index * 15;
+
+      bytes[offset + 5] = player;
+      bytes[offset + 6] = flags;
+      bytes[offset + 7] = kind;
+      bytes[offset + 8] = second;
+      writeUint16(bytes, offset + field, VEHICLE_1_LINK);
+    };
+
+    write(1, 255, 0, 7, 0, 9);
+    write(2, 255, 0, 1, 3, 9);
+    write(3, 255, 0, 3, 0, 9);
+    write(4, 0, 0, 8, 0, 9);
+    write(5, 255, 64, 8, 0, 9);
+    write(6, 255, 0, 8, 0, 11);
+    write(7, 255, 0, 8, 0, 13);
+
+    assert.deepEqual(findReferences(bytes, 56370), []);
+  });
+
+  it("finds the default order, record 0", () => {
+    const bytes = buildLevel();
+    bytes[114090 + 5] = 255;
+    bytes[114090 + 7] = 8;
+    writeUint16(bytes, 114090 + 9, 32776 - 32774);
+
+    assert.deepEqual(findReferences(bytes, 32776), ["task record 0"]);
+  });
+});
+
 describe("countSlots", () => {
   it("counts the slots in use and all the slots of the array of a kind", () => {
     assert.deepEqual(countSlots(buildLevel(), "pedestrian"), { used: 1, total: 256 });

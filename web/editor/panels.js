@@ -1,18 +1,10 @@
 import { findHiddenReason } from "../../parsers/game-drawing.js";
 import { readPosition } from "../../parsers/game-edit.js";
 import { HEALTH_RANGES, describeTurn, healthName, readEntityFields, readStartHealth } from "../../parsers/game-fields.js";
-import { listComputerAgentSlots, readLevelInfo } from "../../parsers/game-info.js";
-import { FLAGS_OFFSET, KIND_PEDESTRIAN, KIND_VEHICLE, KIND_WEAPON, UNITS_PER_LEVEL, UNITS_PER_TILE } from "../../parsers/game-layout.js";
+import { listComputerAgentSlots } from "../../parsers/game-info.js";
+import { FLAGS_OFFSET, KIND_PEDESTRIAN, KIND_VEHICLE, KIND_WEAPON } from "../../parsers/game-layout.js";
 import { entityOffset } from "../../parsers/game-links.js";
-import {
-  describeGroup,
-  describePedestrianFlags10,
-  describePedestrianFlags11,
-  describeSubtype,
-  describeTargets,
-} from "../../parsers/game-names.js";
-import { checkRetarget, objectiveRule, parseObjectives } from "../../parsers/game-objectives.js";
-import { hasPosition, readScript, stepPosition, stepTypeName } from "../../parsers/game-scripts.js";
+import { describeGroup, describePedestrianFlags10, describePedestrianFlags11, describeSubtype } from "../../parsers/game-names.js";
 import { describeVehicleState } from "../../parsers/game-vehicles.js";
 import {
   checkGiveWeapon,
@@ -20,26 +12,23 @@ import {
   describeWeaponType,
   listCarriedWeapons,
   listWeaponSources,
-  weaponName,
 } from "../../parsers/game-weapons.js";
-import { NO_SELECTION_REASON, directionButtonsOf } from "../hints.js";
+import { directionButtonsOf } from "../hints.js";
+import { describeDifficultyPanel } from "./difficulty-panel.js";
+import { describeObjectivesPanel } from "./objectives-panel.js";
+import { describeOrdersPanel } from "./orders-panel.js";
+import { describeScriptPanel } from "./script-panel.js";
+import { describeSeatPanel } from "./seat-panel.js";
 
 /*
   What the panels of the page show for the level and the selected entity, as plain data. web/editor/panels-ui.js
   writes it to the page.
 */
 const NO_LINKS = "none";
-const NO_TARGET = "no target";
+const DEFAULT_PANEL = "entity";
 const REASON_NO_SOURCE = "the level has no carried weapon to copy";
-const LINE_REPEATS = "The script repeats from its first step.";
-const LINE_NOT_SOUND = "The chain of steps does not end correctly.";
-const LINE_CURRENT_OUTSIDE = "The current step is not in this chain.";
 
 const capitalize = (text) => text[0].toUpperCase() + text.slice(1);
-
-const describeTile = ({ tileI, tileJ }) => `tile ${Math.floor(tileI / UNITS_PER_TILE)}, ${Math.floor(tileJ / UNITS_PER_TILE)}`;
-
-const describePlace = (position) => `${describeTile(position)}, level ${Math.floor(position.tileK / UNITS_PER_LEVEL)}`;
 
 const describeLinks = (links) => (links.length === 0 ? NO_LINKS : links.map(({ name, target }) => `${name}: ${target}`).join(", "));
 
@@ -187,109 +176,41 @@ const describeWeapons = (level, ref) => {
   };
 };
 
-const describeStep = (step, order, current) => {
-  const place = hasPosition(step) ? `, x ${step.x}, z ${step.z}, level ${step.level}` : "";
-
-  return {
-    text: `${order + 1}. entry ${step.index}: type ${step.type}, ${stepTypeName(step)}${place}`,
-    isCurrent: step.index === current,
-  };
-};
-
-// The first point and the place of the pedestrian, so that a pedestrian that moved away from its script is easy to see
-const listScriptLines = (level, ref, { start, current, isSound, steps }) => {
-  const firstPoint = steps.find(hasPosition);
-
-  return [
-    `Start: entry ${start}. Current: entry ${current}.`,
-    LINE_REPEATS,
-    ...(firstPoint === undefined ? [] : [`First point: ${describePlace(stepPosition(firstPoint))}.`]),
-    `Pedestrian: ${describePlace(readPosition(level, entityOffset(ref)))}.`,
-    ...(isSound ? [] : [LINE_NOT_SOUND]),
-    ...(steps.some((step) => step.index === current) ? [] : [LINE_CURRENT_OUTSIDE]),
-  ];
-};
-
-const describeScript = (level, ref) => {
-  const script = readScript(level, ref);
-
-  if (script === null) {
-    return null;
-  }
-
-  return {
-    lines: listScriptLines(level, ref, script),
-    steps: script.steps.map((step, order) => describeStep(step, order, script.current)),
-  };
-};
-
-const describeTarget = ({ target, position }) => {
-  if (target !== null) {
-    return `${target.kind} ${target.index}`;
-  }
-
-  return position === null ? NO_TARGET : `position ${position.tileI}, ${position.tileJ}, ${position.tileK} (${describeTile(position)})`;
-};
-
-const describeObjective = (level, selection, objective) => ({
-  index: objective.index,
-  text: `${objective.index + 1}. type ${objective.type}, ${objective.name}`,
-  rule: objectiveRule(objective.type),
-  target: objective.target,
-  targetText: describeTarget(objective),
-  retargetReason: selection === null ? NO_SELECTION_REASON : checkRetarget(level, objective.index, selection),
+// The panels that are plain data for panel-form-ui.js, by name, with the tab that shows each one
+const FORM_PANELS = Object.freeze({
+  seat: Object.freeze({ tab: "entity", describe: describeSeatPanel }),
+  script: Object.freeze({ tab: "script", describe: describeScriptPanel }),
+  objectives: Object.freeze({ tab: "objectives", describe: describeObjectivesPanel }),
+  orders: Object.freeze({ tab: "orders", describe: describeOrdersPanel }),
+  difficulty: Object.freeze({ tab: "difficulty", describe: describeDifficultyPanel }),
 });
 
-const NO_WEAPON_SUBTYPE = 0;
-const LAST_EACH_TURN_VALUE = 1;
-
-const describeGift = (isGiven) => (isGiven ? "1 (each computer agent gets one)" : "0 (no computer agent gets one)");
-
-// The game treats 0 and 1 alike: the computer agents decide in each turn
-const describeDecisionTurns = (turns) => (turns <= LAST_EACH_TURN_VALUE ? `${turns} (each turn)` : String(turns));
-
-const describeFirstWeapon = (subtype) =>
-  subtype === NO_WEAPON_SUBTYPE
-    ? `${subtype} (the game selects the best weapon of the human player)`
-    : `${subtype} (${weaponName(subtype)})`;
-
-// The use of each byte comes from the code of the game (see doc/level-file-research.md)
-const describeLevelInfo = (level) => {
-  const info = readLevelInfo(level);
-
-  return [
-    ["Players", `${info.players} (player 0 is the human player)`],
-    ["Agents of a computer player", String(info.agentsPerPlayer)],
-    ["Turns between decisions", describeDecisionTurns(info.decisionTurns)],
-    ["Body modifications", `${info.bodyModifications} (level 0 to 3, for the computer agents)`],
-    ["Time bomb", describeGift(info.givesTimeBomb)],
-    ["Persuadertron", describeGift(info.givesPersuadertron)],
-    ["Targets", describeTargets(info.targets)],
-    ["First weapon", describeFirstWeapon(info.weaponSubtype)],
-    ["Task records in use", `${info.tasksInUse} of ${info.taskRecords}`],
-  ];
-};
+// Only the open panel is on the page, so only its data is built
+const describeForms = (level, openPanel, context) =>
+  Object.fromEntries(
+    Object.entries(FORM_PANELS).map(([name, { tab, describe }]) => [name, tab === openPanel ? describe(level, context) : null])
+  );
 
 /*
   selection is the selected entity as { kind, index }, or null. animation is the animation tables of the scene, or
-  null. map is the map as it is now: a tile 4 hides the entities that are in it.
+  null. map is the map as it is now: a tile 4 hides the entities that are in it. view is { openPanel, tileTypes,
+  loaded }: the id of the panel that shows, the parsed COL01.DAT or null and the level as the editor loaded it.
     entity      null, or { title, rows, notes, direction, turn: { reason, buttons, step, max, note },
                 health: { label, value, min, max, note } }. turn.reason tells why the entity does not turn, and
                 health.note tells why the health is read-only. Each one is null when the change is possible.
     weapons     null, or { items: [{ index, text, removeReason }], sources: [{ subtype, text }], giveReason, note }
-    script      null, or { lines, steps: [{ text, isCurrent }] }
-    objectives  [{ index, text, rule, target, targetText, retargetReason }]
-    levelInfo   [[label, value]]: the setup of the computer players and the use of the task records, read-only
+    forms       { seat, script, objectives, orders, difficulty }: the data of each panel of panel-form-ui.js, or
+                null for a panel that does not show or has nothing to show
+    openPanel   the id of the panel that shows
   A reason is null when the action is possible.
 */
-export const describePanels = (level, selection, animation, map) => {
+export const describePanels = (level, selection, animation, map, { openPanel = DEFAULT_PANEL, tileTypes = null, loaded = level } = {}) => {
   const isPedestrian = selection?.kind === KIND_PEDESTRIAN;
 
   return {
     entity: selection === null ? null : describeEntity(level, selection, animation, map),
     weapons: isPedestrian ? describeWeapons(level, selection) : null,
-    script: isPedestrian ? describeScript(level, selection) : null,
-    objectives: parseObjectives(level).map((objective) => describeObjective(level, selection, objective)),
-    levelInfo: describeLevelInfo(level),
+    forms: describeForms(level, openPanel, { selection, map, animation, tileTypes, loaded }),
+    openPanel,
   };
 };

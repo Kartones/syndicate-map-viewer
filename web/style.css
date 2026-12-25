@@ -152,8 +152,8 @@ body:not([data-tool="inspect"]) #viewport {
 #check-panel {
   position: fixed;
   top: 124px;
-  left: 316px;
-  width: 440px;
+  left: 388px;
+  width: 420px;
   max-height: calc(100vh - 124px - 270px);
   flex-direction: column;
   align-items: flex-start;
@@ -237,33 +237,57 @@ body:not([data-tool="inspect"]) #viewport {
   margin: 2px 0;
 }
 
-/* The panels are under the three bars and end above the status bars. Each one closes with a click on its title. */
+/*
+  The panels are under the three bars and end above the status bars. A row of tabs selects the one panel that
+  shows, and that panel scrolls inside the column.
+*/
 #side-panels {
   position: fixed;
   top: 124px;
   left: 8px;
-  width: 300px;
+  width: 372px;
   max-height: calc(100vh - 124px - 120px);
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #666 transparent;
 }
 
 #side-panels[hidden] {
   display: none;
 }
 
-.panel {
-  display: block;
+#panel-tabs {
   flex: none;
+  flex-wrap: wrap;
+  gap: 3px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.9);
 }
 
-.panel summary {
-  cursor: pointer;
-  color: #ff9cec;
+#panel-tabs button {
+  padding: 1px 3px;
+  font-size: 12px;
+}
+
+#panel-tabs button.selected {
+  background: #ff40d9;
+  border-color: #ff40d9;
+  color: #000;
+}
+
+.panel {
+  display: block;
+  flex: 0 1 auto;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.9);
+  scrollbar-width: thin;
+  scrollbar-color: #666 transparent;
+}
+
+.panel[hidden] {
+  display: none;
 }
 
 .panel-title {
@@ -333,19 +357,68 @@ body:not([data-tool="inspect"]) #viewport {
   color: #000;
 }
 
-#script-steps li.current {
-  color: #ffe633;
+/* A panel that is plain data (panel-form-ui.js): sections with a list of items and rows of controls */
+.panel-warning {
+  margin-top: 4px;
+  color: #fc6;
 }
 
-/* The texts of these lists have their own numbers */
-#script-steps,
-#objectives-list {
+.form-section {
+  margin-top: 8px;
+  padding-top: 4px;
+  border-top: 1px solid #444;
+}
+
+.form-section:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.panel ul.form-items {
   padding-left: 0;
   list-style: none;
 }
 
-/* The rule that completes an objective, under its line */
-.objective-rule {
-  flex-basis: 100%;
-  color: #aaa;
+.form-items li {
+  margin: 6px 0;
+}
+
+.form-items li.current > span,
+.form-items li.current > .item-target {
+  color: #ffe633;
+}
+
+.form-items li.danger > span,
+.form-items li.danger > .item-target {
+  color: #f66;
+}
+
+.form-items li.muted > span {
+  color: #888;
+}
+
+.panel li button.item-target {
+  margin-left: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #ddd;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted;
+  cursor: pointer;
+}
+
+.panel input[type="text"] {
+  width: 96px;
+}
+
+.panel select {
+  max-width: 200px;
+}
+
+.panel .panel-row button {
+  margin-left: 0;
+  padding: 1px 5px;
 }

@@ -21,7 +21,6 @@ import {
   listHintTexts,
   redoHint,
   removeWeaponHint,
-  retargetHint,
   saveHint,
   transparentTileHint,
   undoHint,
@@ -96,17 +95,15 @@ describe("the hints that follow a state", () => {
 });
 
 describe("the hints of the level edits", () => {
-  it("give the reason when a weapon or a target cannot change", () => {
+  it("give the reason when a weapon cannot change", () => {
     assert.equal(giveWeaponHint("no free weapon slot: 512 of 512 in use"), "Give is not possible: no free weapon slot: 512 of 512 in use.");
     assert.equal(removeWeaponHint("objective 0 points to it"), "Remove is not possible: objective 0 points to it.");
-    assert.equal(retargetHint("it is the target already"), "Set target is not possible: it is the target already.");
   });
 
   it("say that the change is unverified in the game, for each control that writes deduced data", () => {
     const writers = [
       giveWeaponHint(null),
       removeWeaponHint(null),
-      retargetHint(null),
       CONTROL_HINTS["direction-value"].hint,
       CONTROL_HINTS["health-value"].hint,
       TOOL_HINTS.entities,
@@ -114,7 +111,7 @@ describe("the hints of the level edits", () => {
     ];
 
     assert.deepEqual(writers.filter((text) => !text.includes("unverified in the game")), []);
-    assert.equal(writers.length, 20);
+    assert.equal(writers.length, 19);
   });
 
   it("have 8 direction buttons for a pedestrian, 32 apart, with the names of the libsyndicate documentation", () => {
@@ -288,34 +285,49 @@ describe("the hints of the view controls", () => {
 });
 
 describe("the hints of the panels", () => {
-  it("say where the names of the level data come from", () => {
+  it("say where the names of the level data come from, and what each tab lets the user change", () => {
     assert.equal(
-      CONTROL_HINTS["script-panel-summary"].hint,
-      "Show or hide the script of the selected pedestrian. The names of the step types come from the game code. A script repeats from its first step."
+      CONTROL_HINTS["script-tab"].hint,
+      "Show the script of the selected pedestrian. You can add, change and remove its steps. The names of the step types come from the game code. A script repeats from its first step."
     );
     assert.equal(
-      CONTROL_HINTS["entity-panel-summary"].hint,
-      "Show or hide the fields of the selected entity. A name with FreeSynd comes from that source. The group name agent and the flags of the bytes 10 and 11 come from the game code. The editor does not change the flags. The state of a vehicle and the names of the weapons come from the game code."
+      CONTROL_HINTS["entity-tab"].hint,
+      "Show the fields of the selected entity. A name with FreeSynd comes from that source. The group name agent and the flags of the bytes 10 and 11 come from the game code. The editor does not change the flags. The state of a vehicle and the names of the weapons come from the game code. For a pedestrian or a vehicle the panel also shows who is in the vehicle."
+    );
+    assert.equal(
+      CONTROL_HINTS["orders-tab"].hint,
+      "Show the orders of the computer players, which the level file holds as 128 task records. The meaning of each order comes from the game code. The map shows a marker for each order with a position."
     );
   });
 
   it("say that the names of the weapons and of the objectives come from the game code, with no stale text", () => {
     assert.equal(
-      CONTROL_HINTS["objectives-panel-summary"].hint,
-      "Show or hide the objectives of the level. The name of each type and the rule that completes it come from the game code."
+      CONTROL_HINTS["objectives-tab"].hint,
+      "Show the objectives of the level. You can add, change, move and remove them. The name of each type and the rule that completes it come from the game code."
     );
     assert.equal(
       CONTROL_HINTS["weapon-give-select"].hint,
       "Select the weapon to give. The list holds the weapon subtypes that a pedestrian of this level carries. The names come from the table of the game program."
     );
-    assert.deepEqual(listHintTexts(FACTS).filter((text) => /not verified|no rule is known|Only a pedestrian turns/.test(text)), []);
+    assert.deepEqual(listHintTexts(FACTS).filter((text) => /not verified|no rule is known|Only a pedestrian turns|does not change these bytes/.test(text)), []);
   });
 
-  it("say that the level information is read-only and where the meaning of its bytes comes from", () => {
+  it("say where the meaning of the setup bytes comes from and what the map marks", () => {
     assert.equal(
-      CONTROL_HINTS["level-info-panel-summary"].hint,
-      "Show or hide the setup of the computer players of the level. The use of each byte comes from the game code. The agents of player p start at the pedestrian slot 8p. The editor does not change these bytes."
+      CONTROL_HINTS["difficulty-tab"].hint,
+      "Show the setup of the computer players of the level. The use of each byte comes from the game code. The agents of player p start at the pedestrian slot 8p. The map and the minimap mark the pedestrians that become computer agents."
     );
+  });
+
+  it("hold the texts of the five feature modules of web/hints, so that the wording rules read them too", () => {
+    const texts = listHintTexts(FACTS);
+
+    assert.ok(texts.some((text) => text.startsWith("Put the selected pedestrian in a vehicle of this list.")));
+    assert.ok(texts.some((text) => text.startsWith("Give the selected pedestrian a script with one step of this type.")));
+    assert.ok(texts.some((text) => text.startsWith("Add an objective of the selected type at the end of the list.")));
+    assert.ok(texts.some((text) => text.startsWith("Set the number of players, from 0 to 8.")));
+    assert.ok(texts.some((text) => text.startsWith("Orders: the lists of orders of the computer players")));
+    assert.ok(texts.length > 110);
   });
 });
 

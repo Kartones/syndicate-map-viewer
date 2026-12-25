@@ -215,6 +215,13 @@ describe("the Go to field", () => {
   });
 });
 
+// The small level of these tests has no objective, which the report tells
+const NO_OBJECTIVE_LINE = {
+  severity: "info",
+  text: "the level has no objective. From the game code, the 8 entries then get the status 1 and the mission succeeds at once. The loaded file has this already.",
+  ref: null,
+};
+
 describe("the check report", () => {
   const checked = run(start(), [action("check")]).state;
 
@@ -222,8 +229,8 @@ describe("the check report", () => {
     assert.equal(view(start()).report, null);
     assert.deepEqual(view(checked).report, {
       slots: ["pedestrians 8/256", "vehicles 1/64", "objects 0/400", "weapons 0/512"],
-      lines: [],
-      summary: "Errors: 0. Warnings: 0. Information: 0.",
+      lines: [NO_OBJECTIVE_LINE],
+      summary: "Errors: 0. Warnings: 0. Information: 1.",
     });
   });
 
@@ -232,13 +239,14 @@ describe("the check report", () => {
     const { report } = view(run(checked, events).state);
 
     assert.deepEqual(report.lines, [
+      NO_OBJECTIVE_LINE,
       {
         severity: "info",
         text: "pedestrian 0 does not stand on a floor by the floor function of the game code: tile 2, 1, altitude 128, floor at 256",
         ref: PEDESTRIAN,
       },
     ]);
-    assert.equal(report.summary, "Errors: 0. Warnings: 0. Information: 1.");
+    assert.equal(report.summary, "Errors: 0. Warnings: 0. Information: 2.");
   });
 
   it("closes with its Close button", () => {
@@ -284,7 +292,11 @@ describe("the check before a save", () => {
     assert.equal(result.effects[0].type, "save");
     assert.equal(result.effects[0].confirmation, null);
     assert.deepEqual(view(result.state).report.lines, [
-      { severity: "warning", text: "objective 1 names pedestrian 9, a slot that is not in use", ref: null },
+      {
+        severity: "warning",
+        text: "objective 1 names pedestrian 9, a slot that is not in use. From the game code, this objective never completes. The loaded file has this already.",
+        ref: null,
+      },
     ]);
   });
 

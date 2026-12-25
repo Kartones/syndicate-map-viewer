@@ -19,7 +19,7 @@ import {
   EVENT_FIELD,
   EVENT_HOVER,
   EVENT_KIND_SHOWN,
-  EVENT_OBJECTIVE_TARGET,
+  EVENT_LEVEL_EDIT,
   EVENT_POINTER_DOWN,
   EVENT_POINTER_MOVE,
   EVENT_POINTER_UP,
@@ -30,6 +30,9 @@ import {
   createEditorState,
   updateEditor,
 } from "./editor-state.js";
+import { parseObjectives } from "../../parsers/game-objectives.js";
+import { readScript } from "../../parsers/game-scripts.js";
+import { listTaskLists, orderTarget } from "../../parsers/game-tasks.js";
 import { describeEditor } from "./editor-view.js";
 
 const TILE_PIXELS = 64 * 48;
@@ -218,12 +221,12 @@ describe("the weapons of the selected pedestrian", () => {
 });
 
 describe("the target of an objective", () => {
-  const targetOf = (state) => view(state).panels.objectives[0].target;
+  const targetOf = (state) => parseObjectives(state.history.present.level)[0].target;
 
   it("becomes the selected entity of the same kind, in one undo step, and the delete lock follows it", () => {
     const selected = run(start(), [select(VEHICLE_1)]).state;
 
-    const retargeted = run(selected, [{ type: EVENT_OBJECTIVE_TARGET, index: 0 }]).state;
+    const retargeted = run(selected, [{ type: EVENT_LEVEL_EDIT, edit: { type: "objective-target", index: 0 } }]).state;
 
     assert.equal(view(selected).entityActions.deleteReason, null);
     assert.deepEqual(targetOf(retargeted), VEHICLE_1);
@@ -234,15 +237,15 @@ describe("the target of an objective", () => {
   });
 
   it("stays when the selected entity is of a different kind: the notice gives the reason", () => {
-    const refused = run(withPedestrian(), [{ type: EVENT_OBJECTIVE_TARGET, index: 0 }]).state;
+    const refused = run(withPedestrian(), [{ type: EVENT_LEVEL_EDIT, edit: { type: "objective-target", index: 0 } }]).state;
 
     assert.deepEqual(targetOf(refused), VEHICLE_0);
-    assert.equal(refused.notice, "Cannot make objective 0 name pedestrian 0: the target of the objective is a vehicle");
+    assert.equal(refused.notice, "Cannot set the target of the objective: the target of the objective is a vehicle");
     assert.equal(undoSteps(refused), 0);
   });
 
   it("has a ring in the overlay, which moves to the new target", () => {
-    const retargeted = run(start(), [select(VEHICLE_1), { type: EVENT_OBJECTIVE_TARGET, index: 0 }]).state;
+    const retargeted = run(start(), [select(VEHICLE_1), { type: EVENT_LEVEL_EDIT, edit: { type: "objective-target", index: 0 } }]).state;
 
     assert.deepEqual(view(start()).overlay.rings.map(({ position }) => position), [{ tileI: 384, tileJ: 384, tileK: 128 }]);
     assert.deepEqual(view(retargeted).overlay.rings.map(({ position }) => position), [{ tileI: 640, tileJ: 640, tileK: 128 }]);
@@ -279,16 +282,20 @@ describe("the scripts on the map", () => {
 });
 
 describe("a drag of a walk point", () => {
-  const stepOf = (state) => view(state).panels.script.steps[0].text;
+  const stepOf = (state) => {
+    const { index, type, x, z, level } = readScript(state.history.present.level, PEDESTRIAN).steps[0];
+
+    return `entry ${index}: type ${type}, x ${x}, z ${z}, level ${level}`;
+  };
   const dragTo = (pixel) => [press(ON_WALK_MARKER), move(pixel), RELEASE];
 
   it("moves the step to the half tile under the pointer, in one undo step, and keeps the selection", () => {
     const dragged = run(withPedestrian(), dragTo([224, 72])).state;
 
-    assert.equal(stepOf(dragged), "1. entry 1: type 1, walk to a point, x 6, z 2, level 1");
+    assert.equal(stepOf(dragged), "entry 1: type 1, x 6, z 2, level 1");
     assert.deepEqual(dragged.selection, PEDESTRIAN);
     assert.equal(undoSteps(dragged), 1);
-    assert.equal(stepOf(run(dragged, [UNDO]).state), "1. entry 1: type 1, walk to a point, x 4, z 2, level 1");
+    assert.equal(stepOf(run(dragged, [UNDO]).state), "entry 1: type 1, x 4, z 2, level 1");
   });
 
   it("changes only the two position bytes of the step in the level", () => {
@@ -311,15 +318,15 @@ describe("a drag of a walk point", () => {
     const released = run(dragging, [RELEASE]).state;
 
     assert.equal(dragging.notice, "Cannot move it there: the position is outside the map");
-    assert.equal(stepOf(released), "1. entry 1: type 1, walk to a point, x 4, z 2, level 1");
+    assert.equal(stepOf(released), "entry 1: type 1, x 4, z 2, level 1");
     assert.equal(undoSteps(released), 0);
   });
 
-  it("does not start on a step that is not a walk step: the notice gives the reason", () => {
+  it("starts on a step with a zone too, and keeps the selection", () => {
     const pressed = run(withPedestrian(), [press(ON_OTHER_MARKER)]).state;
 
-    assert.equal(pressed.gesture, null);
-    assert.equal(pressed.notice, "Cannot move step 2: only a walk step (type 1) can move");
+    assert.equal(pressed.gesture.marker.step.index, 2);
+    assert.equal(pressed.notice, "");
     assert.deepEqual(pressed.selection, PEDESTRIAN);
   });
 
@@ -344,5 +351,136 @@ describe("the panels of a scene", () => {
     assert.equal(view(start()).panels.entity, null);
     assert.equal(view(withPedestrian()).panels.entity.title, "Pedestrian 0");
     assert.equal(view(run(start(), [action("tool", { tool: "entities" }), press(ON_VEHICLE_1), RELEASE]).state).panels.entity.title, "Vehicle 1");
+  });
+});
+
+describe("an edit of a panel", () => {
+  const edit = (fields) => ({ type: "level-edit", edit: fields });
+  const levelOf = (state) => state.history.present.level;
+
+  it("changes the level in one undo step, and undo gives the loaded bytes back", () => {
+    const edited = run(start(), [edit({ type: "setup-field", field: "agents", value: 4 })]).state;
+
+    assert.equal(levelOf(edited)[114083], 4);
+    assert.equal(undoSteps(edited), 1);
+    assert.equal(levelOf(run(edited, [UNDO]).state)[114083], 0);
+    assert.equal(levelOf(run(edited, [UNDO, REDO]).state)[114083], 4);
+  });
+
+  it("refuses a value outside its range: the notice gives the reason and nothing changes", () => {
+    const refused = run(start(), [edit({ type: "setup-field", field: "agents", value: 9 })]).state;
+
+    assert.match(refused.notice, /^Cannot change the setup: .*8/);
+    assert.equal(undoSteps(refused), 0);
+  });
+
+  it("names an edit that the editor does not know", () => {
+    assert.equal(run(start(), [edit({ type: "no-such-edit" })]).state.notice, "Cannot do this: the editor does not know this edit");
+  });
+
+  it("does nothing during a gesture", () => {
+    const pressed = run(withPedestrian(), [press(ON_PEDESTRIAN)]).state;
+
+    assert.equal(run(pressed, [edit({ type: "setup-field", field: "agents", value: 4 })]).state, pressed);
+  });
+});
+
+describe("an edit that waits for a click on the map", () => {
+  const edit = (fields) => ({ type: "level-edit", edit: fields });
+  const withPlace = () => run(start(), [edit({ type: "objective-add", objectiveType: 16 })]).state;
+  const armed = () => run(withPlace(), [{ type: "edit-arm", edit: { type: "objective-position", index: 1 } }]).state;
+  const placeOf = (state) => parseObjectives(state.history.present.level)[1].position;
+
+  it("selects the Entities tool and tells the user to click", () => {
+    assert.equal(armed().tool, "entities");
+    assert.equal(armed().notice, "Click a tile of the map to set the position. Escape cancels.");
+    assert.equal(undoSteps(armed()), 1);
+  });
+
+  it("sends the edit with the top of the clicked tile, in one undo step, and waits no more", () => {
+    const clicked = run(armed(), [press([192, 60]), RELEASE]).state;
+
+    assert.deepEqual(placeOf(clicked), { tileI: 640, tileJ: 384, tileK: 128 });
+    assert.equal(clicked.armedEdit, null);
+    assert.equal(undoSteps(clicked), 2);
+    assert.equal(clicked.notice, "");
+  });
+
+  it("keeps waiting after a click on no tile", () => {
+    const missed = run(armed(), [press([2, 2]), RELEASE]).state;
+
+    assert.notEqual(missed.armedEdit, null);
+    assert.match(missed.notice, /^No tile is under the pointer\./);
+    assert.equal(undoSteps(missed), 1);
+  });
+
+  it("stops at Escape, at a change of tool and at an undo, and the next click selects again", () => {
+    const stopped = [action("selection-clear"), action("tool", { tool: "entities" }), UNDO].map((event) => run(armed(), [event]).state);
+
+    assert.deepEqual(stopped.map((state) => state.armedEdit), [null, null, null]);
+    assert.deepEqual(run(stopped[0], [press(ON_VEHICLE_1), RELEASE]).state.selection, VEHICLE_1);
+  });
+});
+
+describe("the panel that shows", () => {
+  const edit = (fields) => ({ type: "level-edit", edit: fields });
+  const open = (panel) => ({ type: "panel-open", panel });
+  const WALK_PLACE = { tileI: 640, tileJ: 384, tileK: 128 };
+  const ON_ORDER_MARKER = [192, 64];
+  const withWalkOrder = () => {
+    const listed = run(start(), [edit({ type: "order-list-create", id: "wait" })]).state;
+    const first = listTaskLists(listed.history.present.level)[0].first;
+
+    return run(listed, [edit({ type: "order-add", first, id: "walk", position: WALK_PLACE }), action("tool", { tool: "entities" })]).state;
+  };
+  const walkPlaceOf = (state) => {
+    const level = state.history.present.level;
+    const [, walk] = listTaskLists(level)[0].records;
+
+    return orderTarget(level, walk).position;
+  };
+
+  it("is the Entity panel at the start, and only the open panel has its data", () => {
+    assert.equal(view(start()).panels.openPanel, "entity");
+    assert.equal(view(start()).panels.forms.orders, null);
+    assert.notEqual(view(run(start(), [open("orders")]).state).panels.forms.orders, null);
+  });
+
+  it("draws the marker of a walk order only while the Orders panel shows", () => {
+    const markers = (state) => view(state).overlay.markers.filter(({ edit: markerEdit }) => markerEdit?.type === "order-position");
+
+    assert.equal(markers(withWalkOrder()).length, 0);
+    assert.deepEqual(markers(run(withWalkOrder(), [open("orders")]).state).map(({ position }) => position), [WALK_PLACE]);
+  });
+
+  it("lets the Entities tool drag that marker: the order gets the new position in one undo step", () => {
+    const shown = run(withWalkOrder(), [open("orders")]).state;
+    const hovering = run(shown, [{ type: EVENT_HOVER, point: at(ON_ORDER_MARKER) }]).state;
+    const dragged = run(shown, [press(ON_ORDER_MARKER), move([224, 80]), RELEASE]).state;
+
+    assert.equal(view(hovering).hoverInfo, "Marker of the open panel | drag to move it");
+    assert.deepEqual(walkPlaceOf(dragged), { tileI: 896, tileJ: 384, tileK: 128 });
+    assert.equal(undoSteps(dragged), undoSteps(shown) + 1);
+    assert.deepEqual(walkPlaceOf(run(dragged, [UNDO]).state), WALK_PLACE);
+  });
+
+  it("hides the marker above the level slice, and a drag there does not find it", () => {
+    const sliced = run(withWalkOrder(), [open("orders"), action("level-down")]).state;
+
+    assert.deepEqual(view(sliced).overlay.markers, []);
+    assert.deepEqual(walkPlaceOf(run(sliced, [press(ON_ORDER_MARKER), move([224, 80]), RELEASE]).state), WALK_PLACE);
+  });
+
+  it("does not find the marker while a different panel shows", () => {
+    const dragged = run(withWalkOrder(), [press(ON_ORDER_MARKER), move([224, 80]), RELEASE]).state;
+
+    assert.deepEqual(walkPlaceOf(dragged), WALK_PLACE);
+  });
+
+  it("shows a place of a panel line in the centre of the view, and marks nothing on the minimap with the Entity panel", () => {
+    const { effects } = run(start(), [{ type: "place-show", position: { ...WALK_PLACE, extra: 1 } }]);
+
+    assert.deepEqual(effects, [{ type: "centre", position: WALK_PLACE }]);
+    assert.deepEqual(view(start()).minimapMarks, []);
   });
 });

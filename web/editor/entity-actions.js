@@ -6,7 +6,6 @@ import {
   planGiveWeapon,
   planMove,
   planRemoveWeapon,
-  planRetarget,
 } from "./entity-tools.js";
 import { commit } from "./history.js";
 
@@ -14,7 +13,7 @@ const NO_TEXT = "";
 
 /*
   The edits of the selected entity that do not need the pointer: move by an offset, delete, clone, a change of a
-  field, the weapons of a pedestrian and the target of an objective.
+  field and the weapons of a pedestrian.
   Each one takes the session of the editor (see buildSession in editor-state.js) and returns a patch of the editor
   state. A refused edit changes nothing but the notice, which gives the reason.
 */
@@ -62,7 +61,3 @@ export const giveSelectionWeapon = (session, { subtype }) =>
 
 export const removeSelectionWeapon = (session, { index }) =>
   editSelection(session, "remove a weapon of", (level, entity) => planRemoveWeapon(level, entity, index));
-
-// The selected entity becomes the target of the objective
-export const retargetObjective = (session, { index }) =>
-  editSelection(session, `make objective ${index} name`, (level, entity) => planRetarget(level, index, entity));

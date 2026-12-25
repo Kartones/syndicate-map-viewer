@@ -127,7 +127,10 @@ The level in memory is the bytes of the `GAMExx.DAT` file. The editor derives th
 - `parsers/direction.js` holds the rules that connect the direction of an entity to its animation and its frame. `parsers/game-vehicles.js` and `parsers/game-objects.js` hold the picture rules of the game for a vehicle and an object. `parsers/game-trains.js` finds the vehicles of a train. `parsers/game-fields.js` has `setEntityField` and `checkEntityField` for the direction and the health.
 - `parsers/game-weapons.js` reads the weapons that a pedestrian carries and has `giveWeapon` and `removeWeapon`.
 - `parsers/game-scripts.js` reads the script of a pedestrian and has `setWalkPoint`. `parsers/game-objectives.js` reads the objectives and has `setObjectiveTarget`.
-- `web/editor/panels.js` describes the panels as plain data, and `web/editor/panels-ui.js` writes them to the page.
+- `web/editor/panels.js` describes the fields and the weapons of the selected entity. The other panels are plain data that `web/editor/panel-form-ui.js` writes to the page: `seat-panel.js`, `script-panel.js`, `objectives-panel.js`, `orders-panel.js` and `difficulty-panel.js`. `panels-ui.js` shows the panel of the selected tab. The editor builds only the data of the open panel.
+- `web/editor/level-edits.js` holds one table of the edits that the panels send as plain data. The state machine commits each one as one undo step. A button can arm an edit, and the next click on the map sends it with the position.
+- `web/editor/panel-overlays.js` joins the markers of the panels. A marker with an edit can be dragged with the Entities tool.
+- `parsers/game-lists.js` holds the checks and the writes that keep the lists of entities correct. `parsers/game-occupants.js` has `enterVehicle` and `leaveVehicle`. `parsers/game-tasks.js` reads and writes the task records and has `validateTaskRecords`. `parsers/game-setup.js` reads and writes the setup bytes. `parsers/game-script-edit.js` has the script edits and `validateScripts`.
 - `web/editor/level-overlay.js` describes the lines, the markers and the rings of the scripts and the objectives. `web/overlay-geometry.js` turns them into triangles: a line is a quad of 3 pixels, or of its own width, over a dark quad that is 2 pixels wider, and the parts of the selected script come last. `web/overlay-layer.js` draws them with three.js over the map.
 - `parsers/game-info.js` reads the view limits, the setup of the computer players and the use of the task records. `parsers/game-names.js` holds the names of the subtypes, the groups, the flags and the target bits. The Level info panel and the entity panel show them.
 - `web/view-limits.js` turns the view limits of the level into a rectangle for the overlay and for the minimap.
@@ -143,7 +146,7 @@ A state of the undo history is the map together with the level bytes. One state 
 
 ## Hints and help
 
-`web/hints.js` holds the text of each hint and of the help panel in one place. `web/hints-ui.js` writes the hints to the `title` and `aria-label` attributes of the controls, and `web/help-panel.js` shows the help panel. The numbers in the hint texts come from the constants of the code and from the loaded tile set. A test reads `web/index.html` and fails when a button, a selector or a checkbox has no hint.
+`web/hints.js` and the modules of `web/hints/` hold the text of each hint and of the help panel. `web/hints-ui.js` writes the hints to the `title` and `aria-label` attributes of the controls, and `web/help-panel.js` shows the help panel. The numbers in the hint texts come from the constants of the code and from the loaded tile set. A test reads `web/index.html` and fails when a button, a selector or a checkbox has no hint.
 
 ## View state and input
 
@@ -157,7 +160,6 @@ The command `pnpm test` runs the tests with the built-in Node.js test runner. Th
 
 These parts do not exist yet:
 
-- Tools to add and remove a step of a script and an objective.
 - An update of the scenario entries when an entity moves. A pedestrian or a vehicle with a path keeps its old path points.
 - A test of an edited file in the game.
 - The rest of the level data: scenarios (the paths and scripts of pedestrians) and objectives.

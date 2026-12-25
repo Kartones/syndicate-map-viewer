@@ -141,6 +141,8 @@ The libsyndicate documentation gives the position as `tileI = (value << 7) | 0x4
 
 Each entry of type 1 and each entry of type 8 has a position inside the map. The game reads the position only for these two types. Some entries of the other types hold old position bytes.
 
+An entry of the scenario array that is not in use is all zero, or it holds one filler value of the file in byte 5. Entry 0 is not in use in each file, because the offset 0 means "no step".
+
 490 pedestrians of the 60 files have a script. The pedestrian field at offset 40 names the first step, and the field at offset 38 names the current step. For 375 of them the two fields are equal. No two pedestrians share an entry. 750 entries in use, in 233 chains, are not in the script of a pedestrian, and nothing names them. A vehicle has no script: the script of its driver moves it.
 
 The 60 files use 11 types, and the code of the game handles exactly the types 1 to 11. The count of each type is: type 1, 1140 entries. Type 8, 300. Type 2, 268. Type 9, 261. Type 5, 79. Type 3, 51. Type 11, 19. Type 7, 17. Type 10, 15. Type 6, 12. Type 4, 4. Six more entries have the type byte 16. They are not steps: they hold an old copy of the wind block. The largest number of entries in one file is 172, in `GAME31.DAT`.
@@ -165,6 +167,8 @@ The first objective of `GAME01.DAT` has the type 2 and the link 738. The link na
 The 60 files have 110 objectives. The count of each type is: type 16, 30. Type 1, 25. Type 2, 22. Type 11, 12. Type 14, 8. Type 3, 5. Type 5, 4. Type 15, 3. Type 10, 1. The libsyndicate documentation names 1 persuade, 2 assassinate, 3 protect, 5 get equipment, 10 and 11 eliminate, and 16 evacuate. FreeSynd names 14 destroy a vehicle and 15 use a vehicle. Most of these names are not verified.
 
 In each file the objectives are at the start of the list with no hole, and the game reads all 8 entries. The largest number in one file is 5, in `GAME17.DAT` and `GAME39.DAT`. The entries 5, 6 and 7 are zero in each file. The 8 bytes after the last entry, at offset 114082, are the setup of the computer players.
+
+An objective of type 16 holds its position in the units of an entity, with a whole number of levels.
 
 The target depends on the type. The types 1, 2 and 3 name a pedestrian. The types 14 and 15 name a vehicle. Type 5 names a weapon on the ground. Type 16 has a position and no link. The types 10 and 11 have no target.
 

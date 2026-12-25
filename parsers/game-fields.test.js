@@ -154,6 +154,20 @@ describe("setEntityField for the direction of a vehicle", () => {
     assert.deepEqual(validateLevelLinks(turned), []);
   });
 
+  it("turns a vehicle that carries pedestrians and changes no byte of them: in the game files their directions have no relation", () => {
+    const bytes = buildRuleLevel();
+    writeUint16(bytes, 56370 + 28, 2);
+    writeUint16(bytes, 32776 + 36, 23596);
+    bytes[32776 + 10] = 5;
+
+    assert.equal(checkEntityField(bytes, VEHICLE_1, "direction", 192, ANIMATION), null);
+
+    const turned = setEntityField(bytes, VEHICLE_1, "direction", 192, ANIMATION);
+
+    assert.deepEqual(listChangedPositions(bytes, turned), [56386, 56388, 56396]);
+    assert.deepEqual([32776, 71160, 71232].map((offset) => readUint16(turned, offset + 26)), [64, 64, 64]);
+  });
+
   it("gives the first frame of the animation after a turn and a turn back: only the frame differs from the start", () => {
     const bytes = buildRuleLevel();
 

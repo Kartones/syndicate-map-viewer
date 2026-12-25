@@ -30,19 +30,18 @@ import { describeEntityAt, entityOffset, isUsed, readLink, readUint16 } from "./
 */
 export const STEP_WALK = 1;
 export const STEP_USE_VEHICLE = 2;
-
-const STEP_LEAVE_VEHICLE = 3;
-const STEP_WAIT_ON_TILE = 4;
-const STEP_WAIT = 5;
-const STEP_GO_TO_PEDESTRIAN = 6;
-const STEP_MISSION_FAILS = 7;
-const STEP_WAIT_FOR_AGENT = 8;
-const STEP_WALK_AROUND = 9;
-const STEP_TRAIN_STOP = 10;
-const STEP_MISSION_SUCCEEDS = 11;
+export const STEP_LEAVE_VEHICLE = 3;
+export const STEP_WAIT_ON_TILE = 4;
+export const STEP_WAIT = 5;
+export const STEP_GO_TO_PEDESTRIAN = 6;
+export const STEP_MISSION_FAILS = 7;
+export const STEP_WAIT_FOR_AGENT = 8;
+export const STEP_WALK_AROUND = 9;
+export const STEP_TRAIN_STOP = 10;
+export const STEP_MISSION_SUCCEEDS = 11;
 
 // A count above this number ends a step of type 5 at once
-const MAX_WAIT_COUNT = 500;
+export const MAX_WAIT_COUNT = 500;
 const POSITIONED_TYPES = Object.freeze([STEP_WALK, STEP_WAIT_FOR_AGENT]);
 const UNITS_PER_HALF_TILE_SHIFT = 7;
 const HALF_TILE_CENTRE = 0x40;
@@ -54,11 +53,11 @@ const REASON_OUTSIDE = "the position is outside the map";
 // The table of the level file has 128 x 128 tiles
 const FILE_MAP_SIZE = Object.freeze({ xSize: 128, zSize: 128 });
 
-const entryOffset = (index) => SCENARIOS.offset + index * SCENARIOS.entrySize;
+export const entryOffset = (index) => SCENARIOS.offset + index * SCENARIOS.entrySize;
 
-const isEntry = (index) => Number.isInteger(index) && index > 0 && index < SCENARIOS.count;
+export const isEntry = (index) => Number.isInteger(index) && index > 0 && index < SCENARIOS.count;
 
-const readStep = (bytes, index) => {
+export const readStep = (bytes, index) => {
   const offset = entryOffset(index);
 
   return {
@@ -134,6 +133,28 @@ export const stepCount = ({ link }) => (link === NO_LINK ? 0 : link - LINK_BASE)
 
 const NAME_NO_HANDLER = "no handler in the game code";
 
+// The name of each type with no detail of the step, for a menu
+const PLAIN_TYPE_NAMES = Object.freeze({
+  [STEP_WALK]: "walk to a point",
+  [STEP_USE_VEHICLE]: "go to a vehicle and use it",
+  [STEP_LEAVE_VEHICLE]: "leave the vehicle",
+  [STEP_WAIT_ON_TILE]: "wait until on the tile of an entity",
+  [STEP_WAIT]: "wait for a count",
+  [STEP_GO_TO_PEDESTRIAN]: "go to a pedestrian",
+  [STEP_MISSION_FAILS]: "the mission fails",
+  [STEP_WAIT_FOR_AGENT]: "wait until an agent is in the zone",
+  [STEP_WALK_AROUND]: "walk around with no target",
+  [STEP_TRAIN_STOP]: "the train stops and waits",
+  [STEP_MISSION_SUCCEEDS]: "the mission succeeds at once",
+});
+
+/*
+  The types that the code of the game handles, in order: [{ type, name }]
+*/
+export const STEP_TYPES = Object.freeze(
+  Object.entries(PLAIN_TYPE_NAMES).map(([type, name]) => Object.freeze({ type: Number(type), name }))
+);
+
 const describeLinked = (link, fallback) => (link === NO_LINK ? fallback : describeEntityAt(link));
 
 const describeWait = (count) =>
@@ -156,7 +177,7 @@ const TYPE_NAMES = Object.freeze({
 
 export const stepTypeName = (step) => TYPE_NAMES[step.type]?.(step) ?? NAME_NO_HANDLER;
 
-const isHalfTile = (value, tiles) =>
+export const isHalfTile = (value, tiles) =>
   Number.isInteger(value) && value >= 0 && value <= MAX_HALF_TILE && value >> HALF_TILES_PER_TILE_SHIFT < tiles;
 
 /*

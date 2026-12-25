@@ -133,20 +133,8 @@ describe("describeOverlay", () => {
     assert.deepEqual(overlay.markers.map(({ position }) => position), [WALK_1]);
   });
 
-  it("hides the ring of a target that is not shown", () => {
-    const overlay = describeOverlay(buildLevel(), [], null, ({ tileK }) => tileK <= 128);
-
-    assert.deepEqual(overlay.rings.map(({ position }) => position), [{ tileI: 640, tileJ: 640, tileK: 128 }]);
-  });
-
-  it("puts a ring on the entity that an objective names and on the position of an objective", () => {
-    const overlay = describeOverlay(buildLevel(), [], null);
-
-    assert.deepEqual(overlay.rings, [
-      { position: { tileI: 640, tileJ: 640, tileK: 128 }, color: OBJECTIVE_COLOR },
-      { position: { tileI: 640, tileJ: 128, tileK: 256 }, color: OBJECTIVE_COLOR },
-    ]);
-    assert.deepEqual([overlay.lines, overlay.markers], [[], []]);
+  it("has no ring: the rings of the objectives come from the Objectives panel", () => {
+    assert.deepEqual(describeOverlay(buildLevel(), [], null).rings, []);
   });
 
   it("draws the rectangle of the view limits under the scripts when the caller gives it", () => {
@@ -163,12 +151,5 @@ describe("describeOverlay", () => {
       width: 8,
     });
     assert.deepEqual(overlay.lines.slice(4).map(({ color }) => color), [SELECTED_COLOR, SELECTED_COLOR]);
-  });
-
-  it("puts no ring for an objective with no target", () => {
-    const level = buildLevel();
-    writeUint16(level, 113974 + 2, 0);
-
-    assert.equal(describeOverlay(level, [], null).rings.length, 1);
   });
 });
