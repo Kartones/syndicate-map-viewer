@@ -3,6 +3,8 @@ import { filterEntities } from "./display-options.js";
 import { buildEntityInstances } from "./entity-instances.js";
 import { buildMapInstances, buildTileInstance, computeInstanceBounds } from "./map-instances.js";
 import { createMapRenderer } from "./map-renderer.js";
+import { buildOverlayGeometry } from "./overlay-geometry.js";
+import { projectPosition } from "./projection.js";
 import { layoutSpriteAtlas, paintSpriteAtlas } from "./sprite-atlas.js";
 import { buildTileAtlas, findEmptyTiles } from "./tile-atlas.js";
 import {
@@ -20,6 +22,7 @@ const NO_VIEW_PARAMS = Object.freeze({ zoom: null, x: null, y: null });
 const ZOOM_IN = 1;
 const ZOOM_OUT = -1;
 const SHOW_ALL = Object.freeze({ maxLevel: Infinity, hiddenKinds: new Set() });
+const NO_OVERLAY = Object.freeze({ lines: [], markers: [], rings: [] });
 const NO_EDIT_HANDLERS = Object.freeze({
   gestureFor: (press) => gestureForPointer({ ...press, isEditToolActive: false }),
   onHover: () => {},
@@ -35,12 +38,12 @@ const isSameTile = (a, b) =>
   Renders on demand: every change asks for one frame, and several changes before that frame share it.
   A scene is { mapName, map, entities, composedFrames }. The editor replaces the map and the entities of the scene
   with setMap and setEntities. The quads of a layer are computed again in the frame that follows a change of the map,
-  the entities, the display, the highlight or the selection.
+  the entities, the display, the highlight, the selection or the overlay.
 */
 export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange }) => {
   const renderer = createMapRenderer(canvas);
   const emptyTiles = findEmptyTiles(tiles);
-  const stale = { tiles: false, entities: false, highlight: false, selection: false };
+  const stale = { tiles: false, entities: false, highlight: false, selection: false, overlay: false };
 
   let view = { x: 0, y: 0, zoom: 1 };
   let palette = null;
@@ -50,6 +53,7 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
   let display = SHOW_ALL;
   let highlight = null;
   let selectedEntity = null;
+  let overlay = NO_OVERLAY;
   let pointer = null;
   let editHandlers = NO_EDIT_HANDLERS;
   let isFrameRequested = false;
@@ -79,7 +83,11 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
       renderer.selection.setInstances(buildInstancesOf(selectedEntity === null ? [] : [selectedEntity]));
     }
 
-    Object.assign(stale, { tiles: false, entities: false, highlight: false, selection: false });
+    if (stale.overlay) {
+      renderer.overlay.setGeometry(buildOverlayGeometry(overlay, map));
+    }
+
+    Object.assign(stale, { tiles: false, entities: false, highlight: false, selection: false, overlay: false });
   };
 
   const renderFrame = () => {
@@ -152,13 +160,14 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
     entities = newScene.entities;
     highlight = null;
     selectedEntity = null;
+    overlay = NO_OVERLAY;
     paintEntityAtlas();
 
     if (isNewMap) {
       setView(createInitialView(viewParams, scene.bounds, getViewport()));
     }
 
-    markStale({ tiles: true, entities: true, highlight: true, selection: true });
+    markStale({ tiles: true, entities: true, highlight: true, selection: true, overlay: true });
   };
 
   const setMap = (newMap) => {
@@ -180,6 +189,19 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
 
     selectedEntity = entity;
     markStale({ selection: true });
+  };
+
+  // The lines and the markers to draw over the map (see overlay-geometry.js)
+  const setOverlay = (newOverlay) => {
+    overlay = newOverlay;
+    markStale({ overlay: true });
+  };
+
+  // Puts a position { tileI, tileJ, tileK } of the level in the centre of the view
+  const centreOn = (position) => {
+    if (scene !== null) {
+      setView({ ...view, ...projectPosition(position, map) });
+    }
   };
 
   const setDisplay = (newDisplay) => {
@@ -254,6 +276,8 @@ export const createViewer = (canvas, tiles, { onViewChange, onTileAtlasChange })
     setMap,
     setEntities,
     setSelectedEntity,
+    setOverlay,
+    centreOn,
     setDisplay,
     setHighlight,
     setEditHandlers,

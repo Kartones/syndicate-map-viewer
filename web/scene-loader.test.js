@@ -22,7 +22,9 @@ const buildGameBytes = (mapNumber) => {
   return bytes;
 };
 
+// Animation 0 starts at frame 1
 const SPRITE_DATA = {
+  anims: [1],
   frames: [UNUSED, { first: 1, width: 8, height: 1, flags: 0, next: 0 }],
   elements: [UNUSED, { spriteTabIndex: 0, xOffset: 0, yOffset: 0, flipped: false, next: 0 }],
   tabEntries: [{ offset: 0, width: 8, height: 1 }],
@@ -107,6 +109,16 @@ describe("createSceneLoader", () => {
     assert.deepEqual(scene.entities.map(({ kind, currentFrame }) => [kind, currentFrame]), [["pedestrian", 1]]);
     assert.deepEqual([...scene.composedFrames.keys()], [1]);
     assert.equal(calls.spriteLoads, 1);
+  });
+
+  it("gives the animation tables of the sprite data to a level scene, and none to a map with no level", async () => {
+    const { loadScene } = buildLoader();
+
+    const levelScene = await loadScene({ level: "GAME05.DAT", map: "MAP01.DAT" }, MAP_NAMES);
+    const tileScene = await loadScene({ level: null, map: "MAP01.DAT" }, MAP_NAMES);
+
+    assert.deepEqual(levelScene.animation, { anims: [1], frames: SPRITE_DATA.frames });
+    assert.equal(tileScene.animation, null);
   });
 
   it("rejects a level whose map is not in the file list, naming the level and the map", async () => {

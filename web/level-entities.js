@@ -1,4 +1,5 @@
 import { composeFrame } from "../entities/sprite-frame.js";
+import { listDirectionFrames } from "../parsers/direction.js";
 import { parseGame } from "../parsers/game-parser.js";
 
 const NO_OWNER = 0;
@@ -30,10 +31,18 @@ export const listLevelEntities = (levelBytes) => {
 };
 
 /*
-  Returns a Map of frame index -> composed frame, for the frames of the entities that have an image
+  The animation tables that parsers/direction.js needs: { anims, frames }, or null when the sprite data has no
+  list of animations
+*/
+export const toAnimation = ({ anims, frames }) => (anims === undefined ? null : { anims, frames });
+
+/*
+  Returns a Map of frame index -> composed frame, for the frames of the entities that have an image.
+  It also holds the frames that a change of direction can give to an entity, so that the editor can draw them.
 */
 export const composeEntityFrames = (entities, spriteData) => {
-  const frameIndexes = new Set(entities.map((entity) => entity.currentFrame));
+  const animation = toAnimation(spriteData);
+  const frameIndexes = new Set(entities.flatMap((entity) => [entity.currentFrame, ...listDirectionFrames(entity, animation)]));
 
   return new Map(
     frameIndexes

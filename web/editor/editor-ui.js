@@ -40,6 +40,7 @@ const hoverInfo = document.querySelector("#hover-info");
 const selectionInfo = document.querySelector("#selection-info");
 const editNotice = document.querySelector("#edit-notice");
 const kindToggles = document.querySelectorAll("[data-entity-kind]");
+const scriptsToggle = document.querySelector("#show-scripts");
 
 const createToolButton = (toolHints) => ({ id, label }) => {
   const button = document.createElement("button");
@@ -65,10 +66,10 @@ const isTypedInField = (event) => !isCommand(event) && isFormField(event);
 
 /*
   The editor controls of the page. onAction(action) gets the actions of shortcuts.js, from the buttons and from the keys.
-  onKindToggle(kind, isShown) follows the entity kind checkboxes. The tool buttons come from the list of tools.js,
-  with the hints of toolHints (see createToolHints in hints.js).
+  onKindToggle(kind, isShown) follows the entity kind checkboxes and onScriptsToggle(isShown) the All scripts checkbox.
+  The tool buttons come from the list of tools.js, with the hints of toolHints (see createToolHints in hints.js).
 */
-export const createEditorUi = ({ toolHints, onAction, onKindToggle }) => {
+export const createEditorUi = ({ toolHints, onAction, onKindToggle, onScriptsToggle }) => {
   const buttons = TOOLS.map(createToolButton(toolHints));
 
   toolButtons.replaceChildren(...buttons);
@@ -87,6 +88,11 @@ export const createEditorUi = ({ toolHints, onAction, onKindToggle }) => {
       onKindToggle(toggle.dataset.entityKind, toggle.checked);
     })
   );
+
+  scriptsToggle.addEventListener("change", () => {
+    scriptsToggle.blur();
+    onScriptsToggle(scriptsToggle.checked);
+  });
 
   window.addEventListener("keydown", (event) => {
     const action = isTypedInField(event) ? null : editorActionForKey(event);
@@ -126,5 +132,6 @@ export const createEditorUi = ({ toolHints, onAction, onKindToggle }) => {
     setHoverInfo: (text) => { hoverInfo.textContent = text; },
     setSelectionInfo: (text) => { selectionInfo.textContent = text; },
     setNotice: (text) => { editNotice.textContent = text; },
+    setScriptsShown: (isShown) => { scriptsToggle.checked = isShown; },
   };
 };

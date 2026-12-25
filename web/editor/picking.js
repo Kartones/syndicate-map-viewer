@@ -4,6 +4,7 @@ import { listTilesAtPixel, projectEntity, tileDepth, toPixel, toTileImagePixel }
 
 export const HIT_TILE = "tile";
 export const HIT_ENTITY = "entity";
+export const HIT_STEP = "step";
 
 const OPAQUE = 1;
 const NO_DEPTH = -Infinity;

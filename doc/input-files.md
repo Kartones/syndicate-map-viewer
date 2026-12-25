@@ -18,7 +18,7 @@ All the multi-byte numbers are little endian (the least significant byte is firs
 | `HSPR-0.DAT` | Pixels of each sprite | `entities/sprite.js` | Yes |
 | `HFRA-0.ANI` | Animation frames | `parsers/ani-parser.js` | Yes |
 | `HELE-0.ANI` | Sprite parts of each frame | `parsers/ani-parser.js` | Yes |
-| `HSTA-0.ANI` | First frame of each animation | `parsers/ani-parser.js` | No, only the animation exporter |
+| `HSTA-0.ANI` | First frame of each animation | `parsers/ani-parser.js` | Yes, to turn a pedestrian |
 | `COL01.DAT` | Type of each tile | `parsers/col-parser.js` | Yes, optional |
 | `MISSxx.DAT` | Texts of a mission | None | No |
 
@@ -72,8 +72,8 @@ A level file is always 116010 bytes after decompression. It is a memory image of
 | 97128 | Scenarios (paths and scripts of pedestrians) | 2048 | 8 |
 | 113512 | Not known | 1 | 448 |
 | 113960 | Map information | 1 | 14 |
-| 113974 | Objectives | 10 | 14 |
-| 114114 | Not known | 1 | 1896 |
+| 113974 | Objectives | 7 | 14 |
+| 114072 | Not known | 1 | 1938 |
 
 The viewer reads the pedestrians, the vehicles, the objects, the weapons and the map number. The editor also reads and writes the table of entities and the links. The other parts are not verified.
 
@@ -116,7 +116,7 @@ The map information at offset 113960 starts with the map number (2 bytes). The l
 
 ## GAMExx.DAT: scripts, objectives, weapons and direction
 
-This section holds measurements of the 60 level files. The editor does not read or write these parts yet. The meaning of a value is a deduction from the data, and the text says so. No value was tested in the game.
+This section holds measurements of the 60 level files. The editor reads these parts. It writes the direction, the health, the lists of weapons, the position of a walk step and the target of an objective. The meaning of a value is a deduction from the data, and the text says so. No value was tested in the game.
 
 ### Scenario entries (scripts)
 
@@ -133,7 +133,11 @@ A scenario entry is one step of the script of a pedestrian. The array starts at 
 
 The next step is an offset, not an index: 1445 of the 1448 values that are not 0 are a multiple of 8. To get the index of the entry, divide the value by 8. The pedestrian fields at offsets 38 and 40 use the same unit. For example, pedestrian 8 of `GAME01.DAT` has the values 456 and 440, which are the entries 57 and 55.
 
-The libsyndicate documentation gives the position as `tileI = (value << 7) | 0x40` and `tileK = value << 7`. The horizontal positions agree with the data: the steps with a position in `GAME01.DAT` have x values from 101 to 160 and z values from 60 to 155 in half tiles, which is inside the map and around its base. The altitude byte is 2 in each step of type 8, and 2 is the ground level of the entities. In the steps of type 1 the byte is 2, 5, 6 or 9, so it is not sure that this byte is only an altitude.
+The libsyndicate documentation gives the position as `tileI = (value << 7) | 0x40` and `tileK = value << 7`. The horizontal positions agree with the data: the steps with a position in `GAME01.DAT` have x values from 101 to 160 and z values from 60 to 155 in half tiles, which is inside the map and around its base. The third position byte is a level. For 1388 of the 1459 positions inside the map in the 60 files, the tile below that level is visible and the tile at that level is transparent. So the byte names the level where the pedestrian stands at that point.
+
+Each entry of type 1 and each entry of type 8 has a position inside the map. The entries of the other types do not.
+
+490 pedestrians of the 60 files have a script. The pedestrian field at offset 40 names the first step, and the field at offset 38 names the current step. For 375 of them the two fields are equal. No two pedestrians share an entry. 756 entries in use are not in the script of a pedestrian, and nothing that names them was found. No field of a vehicle that names a script was found.
 
 The 60 files use 12 types. The count of each type is: type 1, 1140 entries. Type 8, 300. Type 2, 268. Type 9, 261. Type 5, 79. Type 3, 51. Type 11, 19. Type 7, 17. Type 10, 15. Type 6, 12. Type 16, 6. Type 4, 4. The largest number of entries in one file is 172, in `GAME31.DAT`.
 
@@ -155,7 +159,9 @@ The first objective of `GAME01.DAT` has the type 2 and the link 738. The link na
 
 The count of each type in the 600 entries of the 60 files is: type 0, 485. Types 1 and 16, 30 each. Type 2, 22. Type 11, 12. Type 14, 8. Type 3, 5. Type 5, 4. Type 15, 3. Type 10, 1. The libsyndicate documentation names 1 persuade, 2 assassinate, 3 protect, 5 get equipment, 10 and 11 eliminate, 13 rescue, 14 use a vehicle and 16 evacuate. These names are not verified. Type 15 is in the files and has no name.
 
-The entries 7 and 8 of `GAME01.DAT` hold values that do not fit an objective. It is possible that the array has fewer than 10 entries and that different data follows it. This is not verified.
+The list of objectives ends at the first entry with the type 0. The 60 files have 110 objectives, and one file has 5 at most. The entries 7, 8 and 9 of the libsyndicate layout hold different data: entry 8 is not zero in 60 files, entry 7 in 56 files and entry 9 in 47 files. So the list has 7 entries at most. The counts of the types in this section include these three entries. For example, 5 of the 30 entries of type 1 are entry 8 and are not objectives.
+
+The target depends on the type. The types 1, 2 and 3 name a pedestrian. The types 14 and 15 name a vehicle. Type 5 names a weapon on the ground. Type 16 has a position and no link. The types 10 and 11 have no target.
 
 ### Weapons
 
@@ -163,11 +169,15 @@ The 60 files have 2171 weapons in use. 2110 of them have an owner, and 61 are on
 
 The weapons of one pedestrian form a list. The pedestrian field at offset 58 names the first weapon. In the weapon, the field at offset 28 names the next weapon of the list, the field at offset 30 names the previous weapon or the owner, and the field at offset 32 names the owner. In `GAME01.DAT`, the weapons 4 and 6 have the same owner and name each other. The field at offset 20 holds the ammunition, for example 299 for a weapon of subtype 5 and 12 for a weapon of subtype 2.
 
+More measurements of the 2110 carried weapons: each one has the orientation of its owner, and each one has the byte 5 at offset 10. A weapon on the ground has the byte 4 there. 2107 have the position of their owner and are before the owner in the list of that tile. The pedestrian field at offset 68 is 0 for 1861 pedestrians with weapons, and it names the first weapon for the other 36. These 36 have an animation that shows a weapon, so this field is the weapon that the pedestrian holds. No pedestrian carries more than 6 weapons. One pedestrian carries 6, in `GAME91.DAT`.
+
 ### Direction and health
 
 The orientation field at offset 26 uses the range 0 to 255 for a full turn. The pedestrians of the 60 files use 249 different values. The most frequent values are 0 (1004 pedestrians), 64 (911), 128 (563) and 192 (421).
 
-In `GAME01.DAT`, the health field at offset 20 is 16 for each of the 8 pedestrians of group 2 and 0 for the other pedestrians.
+In `GAME01.DAT`, the health field at offset 20 is 16 for each of the 8 pedestrians of group 2 and 0 for the other pedestrians. The ranges of the health in the 60 files are: -13 to 20 for a pedestrian, -1 to 600 for a vehicle, -2 to 100 for an object, and 0 to 9999 for the ammunition of a weapon.
+
+The direction of a pedestrian sets its picture. The direction index is `((orientation + 16) >> 5) & 7`, which gives 8 directions. For 7977 of the 8311 pedestrians, the current animation is the base animation plus a state plus the direction index. The state is 0 (2378 pedestrians), 8 (5569), 24 (22) or 64 (8). No such rule holds for each vehicle or each object. Each vehicle in the files has the orientation 0, 64, 128 or 192.
 
 ## The sprite files
 

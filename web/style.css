@@ -169,3 +169,110 @@ body:not([data-tool="inspect"]) #viewport {
 #help-content li {
   margin: 2px 0;
 }
+
+/* The panels are under the three bars and end above the status bars. Each one closes with a click on its title. */
+#side-panels {
+  position: fixed;
+  top: 124px;
+  left: 8px;
+  width: 300px;
+  max-height: calc(100vh - 124px - 120px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #666 transparent;
+}
+
+#side-panels[hidden] {
+  display: none;
+}
+
+.panel {
+  display: block;
+  flex: none;
+}
+
+.panel summary {
+  cursor: pointer;
+  color: #ff9cec;
+}
+
+.panel-title {
+  margin-top: 6px;
+  font-weight: 600;
+}
+
+.panel-note {
+  margin-top: 4px;
+  color: #aaa;
+}
+
+.panel-note:empty {
+  display: none;
+}
+
+.panel-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.panel-row[hidden],
+#entity-body[hidden] {
+  display: none;
+}
+
+.panel input[type="number"] {
+  width: 64px;
+}
+
+.panel dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  margin: 6px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel dt {
+  color: #aaa;
+}
+
+.panel dd {
+  margin: 0;
+}
+
+.panel ul,
+.panel ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.panel li {
+  margin: 3px 0;
+}
+
+.panel li button {
+  margin-left: 4px;
+}
+
+#direction-buttons button.selected {
+  background: #ff40d9;
+  border-color: #ff40d9;
+  color: #000;
+}
+
+#script-steps li.current {
+  color: #ffe633;
+}
+
+/* The texts of these lists have their own numbers */
+#script-steps,
+#objectives-list {
+  padding-left: 0;
+  list-style: none;
+}

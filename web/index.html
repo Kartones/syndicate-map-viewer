@@ -48,6 +48,10 @@
           <label><input id="show-pedestrian" type="checkbox" data-entity-kind="pedestrian" checked /> Pedestrians</label>
           <label><input id="show-vehicle" type="checkbox" data-entity-kind="vehicle" checked /> Vehicles</label>
           <label><input id="show-object" type="checkbox" data-entity-kind="object" checked /> Objects</label>
+          <label><input id="show-weapon" type="checkbox" data-entity-kind="weapon" checked /> Weapons</label>
+        </span>
+        <span class="group">
+          <label><input id="show-scripts" type="checkbox" /> All scripts</label>
         </span>
       </div>
     </div>
@@ -56,6 +60,46 @@
       <div id="tile-palette-scroll">
         <canvas id="tile-palette-canvas"></canvas>
       </div>
+    </aside>
+    <aside id="side-panels" hidden>
+      <details id="objectives-panel" class="bar panel" open>
+        <summary id="objectives-panel-summary">Objectives</summary>
+        <div id="objectives-note" class="panel-note"></div>
+        <ul id="objectives-list"></ul>
+      </details>
+      <details id="entity-panel" class="bar panel" open>
+        <summary id="entity-panel-summary">Entity</summary>
+        <div id="entity-note" class="panel-note"></div>
+        <div id="entity-body">
+          <div id="entity-title" class="panel-title"></div>
+          <dl id="entity-rows"></dl>
+          <div class="panel-row">
+            <span>Direction</span>
+            <input id="direction-value" type="number" min="0" max="255" step="1" />
+          </div>
+          <div id="direction-buttons" class="panel-row"></div>
+          <div id="direction-note" class="panel-note"></div>
+          <div class="panel-row">
+            <label for="health-value" id="health-label">Health</label>
+            <input id="health-value" type="number" step="1" />
+            <span id="health-range"></span>
+          </div>
+        </div>
+      </details>
+      <details id="weapons-panel" class="bar panel" open>
+        <summary id="weapons-panel-summary">Weapons</summary>
+        <div id="weapons-note" class="panel-note"></div>
+        <ul id="weapons-list"></ul>
+        <div id="weapons-give" class="panel-row">
+          <select id="weapon-give-select"></select>
+          <button id="weapon-give" type="button">Give</button>
+        </div>
+      </details>
+      <details id="script-panel" class="bar panel" open>
+        <summary id="script-panel-summary">Script</summary>
+        <div id="script-note" class="panel-note"></div>
+        <ol id="script-steps"></ol>
+      </details>
     </aside>
     <aside id="help-panel" class="bar" hidden>
       <div id="help-content"></div>

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { composeEntityFrames, listPlacedEntities } from "./level-entities.js";
+import { composeEntityFrames, listPlacedEntities, toAnimation } from "./level-entities.js";
 
 const UNUSED = {};
 
@@ -46,5 +46,32 @@ describe("composeEntityFrames", () => {
     assert.deepEqual([...frames.keys()], [3, 1]);
     assert.deepEqual([frames.get(1).width, frames.get(1).originX, frames.get(1).originY], [8, -3, -1]);
     assert.equal(frames.get(3).pixels.length, 4);
+  });
+});
+
+describe("composeEntityFrames with the animation tables", () => {
+  // The animations 10 to 17 stand still in the 8 directions, with the single frames 1 to 8 of 8 x 1 pixels
+  const frames = [UNUSED, ...Array.from({ length: 8 }, (_, direction) => ({ first: 1, width: 8, height: 1, flags: 0, next: direction + 1 }))];
+  const anims = [...new Array(10).fill(0), 1, 2, 3, 4, 5, 6, 7, 8];
+  const spriteData = { ...SPRITE_DATA, frames, anims };
+  const pedestrian = { kind: "pedestrian", baseAnim: 10, currentAnim: 12, currentFrame: 3, orientation: 64 };
+
+  it("also composes the frame of each direction that a pedestrian can turn to", () => {
+    const composed = composeEntityFrames([pedestrian], spriteData);
+
+    assert.deepEqual([...composed.keys()].sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  it("composes only the current frame of a vehicle", () => {
+    const composed = composeEntityFrames([{ ...pedestrian, kind: "vehicle" }], spriteData);
+
+    assert.deepEqual([...composed.keys()], [3]);
+  });
+});
+
+describe("toAnimation", () => {
+  it("gives the first frame of each animation and the frames, or null when the sprite data has no animation list", () => {
+    assert.deepEqual(toAnimation({ anims: [0, 4], frames: [{ next: 0 }] }), { anims: [0, 4], frames: [{ next: 0 }] });
+    assert.equal(toAnimation(SPRITE_DATA), null);
   });
 });

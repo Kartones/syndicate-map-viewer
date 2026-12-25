@@ -6,6 +6,7 @@ import { TILES_FILE_NAME, TILE_TYPES_FILE_NAME } from "./constants.js";
 import { fetchDataFile, fetchEditedFile, fetchFileList, saveEditedFile } from "./data-loader.js";
 import { createEditor, createEditorContext } from "./editor/editor.js";
 import { createEditorUi } from "./editor/editor-ui.js";
+import { createPanelsUi } from "./editor/panels-ui.js";
 import { createHelpPanel } from "./help-panel.js";
 import { createToolHints } from "./hints.js";
 import { applyControlHints } from "./hints-ui.js";
@@ -127,6 +128,14 @@ const createEditorParts = (tiles, tileTypes) => {
     toolHints,
     onAction: (action) => app.editor.handleAction(action),
     onKindToggle: (kind, isShown) => app.editor.setKindShown(kind, isShown),
+    onScriptsToggle: (isShown) => app.editor.setScriptsShown(isShown),
+  });
+  const panels = createPanelsUi({
+    onField: (field, value) => app.editor.setField(field, value),
+    onGiveWeapon: (subtype) => app.editor.giveWeapon(subtype),
+    onRemoveWeapon: (index) => app.editor.removeWeapon(index),
+    onRetarget: (index) => app.editor.setObjectiveTarget(index),
+    onSelectEntity: (ref) => app.editor.selectEntity(ref),
   });
 
   app.viewer = createViewer(canvas, tiles, {
@@ -136,6 +145,7 @@ const createEditorParts = (tiles, tileTypes) => {
   app.editor = createEditor({
     viewer: app.viewer,
     ui,
+    panels,
     tilePalette,
     helpPanel,
     context,

@@ -6,6 +6,7 @@ export const SPRITE_DAT_FILE_NAME = "HSPR-0.DAT";
 export const SPRITE_TAB_FILE_NAME = "HSPR-0.TAB";
 export const SPRITE_FRAMES_FILE_NAME = "HFRA-0.ANI";
 export const SPRITE_ELEMENTS_FILE_NAME = "HELE-0.ANI";
+export const SPRITE_ANIMS_FILE_NAME = "HSTA-0.ANI";
 
 export const ATLAS_COLUMNS = 16;
 export const ATLAS_ROWS = 16;

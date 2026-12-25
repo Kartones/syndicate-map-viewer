@@ -1,16 +1,19 @@
 import { checkDelete } from "../../parsers/game-edit.js";
 import { formatLevelSlice } from "../display-options.js";
 import { NO_SELECTION_REASON } from "../hints.js";
-import { buildSession, currentState, listCurrentEntities } from "./editor-state.js";
+import { buildSession, currentState, listCurrentEntities, listDrawnScripts } from "./editor-state.js";
 import { checkCloneNear, describeLock, formatSlotUsage } from "./entity-tools.js";
 import { canRedo, canUndo, isDirty } from "./history.js";
 import { formatEntityInfo, formatHoverInfo, formatTileLabel } from "./hover-info.js";
+import { describeOverlay } from "./level-overlay.js";
+import { describePanels } from "./panels.js";
 import { HIT_ENTITY, HIT_TILE } from "./picking.js";
 import { findTool } from "./tools.js";
 
 const NO_TEXT = "";
 const NO_ENTITIES = Object.freeze([]);
 const NO_SELECTION_ACTIONS = Object.freeze({ cloneReason: NO_SELECTION_REASON, deleteReason: NO_SELECTION_REASON });
+const NO_OVERLAY = Object.freeze({ lines: NO_ENTITIES, markers: NO_ENTITIES, rings: NO_ENTITIES });
 
 const describeHistory = ({ history, saveNote }) => ({
   canUndo: history !== null && canUndo(history),
@@ -29,6 +32,8 @@ const EMPTY_SCENE_VIEW = Object.freeze({
   selectionInfo: NO_TEXT,
   levelSlice: NO_TEXT,
   entityActions: NO_SELECTION_ACTIONS,
+  panels: null,
+  overlay: NO_OVERLAY,
 });
 
 const describeHover = (state, session, level, tileTypes) => {
@@ -56,6 +61,18 @@ const describeSelection = (entity, level, map) => {
   };
 };
 
+// A map with no level has no panel and no overlay
+const describeLevel = (state, level) => {
+  if (level === null) {
+    return { panels: null, overlay: NO_OVERLAY };
+  }
+
+  return {
+    panels: describePanels(level, state.selection, state.scene.animation),
+    overlay: describeOverlay(level, listDrawnScripts(state), state.selection),
+  };
+};
+
 const describeScene = (state, context, tileTypes) => {
   const { map, level } = currentState(state);
   const session = buildSession(state, context);
@@ -67,25 +84,29 @@ const describeScene = (state, context, tileTypes) => {
     levelSlice: formatLevelSlice(state.display.maxLevel, state.scene.map),
     ...describeHover(state, session, level, tileTypes),
     ...describeSelection(session.selectedEntity, level, state.scene.map),
+    ...describeLevel(state, level),
   };
 };
 
 /*
   What the page shows for a state of the editor (editor-state.js), as plain data. The controller gives each part to
   the viewer and to the DOM. tileTypes is the parsed COL01.DAT, or null.
-    tool, selectedTile, selectedTileLabel, display, isHelpOpen, notice
+    tool, selectedTile, selectedTileLabel, display, showsAllScripts, isHelpOpen, notice
     map, entities            what the viewer draws, with the change of a gesture that is not released yet
     highlight                the tile image to highlight, or null
     selectedEntity           the selected entity, or null
     hoverInfo, selectionInfo, levelSlice    the texts of the status bars and of the level slice
     history                  { canUndo, canRedo, canSave, isDirty, saveNote }
     entityActions            { cloneReason, deleteReason }: null when the action is possible
+    panels                   what the panels show (see panels.js), or null with no level
+    overlay                  the lines and the markers of the scripts and the objectives (see level-overlay.js)
 */
 export const describeEditor = (state, context, tileTypes) => ({
   tool: state.tool,
   selectedTile: state.selectedTile,
   selectedTileLabel: formatTileLabel(state.selectedTile, tileTypes),
   display: state.display,
+  showsAllScripts: state.showsAllScripts,
   isHelpOpen: state.isHelpOpen,
   notice: state.notice,
   history: describeHistory(state),

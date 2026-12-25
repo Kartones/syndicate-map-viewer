@@ -43,6 +43,16 @@ const projectAnchor = (entity, map) => {
   };
 };
 
+/*
+  The world point of a position { tileI, tileJ, tileK } in entity units, in whole source pixels with y up:
+  the anchor of an entity at that position
+*/
+export const projectPosition = (position, map) => {
+  const anchor = projectAnchor(position, map);
+
+  return { x: Math.floor(anchor.x), y: -Math.floor(anchor.y) };
+};
+
 export const entityDepth = (entity) => {
   const tileX = Math.floor(entity.tileI / ENTITY_UNITS_PER_TILE);
   const tileZ = Math.floor(entity.tileJ / ENTITY_UNITS_PER_TILE);

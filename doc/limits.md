@@ -33,7 +33,8 @@ A level file (`GAMExx.DAT`) has a fixed size of 116010 bytes. Each kind of entit
 - Weapons: 512 slots (format). The largest use is 102, in `GAME99.DAT` (measured). A weapon that a pedestrian carries also uses a slot.
 - Effects, such as flames and shots: 256 slots (format). No level file uses a slot (measured). The game fills this array while it runs (not verified).
 - Scenario entries, the points of the paths and scripts of pedestrians: 2048 slots of 8 bytes (format, not verified by this project). The largest use is 172, in `GAME31.DAT` (measured with the rule "the type byte of the entry is not zero").
-- Objectives: 10 slots (format, not verified by this project). The largest use is 5, in `GAME17.DAT` (measured).
+- Objectives: 7 slots (measured: the next entries hold different data). The largest use is 5 (measured).
+- Weapons of one pedestrian: 6 at most, in `GAME91.DAT` (measured). The editor does not give a seventh weapon.
 
 Limits of the fields of an entity:
 
@@ -42,8 +43,8 @@ Limits of the fields of an entity:
 - Altitude, measured: the maps have 12 levels, but 109 of the 16653 entities in the 60 levels have an altitude of level 12 or more. The largest is level 31. The meaning of these values is not known. One possible cause is that the game stores entities that are not on the map there.
 - Animation and frame, format: an entity names its frame and its animations with numbers of 2 bytes. The files hold 8948 frames and 1970 animations (measured), so a valid frame index is below 8948.
 - Links, format: an entity points to a different entity with a number of 2 bytes, which is the offset in the file minus 32774. Thus a link can reach an offset up to 98309. This range covers the pedestrians, the vehicles, the objects, the weapons and the effects. It also covers the first part of the scenario array.
-- Orientation, not verified: the value 0 to 255 is a full turn, and the game has 8 drawn directions.
-- Health, not verified: a number of 2 bytes with a sign. The libsyndicate documentation says that the health of an agent is 16 at most.
+- Orientation, measured: the value 0 to 255 is a full turn. A pedestrian has 8 drawn directions of 32 units each. Each vehicle in the files uses 0, 64, 128 or 192.
+- Health, measured: a number of 2 bytes with a sign. The ranges in the files are -13 to 20 for a pedestrian, -1 to 600 for a vehicle, -2 to 100 for an object, and 0 to 9999 for the ammunition of a weapon. The editor accepts only these ranges.
 - Number of levels, measured: the game has the files `GAME01.DAT` to `GAME50.DAT` and `GAME90.DAT` to `GAME99.DAT`. The file name has two digits.
 
 ## Limits of the graphics
@@ -59,7 +60,11 @@ Limits of the fields of an entity:
 
 These limits belong to this project, not to the game.
 
-- The editor changes tiles, moves and deletes entities, and saves the map and the level. It adds an entity only as a clone of an entity of the level. A clone has no weapon, no vehicle and no script. The editor does not change scenarios or objectives.
+- The editor changes tiles, and it moves, deletes and clones entities. It sets the direction and the health, gives and removes weapons, moves a walk step of a script and sets the target of an objective. It adds an entity only as a clone of an entity of the level. A clone has no weapon, no vehicle and no script. The editor does not add or remove a step of a script or an objective.
+- A turn changes the picture of a pedestrian only. A vehicle, an object and a weapon keep their picture.
+- The editor refuses to remove the weapon that a pedestrian holds.
+- The editor refuses to move a pedestrian whose weapon is not at its position. Three pedestrians in the game files are like this.
+- The markers of the scripts and the rings of the objectives ignore the level slice.
 - No edited file was tested in the game.
 - The editor refuses to delete an entity that a link field, a scenario entry or an objective names, and an entity that names a different entity. In `GAME01.DAT`, 31 of the 38 drawn entities can be deleted and all 38 can be moved.
 - The editor refuses to move a pedestrian that is inside a vehicle and a vehicle that carries a pedestrian. It also refuses to move an entity whose list has broken links or that a second list names.
@@ -74,7 +79,7 @@ These limits belong to this project, not to the game.
 - The depth order of an entity against the tiles is an approximation. A wide sprite, such as a car, can lose pixels where it reaches two rows forward.
 - The viewer does not draw a weapon that has an owner, and it does not draw effects. In `GAME01.DAT` all 6 weapons have an owner, so no weapon is on the screen. No weapon on the ground was checked by eye.
 - The viewer does not draw an entity whose frame has no size. In `GAME02.DAT` this is 1 of 350 entities.
-- The viewer uses only the fields that it needs from `GAMExx.DAT`. It does not read the scenarios, the objectives, the table of entities on each tile or the links between entities.
+- The editor reads the scenarios and the objectives, but it does not know the meaning of most step types.
 - The viewer uses `HSPR-0.DAT` only. The game also has `HSPR-1.DAT`, which the viewer does not load.
 - The viewer does not know which palette a level uses. The user selects the palette.
 - The editor shows the tile type from `COL01.DAT` and does not use it for a rule. It does not know where a pedestrian can walk.

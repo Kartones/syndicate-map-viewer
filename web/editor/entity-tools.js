@@ -1,5 +1,10 @@
 import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "../../parsers/game-edit.js";
+import { checkEntityField, setEntityField } from "../../parsers/game-fields.js";
+import { KIND_WEAPON } from "../../parsers/game-layout.js";
 import { countSlots } from "../../parsers/game-links.js";
+import { checkRetarget, setObjectiveTarget } from "../../parsers/game-objectives.js";
+import { checkWalkPoint, setWalkPoint } from "../../parsers/game-scripts.js";
+import { checkGiveWeapon, checkRemoveWeapon, giveWeapon, listCarriedWeapons, removeWeapon } from "../../parsers/game-weapons.js";
 import { ENTITY_UNITS_PER_TILE } from "../constants.js";
 
 const CAN_EDIT = "can move and be deleted";
@@ -42,17 +47,35 @@ export const describeLock = (level, mapSize, entity) =>
   An edit of the level that the rules of parsers/game-edit.js can refuse: { level, reason }.
   With a reason the level is the one that came in.
 */
-export const planMove = (level, mapSize, ref, position) => {
-  const reason = checkMove(level, ref, position, mapSize);
+const plan = (level, reason, edit) => ({ level: reason === null ? edit() : level, reason });
 
-  return { level: reason === null ? moveEntity(level, ref, position) : level, reason };
+export const planMove = (level, mapSize, ref, position) =>
+  plan(level, checkMove(level, ref, position, mapSize), () => moveEntity(level, ref, position));
+
+export const planDelete = (level, ref) => plan(level, checkDelete(level, ref), () => deleteEntity(level, ref));
+
+// animation is the animation tables of the scene, for the picture of a pedestrian that turns, or null
+export const planField = (level, ref, field, value, animation) =>
+  plan(level, checkEntityField(level, ref, field, value), () => setEntityField(level, ref, field, value, animation));
+
+export const planGiveWeapon = (level, ref, subtype) =>
+  plan(level, checkGiveWeapon(level, ref, subtype), () => giveWeapon(level, ref, subtype).bytes);
+
+const checkCarriedBy = (level, ref, weaponIndex) => {
+  const isCarried = listCarriedWeapons(level, ref).some((weapon) => weapon.index === weaponIndex);
+
+  return isCarried ? checkRemoveWeapon(level, { kind: KIND_WEAPON, index: weaponIndex }) : `it does not carry weapon ${weaponIndex}`;
 };
 
-export const planDelete = (level, ref) => {
-  const reason = checkDelete(level, ref);
+export const planRemoveWeapon = (level, ref, weaponIndex) =>
+  plan(level, checkCarriedBy(level, ref, weaponIndex), () => removeWeapon(level, { kind: KIND_WEAPON, index: weaponIndex }));
 
-  return { level: reason === null ? deleteEntity(level, ref) : level, reason };
-};
+export const planRetarget = (level, objectiveIndex, ref) =>
+  plan(level, checkRetarget(level, objectiveIndex, ref), () => setObjectiveTarget(level, objectiveIndex, ref));
+
+// halfTile is { x, z }: the position of a walk step of a script, in half tiles
+export const planWalkPoint = (level, mapSize, stepIndex, halfTile) =>
+  plan(level, checkWalkPoint(level, stepIndex, halfTile, mapSize), () => setWalkPoint(level, stepIndex, halfTile));
 
 // Where a copy can go, from its source: one tile along tileI, along tileJ, back along tileI, back along tileJ
 const CLONE_OFFSETS = Object.freeze([

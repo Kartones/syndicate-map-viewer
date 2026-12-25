@@ -6,13 +6,17 @@ import { join } from "node:path";
 import { TOOLS } from "./editor/tools.js";
 import {
   CONTROL_HINTS,
+  DIRECTION_BUTTONS,
   NO_SELECTION_REASON,
   STATE_HINT_IDS,
   cloneHint,
   createToolHints,
   deleteHint,
+  giveWeaponHint,
   listHintTexts,
   redoHint,
+  removeWeaponHint,
+  retargetHint,
   saveHint,
   undoHint,
 } from "./hints.js";
@@ -32,7 +36,7 @@ describe("the hints of the page", () => {
     const withoutHint = listControlIds().filter((id) => !hintedIds.includes(id));
 
     assert.deepEqual(withoutHint, []);
-    assert.ok(listControlIds().length >= 18);
+    assert.ok(listControlIds().length >= 24);
   });
 
   it("has no hint for an element that is not in index.html", () => {
@@ -77,6 +81,42 @@ describe("the hints that follow a state", () => {
     assert.equal(cloneHint("no free pedestrian slot: 256 of 256 in use"), "Clone is not possible: no free pedestrian slot: 256 of 256 in use.");
     assert.equal(deleteHint("scenario 3 points to it"), "Delete is not possible: scenario 3 points to it.");
     assert.equal(cloneHint(NO_SELECTION_REASON), "Clone is not possible: select an entity with the Entities tool first.");
+  });
+});
+
+describe("the hints of the level edits", () => {
+  it("give the reason when a weapon or a target cannot change", () => {
+    assert.equal(giveWeaponHint("no free weapon slot: 512 of 512 in use"), "Give is not possible: no free weapon slot: 512 of 512 in use.");
+    assert.equal(removeWeaponHint("objective 0 points to it"), "Remove is not possible: objective 0 points to it.");
+    assert.equal(retargetHint("it is the target already"), "Set target is not possible: it is the target already.");
+  });
+
+  it("say that the change is unverified in the game, for each control that writes deduced data", () => {
+    const writers = [
+      giveWeaponHint(null),
+      removeWeaponHint(null),
+      retargetHint(null),
+      CONTROL_HINTS["direction-value"].hint,
+      CONTROL_HINTS["health-value"].hint,
+      TOOL_HINTS.entities,
+      ...DIRECTION_BUTTONS.map((button) => button.hint),
+    ];
+
+    assert.deepEqual(writers.filter((text) => !text.includes("unverified in the game")), []);
+    assert.equal(writers.length, 14);
+  });
+
+  it("have 8 direction buttons, 32 apart, with the names of the libsyndicate documentation", () => {
+    assert.deepEqual(DIRECTION_BUTTONS.map(({ value, label }) => `${label} ${value}`), ["S 0", "SE 32", "E 64", "NE 96", "N 128", "NW 160", "W 192", "SW 224"]);
+    assert.equal(
+      DIRECTION_BUTTONS[2].hint,
+      "Turn the selected entity to 64 of 256, which libsyndicate names east. Only a pedestrian turns its picture. This change is unverified in the game."
+    );
+  });
+
+  it("say that only a pedestrian turns its picture, and name the limit of 6 weapons", () => {
+    assert.match(CONTROL_HINTS["direction-value"].hint, /from 0 to 255 for a full turn\. Only a pedestrian turns its picture\./);
+    assert.match(giveWeaponHint(null), /A pedestrian carries 6 weapons at most, like in the game files\./);
   });
 });
 

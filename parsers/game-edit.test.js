@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "./game-edit.js";
 import { findReferences, readEntityList, validateLevelLinks } from "./game-links.js";
 import {
+  armPedestrian,
   buildEmptyLevel,
   listChangedPositions,
   objectAt,
@@ -555,5 +556,90 @@ describe("checkClone", () => {
       checkClone(sharedHead, VEHICLE_1, { tileI: 3 * 256, tileJ: 2 * 256, tileK: 0 }, MAP_SIZE),
       "the entity list of the target tile has broken links"
     );
+  });
+});
+
+/*
+  Tile (3, 2): weapon 6 (71232) -> weapon 4 (71160) -> pedestrian 0 (32776) -> object 2 (59076).
+  The pedestrian carries the weapons 4 and 6, in that order. Each one is at the centre of the tile, at altitude 128.
+*/
+const buildArmedLevel = () => {
+  const bytes = buildEmptyLevel();
+
+  placeList(bytes, 3, 2, [weaponAt(6), weaponAt(4), pedestrianAt(0), objectAt(2)], [WEAPON, WEAPON, PED, OBJECT]);
+
+  return armPedestrian(bytes, 32776, [71160, 71232]);
+};
+
+describe("moveEntity for a pedestrian that carries weapons", () => {
+  it("writes the new coordinates to the pedestrian and to each weapon when they stay on the tile", () => {
+    const bytes = buildArmedLevel();
+
+    const moved = moveEntity(bytes, PEDESTRIAN_0, { tileI: 770, tileJ: 767, tileK: 256 });
+
+    assert.deepEqual(
+      listChangedPositions(bytes, moved),
+      [32780, 32782, 32784, 32785, 71164, 71166, 71168, 71169, 71236, 71238, 71240, 71241]
+    );
+    [32776, 71160, 71232].forEach((offset) => assert.deepEqual(readCoordinates(moved, offset), [770, 767, 256]));
+  });
+
+  it("takes the weapons to the new tile: they are before their owner in its list, the last weapon first", () => {
+    const bytes = buildArmedLevel();
+
+    const moved = moveEntity(bytes, PEDESTRIAN_0, { tileI: 1664, tileJ: 384, tileK: 128 });
+
+    assert.deepEqual(readEntityList(moved, 6, 1), [71232, 71160, 32776]);
+    assert.deepEqual(readEntityList(moved, 3, 2), [59076]);
+    [32776, 71160, 71232].forEach((offset) => assert.deepEqual(readCoordinates(moved, offset), [1664, 384, 128]));
+    assert.deepEqual(validateLevelLinks(moved), []);
+  });
+
+  it("keeps the links of the inventory", () => {
+    const bytes = buildArmedLevel();
+
+    const moved = moveEntity(bytes, PEDESTRIAN_0, { tileI: 1664, tileJ: 384, tileK: 128 });
+
+    assert.deepEqual([58].map((field) => readUint16(moved, 32776 + field)), [38386]);
+    assert.deepEqual([28, 30, 32].map((field) => readUint16(moved, 71160 + field)), [38458, 2, 2]);
+    assert.deepEqual([28, 30, 32].map((field) => readUint16(moved, 71232 + field)), [0, 38386, 2]);
+  });
+
+  it("gives the original bytes back when the pedestrian and its weapons return to the start of their list", () => {
+    const bytes = buildArmedLevel();
+
+    const away = moveEntity(bytes, PEDESTRIAN_0, { tileI: 1664, tileJ: 384, tileK: 128 });
+    const back = moveEntity(away, PEDESTRIAN_0, { tileI: 896, tileJ: 640, tileK: 128 });
+
+    assert.deepEqual(back, bytes);
+  });
+});
+
+describe("checkMove for a pedestrian that carries weapons", () => {
+  const AWAY = { tileI: 1664, tileJ: 384, tileK: 128 };
+
+  it("accepts a pedestrian whose weapons are at its position", () => {
+    assert.equal(checkMove(buildArmedLevel(), PEDESTRIAN_0, AWAY, MAP_SIZE), null);
+  });
+
+  it("refuses when a weapon is not at the position of the pedestrian", () => {
+    const bytes = buildArmedLevel();
+    writeUint16(bytes, 71232 + 4, 897);
+
+    assert.equal(checkMove(bytes, PEDESTRIAN_0, AWAY, MAP_SIZE), "weapon 6 is not at its position");
+  });
+
+  it("refuses when the list of the weapons has broken links", () => {
+    const bytes = buildArmedLevel();
+    writeUint16(bytes, 71232 + 30, 2);
+
+    assert.equal(checkMove(bytes, PEDESTRIAN_0, AWAY, MAP_SIZE), "the list of its weapons has broken links");
+  });
+
+  it("refuses when a weapon cannot leave the list of its tile", () => {
+    const bytes = buildArmedLevel();
+    writeUint16(bytes, tableEntryAt(9, 9), 38386);
+
+    assert.equal(checkMove(bytes, PEDESTRIAN_0, AWAY, MAP_SIZE), "weapon 4: it is also in the entity list of another tile");
   });
 });

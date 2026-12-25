@@ -1,5 +1,6 @@
 import { tileTypeName } from "../../parsers/col-parser.js";
-import { HIT_ENTITY } from "./picking.js";
+import { STEP_WALK, stepTypeName } from "../../parsers/game-scripts.js";
+import { HIT_ENTITY, HIT_STEP } from "./picking.js";
 
 const SEPARATOR = " | ";
 const NOTHING = "";
@@ -25,7 +26,24 @@ export const formatEntityInfo = ({ kind, index, tileI, tileJ, tileK, currentFram
   ].join(SEPARATOR);
 
 /*
-  hit is a result of pickAt. tileTypes is the parsed COL01.DAT, or null when the file is missing.
+  The text for the marker of a step of a script (see level-overlay.js). Only a step of type 1 can move.
+*/
+export const formatStepInfo = ({ owner, order, step }) =>
+  [
+    `Script of ${owner.kind} ${owner.index}, step ${order + 1}`,
+    `entry ${step.index}`,
+    `type ${step.type}, ${stepTypeName(step)}`,
+    `x ${step.x}, z ${step.z}, level ${step.level}`,
+    step.type === STEP_WALK ? "drag to move it" : "cannot move",
+  ].join(SEPARATOR);
+
+const HIT_FORMATTERS = Object.freeze({
+  [HIT_ENTITY]: (hit, tileTypes, lock) => formatEntityInfo(hit.entity, lock),
+  [HIT_STEP]: (hit) => formatStepInfo(hit.marker),
+});
+
+/*
+  hit is a result of the pick of a tool. tileTypes is the parsed COL01.DAT, or null when the file is missing.
   lock is the text about what the editor can do with a hit entity, or null.
 */
 export const formatHoverInfo = (hit, tileTypes, lock = null) => {
@@ -33,7 +51,7 @@ export const formatHoverInfo = (hit, tileTypes, lock = null) => {
     return NOTHING;
   }
 
-  return hit.kind === HIT_ENTITY ? formatEntityInfo(hit.entity, lock) : formatTile(hit.tile, tileTypes);
+  return HIT_FORMATTERS[hit.kind]?.(hit, tileTypes, lock) ?? formatTile(hit.tile, tileTypes);
 };
 
 export const formatTileLabel = (tileNumber, tileTypes) =>

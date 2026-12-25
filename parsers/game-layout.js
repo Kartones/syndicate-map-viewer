@@ -29,7 +29,22 @@ export const TABLE_OFFSET = 6;
 export const TABLE_SIDE = 128;
 
 export const SCENARIOS = Object.freeze({ offset: 97128, count: 2048, entrySize: 8, linkOffset: 2 });
-export const OBJECTIVES = Object.freeze({ offset: 113974, count: 10, entrySize: 14, linkOffset: 2 });
+/*
+  The libsyndicate documentation gives 10 objectives. In the 60 game files the entries 7, 8 and 9 hold other data,
+  for example the bytes 1, 0, 2, 0 at the start of entry 8, which are not a type and a link. So the list has 7 entries.
+*/
+export const OBJECTIVES = Object.freeze({ offset: 113974, count: 7, entrySize: 14, linkOffset: 2 });
+
+// Fields of a scenario entry. The next step is an offset in bytes from the start of the array, not a link.
+export const SCENARIO_NEXT_OFFSET = 0;
+export const SCENARIO_X_OFFSET = 4;
+export const SCENARIO_Z_OFFSET = 5;
+export const SCENARIO_LEVEL_OFFSET = 6;
+export const SCENARIO_TYPE_OFFSET = 7;
+
+// Fields of an objective
+export const OBJECTIVE_TYPE_OFFSET = 0;
+export const OBJECTIVE_POSITION_OFFSET = 4;
 
 export const MAPINFOS_OFFSET = 113960;
 export const MAPINFOS_SIZE = 10;
@@ -44,10 +59,17 @@ export const TILE_K_OFFSET = 8;
 export const BASE_ANIM_OFFSET = 14;
 export const CURRENT_FRAME_OFFSET = 16;
 export const CURRENT_ANIM_OFFSET = 18;
+export const HEALTH_OFFSET = 20;
 export const TYPE_OFFSET = 24;
 export const SUBTYPE_OFFSET = 25;
 export const ORIENTATION_OFFSET = 26;
 export const PEDESTRIAN_GROUP_OFFSET = 28;
+export const PEDESTRIAN_SCRIPT_CURRENT_OFFSET = 38;
+export const PEDESTRIAN_SCRIPT_START_OFFSET = 40;
+export const PEDESTRIAN_FIRST_WEAPON_OFFSET = 58;
+export const PEDESTRIAN_CURRENT_WEAPON_OFFSET = 68;
+export const WEAPON_NEXT_OFFSET = 28;
+export const WEAPON_PREVIOUS_OFFSET = 30;
 export const WEAPON_OWNER_OFFSET = 32;
 
 export const UNUSED_TYPE = 0;
@@ -60,6 +82,10 @@ export const UNITS_PER_LEVEL = 128;
 export const VEHICLE_LINK = "vehicle";
 export const PASSENGER_LINK = "passenger";
 export const OWNER_LINK = "owner";
+export const FIRST_WEAPON_LINK = "equipment";
+export const CURRENT_WEAPON_LINK = "current weapon";
+export const NEXT_WEAPON_LINK = "next in inventory";
+export const PREVIOUS_WEAPON_LINK = "previous in inventory";
 
 /*
   The fields of an entity that hold a link to a different entity, as [offset in the slot, name].
@@ -74,12 +100,17 @@ export const LINK_FIELDS = Object.freeze({
     [36, VEHICLE_LINK],
     [42, "link 42"],
     [44, "target vehicle"],
-    [58, "equipment"],
-    [68, "current weapon"],
+    [PEDESTRIAN_FIRST_WEAPON_OFFSET, FIRST_WEAPON_LINK],
+    [PEDESTRIAN_CURRENT_WEAPON_OFFSET, CURRENT_WEAPON_LINK],
   ],
   [KIND_VEHICLE]: [[22, "last enemy"], [28, PASSENGER_LINK], [32, "link 32"]],
   [KIND_OBJECT]: [[22, "link 22"]],
-  [KIND_WEAPON]: [[22, "link 22"], [28, "next in inventory"], [30, "previous in inventory"], [WEAPON_OWNER_OFFSET, OWNER_LINK]],
+  [KIND_WEAPON]: [
+    [22, "link 22"],
+    [WEAPON_NEXT_OFFSET, NEXT_WEAPON_LINK],
+    [WEAPON_PREVIOUS_OFFSET, PREVIOUS_WEAPON_LINK],
+    [WEAPON_OWNER_OFFSET, OWNER_LINK],
+  ],
 });
 
 /*
@@ -87,4 +118,9 @@ export const LINK_FIELDS = Object.freeze({
   and two of the three "go to" fields (+46, +50). Each one is 0 in all the 5930 pedestrians of the game files that
   have no link and no scenario. The third "go to" field (+48) is not 0 in 600 of them, so a clone keeps its value.
 */
-export const PEDESTRIAN_SCRIPT_FIELDS = Object.freeze([38, 40, 46, 50]);
+export const PEDESTRIAN_SCRIPT_FIELDS = Object.freeze([
+  PEDESTRIAN_SCRIPT_CURRENT_OFFSET,
+  PEDESTRIAN_SCRIPT_START_OFFSET,
+  46,
+  50,
+]);

@@ -16,6 +16,7 @@ import {
 } from "./game-layout.js";
 import {
   LINK_FIELD_OFFSETS,
+  REASON_BROKEN_INVENTORY,
   countListLinksTo,
   countSlots,
   describeEntityAt,
@@ -27,6 +28,7 @@ import {
   isInTable,
   isUsed,
   readEntityLinks,
+  readInventory,
   readLink,
   readNext,
   readPrev,
@@ -40,7 +42,7 @@ import {
   writeUint16,
 } from "./game-links.js";
 
-const REASON_UNUSED = "the slot is not in use";
+export const REASON_UNUSED = "the slot is not in use";
 const REASON_NOT_IN_LIST = "it is not in the entity list of its tile";
 const REASON_BROKEN_LIST = "the entity list of its tile has broken links";
 const REASON_BROKEN_TARGET = "the entity list of the target tile has broken links";
@@ -82,7 +84,10 @@ const checkOwnList = (bytes, offset) => {
 // Some game files have a second, stale list that also holds an entity. A change of its links would change that list too.
 const checkOtherLists = (bytes, offset) => (countListLinksTo(bytes, offset) === 1 ? null : REASON_TWO_LISTS);
 
-const checkEntity = (bytes, ref) => {
+/*
+  Returns the reason why the editor cannot take the entity out of the list of its tile, or null when it can
+*/
+export const checkEntity = (bytes, ref) => {
   const offset = entityOffset(ref);
 
   if (!isUsed(bytes, offset)) {
@@ -102,7 +107,7 @@ const isSameTile = (a, b) => a.column === b.column && a.row === b.row;
 /*
   An entity can become the first entity of the list of a tile when the list is empty or starts correctly
 */
-const checkTargetTile = (bytes, { tileI, tileJ }) => {
+export const checkTargetTile = (bytes, { tileI, tileJ }) => {
   const tile = tileOf(tileI, tileJ);
 
   if (!isInTable(tile)) {
@@ -158,6 +163,47 @@ const checkVehicleRelation = (bytes, ref) => {
   return passenger === null ? null : `it carries ${passenger}`;
 };
 
+export const readPosition = (bytes, offset) => ({
+  tileI: readUint16(bytes, offset + TILE_I_OFFSET),
+  tileJ: readUint16(bytes, offset + TILE_J_OFFSET),
+  tileK: readUint16(bytes, offset + TILE_K_OFFSET),
+});
+
+const isSamePosition = (bytes, offset, { tileI, tileJ, tileK }) => {
+  const position = readPosition(bytes, offset);
+
+  return position.tileI === tileI && position.tileJ === tileJ && position.tileK === tileK;
+};
+
+const checkCarriedWeapon = (bytes, weapon, ownerOffset) => {
+  if (!isSamePosition(bytes, weapon, readPosition(bytes, ownerOffset))) {
+    return `${describeEntityAt(weapon)} is not at its position`;
+  }
+
+  const reason = checkEntity(bytes, entityRefAt(weapon));
+
+  return reason === null ? null : `${describeEntityAt(weapon)}: ${reason}`;
+};
+
+/*
+  A carried weapon has the position of its owner and is in the list of that tile: this is true for 2107 of the 2110
+  carried weapons of the game files. So the weapons of a pedestrian move with it, and each one must be able to.
+*/
+const checkCarriedWeapons = (bytes, ref) => {
+  if (ref.kind !== KIND_PEDESTRIAN) {
+    return null;
+  }
+
+  const offset = entityOffset(ref);
+  const { weapons, isSound } = readInventory(bytes, offset);
+
+  if (!isSound) {
+    return REASON_BROKEN_INVENTORY;
+  }
+
+  return weapons.map((weapon) => checkCarriedWeapon(bytes, weapon, offset)).find((reason) => reason !== null) ?? null;
+};
+
 /*
   Returns the reason why the entity cannot move to { tileI, tileJ, tileK }, or null when it can.
   mapSize is { xSize, ySize, zSize } of the map of the level.
@@ -170,6 +216,7 @@ export const checkMove = (bytes, ref, position, mapSize) => {
   return (
     checkEntity(bytes, ref) ??
     checkVehicleRelation(bytes, ref) ??
+    checkCarriedWeapons(bytes, ref) ??
     checkMoveTarget(bytes, entityOffset(ref), position)
   );
 };
@@ -192,7 +239,8 @@ const checkReferences = (bytes, ref) => {
 */
 export const checkDelete = (bytes, ref) => checkEntity(bytes, ref) ?? checkReferences(bytes, ref);
 
-const unlink = (bytes, offset) => {
+// Takes the entity out of the list of its tile. bytes is a copy that the caller owns.
+export const unlink = (bytes, offset) => {
   const { column, row } = tileOfEntity(bytes, offset);
   const previous = readPrev(bytes, offset);
   const next = readNext(bytes, offset);
@@ -208,7 +256,8 @@ const unlink = (bytes, offset) => {
   }
 };
 
-const linkAsFirst = (bytes, offset) => {
+// Makes the entity the first one of the list of the tile of its coordinates. bytes is a copy that the caller owns.
+export const linkAsFirst = (bytes, offset) => {
   const { column, row } = tileOfEntity(bytes, offset);
   const head = readLink(bytes, tableEntryOffset(column, row));
 
@@ -221,16 +270,18 @@ const linkAsFirst = (bytes, offset) => {
   }
 };
 
-const writePosition = (bytes, offset, { tileI, tileJ, tileK }) => {
+export const writePosition = (bytes, offset, { tileI, tileJ, tileK }) => {
   writeUint16(bytes, offset + TILE_I_OFFSET, tileI);
   writeUint16(bytes, offset + TILE_J_OFFSET, tileJ);
   writeUint16(bytes, offset + TILE_K_OFFSET, tileK);
 };
 
-const isSamePosition = (bytes, offset, { tileI, tileJ, tileK }) =>
-  readUint16(bytes, offset + TILE_I_OFFSET) === tileI &&
-  readUint16(bytes, offset + TILE_J_OFFSET) === tileJ &&
-  readUint16(bytes, offset + TILE_K_OFFSET) === tileK;
+// The entity and, for a pedestrian, the weapons that it carries: they move together
+const listMovedOffsets = (bytes, ref) => {
+  const offset = entityOffset(ref);
+
+  return ref.kind === KIND_PEDESTRIAN ? [offset, ...readInventory(bytes, offset).weapons] : [offset];
+};
 
 // The largest positions that the level file can hold: a table of 128 x 128 tiles and an altitude of 2 bytes.
 // The editor checks the size of the loaded map itself, with checkMove.
@@ -239,7 +290,7 @@ const FILE_MAP_SIZE = Object.freeze({ xSize: 128, ySize: 512, zSize: 128 });
 /*
   Returns new level bytes with the entity ref = { kind, index } at the position { tileI, tileJ, tileK }.
   When the tile changes, the entity leaves the list of its tile and becomes the first entity of the list of the new tile.
-  The move must pass checkMove.
+  The weapons that a pedestrian carries move with it. The move must pass checkMove.
 */
 export const moveEntity = (bytes, ref, position) => {
   const offset = entityOffset(ref);
@@ -252,17 +303,19 @@ export const moveEntity = (bytes, ref, position) => {
   }
 
   const moved = bytes.slice();
+  const offsets = listMovedOffsets(bytes, ref);
   const staysOnTile = isSameTile(tileOf(position.tileI, position.tileJ), tileOfEntity(bytes, offset));
 
   if (staysOnTile) {
-    writePosition(moved, offset, position);
+    offsets.forEach((member) => writePosition(moved, member, position));
 
     return moved;
   }
 
-  unlink(moved, offset);
-  writePosition(moved, offset, position);
-  linkAsFirst(moved, offset);
+  // The owner goes first into the new list and each weapon goes before it, like in the game files
+  offsets.forEach((member) => unlink(moved, member));
+  offsets.forEach((member) => writePosition(moved, member, position));
+  offsets.forEach((member) => linkAsFirst(moved, member));
 
   return moved;
 };
@@ -288,7 +341,7 @@ export const deleteEntity = (bytes, ref) => {
 const checkCarried = (bytes, ref) =>
   ref.kind === KIND_WEAPON && findLinkTarget(bytes, ref, OWNER_LINK) !== NO_LINK ? REASON_CARRIED : null;
 
-const checkFreeSlot = (bytes, kind) => {
+export const checkFreeSlot = (bytes, kind) => {
   const { used, total } = countSlots(bytes, kind);
 
   return findFreeSlot(bytes, kind) === null ? `no free ${kind} slot: ${used} of ${total} in use` : null;

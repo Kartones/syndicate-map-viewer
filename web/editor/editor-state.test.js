@@ -76,6 +76,7 @@ const buildScene = (level = buildLevel()) => ({
   map: buildMap(),
   level,
   composedFrames: FRAMES,
+  animation: null,
 });
 
 // The world point of a pixel: the world y points up

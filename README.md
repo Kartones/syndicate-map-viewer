@@ -66,7 +66,7 @@ The editor never changes a file in `data`. The Save command writes to `output/ed
 
 #### Files that the editor needs
 
-Put these files in the `data` folder: `HBLK01.DAT`, `HSPR-0.DAT`, `HSPR-0.TAB`, `HFRA-0.ANI`, `HELE-0.ANI`, `COL01.DAT` (optional), and the map, palette and level files that you wish to see. The editor decompresses RNC-compressed files when it loads them.
+Put these files in the `data` folder: `HBLK01.DAT`, `HSPR-0.DAT`, `HSPR-0.TAB`, `HSTA-0.ANI`, `HFRA-0.ANI`, `HELE-0.ANI`, `COL01.DAT` (optional), and the map, palette and level files that you wish to see. The editor decompresses RNC-compressed files when it loads them.
 
 #### What to open
 
@@ -81,7 +81,8 @@ The address accepts parameters that set the first view, for example `http://127.
 - Zoom: use the mouse wheel, the `-`, `+` and `Fit` buttons, or the `-`, `+` and `0` keys. The zoom has 7 steps from 12.5% to 800%.
 - Pan: with the Inspect tool, drag the map. With an edit tool, hold the space key and drag, or drag with the middle or the right button.
 - Level slice: the `[` and `]` keys, or the `-` and `+` buttons next to the level label, set the highest altitude level that the editor draws. The editor hides the tiles and the entities above that level. Use the level slice to edit the inside of a building.
-- Entities: the Pedestrians, Vehicles and Objects checkboxes hide or show those entities. You cannot select a hidden entity.
+- Entities: the Pedestrians, Vehicles, Objects and Weapons checkboxes hide or show those entities. The Weapons checkbox is for the weapons on the ground. You cannot select a hidden entity.
+- Scripts: the All scripts checkbox draws the script of each pedestrian. Without it, the editor draws only the script of the selected pedestrian.
 
 #### How to edit tiles
 
@@ -124,8 +125,24 @@ The level file connects its entities with links. The editor refuses an edit that
 Limits of entity editing:
 
 - A move does not change the script of a pedestrian or a vehicle. The entity keeps its old path points.
-- The editor does not change the fields of an entity, such as its direction or its health.
-- The editor does not show or edit weapons, scripts and objectives.
+- The weapons that a pedestrian carries move with it. The editor refuses to move a pedestrian whose weapon is not at its position.
+
+#### How to edit the level data
+
+The panels on the left show the objectives of the level, and the fields, the weapons and the script of the selected entity. Click the title of a panel to close it or to open it.
+
+- Direction: click one of the 8 direction buttons, or type a number from 0 to 255 for a full turn. A pedestrian turns its picture. A vehicle, an object and a weapon keep their picture, because no rule for their picture is known.
+- Health: type a number. The editor accepts only the range that the game files use: -13 to 20 for a pedestrian, -1 to 600 for a vehicle, -2 to 100 for an object, and 0 to 9999 for the ammunition of a weapon.
+- Weapons: the Give button adds a copy of a weapon that a pedestrian of the level carries. The Remove button deletes a weapon. A pedestrian carries 6 weapons at most, which is the largest number in the game files. The editor does not remove the weapon that a pedestrian holds.
+- Script: a script is the list of steps that a pedestrian follows, for example "walk to this point" and "use this vehicle". The map shows the steps that have a position as markers with lines between them. Select the Entities tool and drag a yellow marker to move a walk point. No other part of a script can change.
+- Objectives: an objective is a target of the mission, for example a pedestrian to kill. A red ring on the map shows each target. Click a target in the panel to select it and to show it in the center of the view. The Set target button makes the selected entity the target, if it is of the same kind as the old target.
+
+Limits of the level data:
+
+- The editor cannot add or remove a step of a script or an objective.
+- The meaning of most step types is not known. The editor shows them with their number.
+- The names of the weapons, the objectives and the step types come from the libsyndicate documentation or from a deduction. They are not verified.
+- No change was tested in the game.
 
 #### Undo and save
 

@@ -4,9 +4,14 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import { DATA_FOLDER } from "../constants.js";
+import { parseSpriteAnims, parseSpriteFrames } from "./ani-parser.js";
 import { checkClone, checkDelete, checkMove, cloneEntity, deleteEntity, moveEntity } from "./game-edit.js";
-import { entityOffset, findReferences, readEntityList, readPrev, validateLevelLinks } from "./game-links.js";
+import { checkEntityField, readEntityFields, setEntityField, turnsWithPicture } from "./game-fields.js";
+import { entityOffset, findReferences, readEntityList, readInventory, readPrev, validateLevelLinks } from "./game-links.js";
+import { checkRetarget, parseObjectives, setObjectiveTarget } from "./game-objectives.js";
 import { parseGame } from "./game-parser.js";
+import { checkWalkPoint, listScripts, setWalkPoint } from "./game-scripts.js";
+import { checkGiveWeapon, checkRemoveWeapon, giveWeapon, listWeaponSources, removeWeapon } from "./game-weapons.js";
 import { decompressRnc } from "./rnc-decompressor.js";
 
 const DATA_PATH = join(import.meta.dirname, "..", DATA_FOLDER);
@@ -184,5 +189,248 @@ describe("clones in the level files of the game", { skip }, () => {
     assert.ok(reasons.every((reason) => reason !== null));
     assert.ok(reasons.includes("no free pedestrian slot: 256 of 256 in use"));
     assert.equal(checkClone(bytes, toRef(object), object, MAP_SIZE), null);
+  });
+});
+
+/*
+  The fields, the weapons, the scripts and the objectives. The totals are the measurements of doc/input-files.md.
+*/
+const ANIMATION_FILES = ["HSTA-0.ANI", "HFRA-0.ANI"];
+const hasAnimation = ANIMATION_FILES.every((name) => existsSync(join(DATA_PATH, name)));
+const skipTotals = (gameFiles.length !== 60 || !hasAnimation) && "the 60 GAMExx.DAT files and the animation files are not all in the data folder";
+const EDITED_FILES = ["GAME01.DAT", "GAME02.DAT", "GAME10.DAT"].filter((name) => gameFiles.includes(name));
+
+const readAnimation = () => ({
+  anims: parseSpriteAnims(readLevel("HSTA-0.ANI")),
+  frames: parseSpriteFrames(readLevel("HFRA-0.ANI")),
+});
+
+const sum = (numbers) => numbers.reduce((total, value) => total + value, 0);
+
+const assertSameBytes = (actual, expected, label) => assert.equal(Buffer.compare(actual, expected), 0, label);
+
+describe("measurements of the 60 level files", { skip: skipTotals }, () => {
+  const levels = gameFiles.map(readLevel);
+
+  it("7977 of the 8311 pedestrians follow the rule that turns the picture with the direction", () => {
+    const animation = readAnimation();
+    const pedestrians = levels.flatMap((bytes) => parseGame(bytes).pedestrians.map((entity) => turnsWithPicture(bytes, entity, animation)));
+
+    assert.deepEqual([pedestrians.length, pedestrians.filter(Boolean).length], [8311, 7977]);
+  });
+
+  it("the health of each entity is inside the range of its kind, and each end of each range is in use", () => {
+    const healths = { pedestrian: [], vehicle: [], object: [], weapon: [] };
+
+    levels.forEach((bytes) => listEntities(bytes).forEach((entity) => healths[entity.kind].push(readEntityFields(bytes, entity).health)));
+
+    assert.deepEqual(
+      Object.entries(healths).map(([kind, values]) => [kind, Math.min(...values), Math.max(...values)]),
+      [["pedestrian", -13, 20], ["vehicle", -1, 600], ["object", -2, 100], ["weapon", 0, 9999]]
+    );
+  });
+
+  it("1897 pedestrians carry 2110 weapons in sound lists, 6 at most, and each weapon has the orientation of its owner", () => {
+    const lists = levels.flatMap((bytes) =>
+      parseGame(bytes).pedestrians.map((entity) => ({ bytes, owner: entityOffset(entity), ...readInventory(bytes, entityOffset(entity)) }))
+    );
+    const armed = lists.filter(({ weapons }) => weapons.length > 0);
+    const carried = armed.flatMap(({ bytes, owner, weapons }) => weapons.map((weapon) => ({ bytes, owner, weapon })));
+    const readField = (bytes, offset, field) => bytes[offset + field] | (bytes[offset + field + 1] << 8);
+    const hasOwnerValue = (field) => ({ bytes, owner, weapon }) => readField(bytes, weapon, field) === readField(bytes, owner, field);
+
+    assert.equal(lists.every(({ isSound }) => isSound), true);
+    assert.deepEqual([armed.length, carried.length, Math.max(...armed.map(({ weapons }) => weapons.length))], [1897, 2110, 6]);
+    assert.equal(carried.filter(hasOwnerValue(26)).length, 2110);
+    assert.equal(carried.filter((item) => [4, 6, 8].every((field) => hasOwnerValue(field)(item))).length, 2107);
+    assert.equal(carried.filter(({ bytes, weapon }) => bytes[weapon + 10] === 5).length, 2110);
+  });
+
+  it("2110 weapons have an owner and 61 are on the ground", () => {
+    const weapons = levels.flatMap((bytes) => parseGame(bytes).weapons);
+
+    assert.deepEqual([weapons.filter((weapon) => weapon.ownerOffset !== 0).length, weapons.filter((weapon) => weapon.ownerOffset === 0).length], [2110, 61]);
+  });
+
+  it("each of the 61 weapons on the ground can move and be cloned, and 56 can be deleted: an objective names the other 5", () => {
+    const onGround = levels.flatMap((bytes) => parseGame(bytes).weapons.filter((weapon) => weapon.ownerOffset === 0).map((weapon) => ({ bytes, weapon })));
+    const count = (check) => onGround.filter(({ bytes, weapon }) => check(bytes, weapon) === null).length;
+
+    assert.equal(count((bytes, weapon) => checkMove(bytes, toRef(weapon), weapon, MAP_SIZE)), 61);
+    assert.equal(count((bytes, weapon) => checkClone(bytes, toRef(weapon), nextTile(weapon), MAP_SIZE)), 61);
+    assert.equal(count((bytes, weapon) => checkDelete(bytes, toRef(weapon))), 56);
+  });
+
+  it("490 pedestrians have a script: each chain ends and holds its current step, 375 are at their first step, 1416 steps in all", () => {
+    const scripts = levels.flatMap(listScripts);
+    const holdsCurrent = ({ current, steps }) => steps.some((step) => step.index === current);
+
+    assert.equal(scripts.length, 490);
+    assert.equal(scripts.every(({ isSound }) => isSound), true);
+    assert.equal(scripts.filter(holdsCurrent).length, 490);
+    assert.equal(scripts.filter(({ start, current }) => start === current).length, 375);
+    assert.equal(sum(scripts.map(({ steps }) => steps.length)), 1416);
+  });
+
+  it("110 objectives, 5 at most in a file: 52 name a pedestrian slot, 11 a vehicle, 4 a weapon and 32 have a position", () => {
+    const objectives = levels.map(parseObjectives);
+    const all = objectives.flat();
+    const countKind = (kind) => all.filter(({ target }) => target?.kind === kind).length;
+
+    assert.deepEqual([all.length, Math.max(...objectives.map((list) => list.length))], [110, 5]);
+    assert.deepEqual([countKind("pedestrian"), countKind("vehicle"), countKind("weapon")], [52, 11, 4]);
+    assert.equal(all.filter(({ position }) => position !== null).length, 32);
+  });
+});
+
+describe("edits of the fields, weapons, scripts and objectives of the level files", { skip: skip || (!hasAnimation && "no animation file") }, () => {
+  EDITED_FILES.forEach((name) => {
+    it(`${name}: a turn of each entity and the turn back give the original bytes, with no new violation`, () => {
+      const bytes = readLevel(name);
+      const animation = readAnimation();
+      const before = describeViolations(bytes);
+      const entities = listEntities(bytes).filter((entity) => entity.orientation <= 255 && checkEntityField(bytes, toRef(entity), "direction", 0) === null);
+
+      assert.ok(entities.length > 20);
+
+      entities.forEach((entity) => {
+        const label = `${entity.kind} ${entity.index}`;
+        const turned = setEntityField(bytes, toRef(entity), "direction", (entity.orientation + 96) & 255, animation);
+
+        assert.notEqual(turned, bytes, label);
+        assertNoNewViolation(turned, before, label);
+        assertSameBytes(setEntityField(turned, toRef(entity), "direction", entity.orientation, animation), bytes, label);
+      });
+    });
+
+    it(`${name}: a turn of a pedestrian that follows the rule gives it a frame of its new animation`, () => {
+      const bytes = readLevel(name);
+      const animation = readAnimation();
+      const followers = parseGame(bytes).pedestrians.filter((entity) => turnsWithPicture(bytes, entity, animation));
+
+      assert.ok(followers.length > 5);
+
+      followers.forEach((entity) => {
+        const turned = parseGame(setEntityField(bytes, toRef(entity), "direction", (entity.orientation + 96) & 255, animation)).pedestrians.find(
+          (candidate) => candidate.index === entity.index
+        );
+        const framesOfAnimation = [];
+        let frame = animation.anims[turned.currentAnim];
+
+        while (!framesOfAnimation.includes(frame)) {
+          framesOfAnimation.push(frame);
+          frame = animation.frames[frame].next;
+        }
+
+        assert.notEqual(turned.currentAnim, entity.currentAnim, `pedestrian ${entity.index}`);
+        assert.ok(framesOfAnimation.includes(turned.currentFrame), `pedestrian ${entity.index}`);
+      });
+    });
+
+    it(`${name}: a change of the health of each entity and the change back give the original bytes`, () => {
+      const bytes = readLevel(name);
+
+      listEntities(bytes).forEach((entity) => {
+        const { health } = readEntityFields(bytes, entity);
+        const changed = setEntityField(bytes, toRef(entity), "health", health === 1 ? 2 : 1);
+
+        assert.deepEqual(parseGame(changed), parseGame(bytes), `${entity.kind} ${entity.index}`);
+        assertSameBytes(setEntityField(changed, toRef(entity), "health", health), bytes, `${entity.kind} ${entity.index}`);
+      });
+    });
+
+    it(`${name}: each pedestrian that can get a weapon gets one and loses it again: the original bytes, and no new violation`, () => {
+      const bytes = readLevel(name);
+      const before = describeViolations(bytes);
+      const [source] = listWeaponSources(bytes);
+      const owners = parseGame(bytes).pedestrians.filter((entity) => checkGiveWeapon(bytes, toRef(entity), source.subtype) === null);
+
+      assert.ok(owners.length > 5);
+
+      owners.forEach((entity) => {
+        const label = `pedestrian ${entity.index}`;
+        const given = giveWeapon(bytes, toRef(entity), source.subtype);
+        const inventory = readInventory(given.bytes, entityOffset(entity));
+
+        assertNoNewViolation(given.bytes, before, label);
+        assert.equal(inventory.isSound, true, label);
+        assert.equal(inventory.weapons.at(-1), entityOffset(given.ref), label);
+        assert.equal(checkRemoveWeapon(given.bytes, given.ref), null, label);
+        assertSameBytes(removeWeapon(given.bytes, given.ref), bytes, label);
+      });
+    });
+
+    it(`${name}: each carried weapon that can be removed leaves a sound list with one weapon less, and no new violation`, () => {
+      const bytes = readLevel(name);
+      const before = describeViolations(bytes);
+      const carried = parseGame(bytes).weapons.filter((weapon) => weapon.ownerOffset !== 0 && checkRemoveWeapon(bytes, toRef(weapon)) === null);
+
+      assert.ok(carried.length > 3);
+
+      carried.forEach((weapon) => {
+        const label = `weapon ${weapon.index}`;
+        const owner = weapon.ownerOffset + 32774;
+        const removed = removeWeapon(bytes, toRef(weapon));
+        const inventory = readInventory(removed, owner);
+
+        assertNoNewViolation(removed, before, label);
+        assert.equal(inventory.isSound, true, label);
+        assert.equal(inventory.weapons.length, readInventory(bytes, owner).weapons.length - 1, label);
+        assert.equal(listEntities(removed).length, listEntities(bytes).length - 1, label);
+      });
+    });
+
+    it(`${name}: the weapons of each pedestrian that moves away have its new position`, () => {
+      const bytes = readLevel(name);
+      const armed = parseGame(bytes).pedestrians.filter(
+        (entity) => readInventory(bytes, entityOffset(entity)).weapons.length > 0 && canMoveAway(bytes, entity)
+      );
+
+      assert.ok(armed.length > 3);
+
+      armed.forEach((entity) => {
+        const away = moveEntity(bytes, toRef(entity), shifted(entity));
+        const weapons = parseGame(away).weapons.filter((weapon) => weapon.ownerOffset + 32774 === entityOffset(entity));
+        const place = shifted(entity);
+
+        assert.ok(weapons.length > 0);
+        weapons.forEach((weapon) => assert.deepEqual([weapon.tileI, weapon.tileJ, weapon.tileK], [place.tileI, place.tileJ, place.tileK]));
+      });
+    });
+
+    it(`${name}: a move of each walk point changes one byte, and the move back gives the original bytes`, () => {
+      const bytes = readLevel(name);
+      const steps = listScripts(bytes).flatMap(({ steps: chain }) => chain).filter((step) => step.type === 1);
+
+      assert.ok(steps.length > 3);
+
+      steps.forEach((step) => {
+        const moved = setWalkPoint(bytes, step.index, { x: step.x + 1, z: step.z });
+        const changed = bytes.keys().filter((position) => bytes[position] !== moved[position]).toArray();
+
+        assert.equal(checkWalkPoint(bytes, step.index, { x: step.x + 1, z: step.z }, MAP_SIZE), null);
+        assert.deepEqual(changed, [97128 + step.index * 8 + 4]);
+        assert.deepEqual(describeViolations(moved), describeViolations(bytes));
+        assertSameBytes(setWalkPoint(moved, step.index, { x: step.x, z: step.z }), bytes, `step ${step.index}`);
+      });
+    });
+
+    it(`${name}: each objective with an entity takes a new target of the same kind and its old one again: the original bytes`, () => {
+      const bytes = readLevel(name);
+      const withEntity = parseObjectives(bytes).filter(({ target }) => target !== null);
+      const retargeted = withEntity.map((objective) => {
+        const other = listEntities(bytes).find((entity) => checkRetarget(bytes, objective.index, toRef(entity)) === null);
+
+        return other === undefined ? null : { objective, changed: setObjectiveTarget(bytes, objective.index, toRef(other)), other };
+      }).filter((item) => item !== null);
+
+      retargeted.forEach(({ objective, changed, other }) => {
+        assert.deepEqual(parseObjectives(changed)[objective.index].target, toRef(other));
+        assert.deepEqual(describeViolations(changed), describeViolations(bytes));
+        assert.ok(findReferences(changed, entityOffset(other)).includes(`objective ${objective.index}`));
+        assertSameBytes(setObjectiveTarget(changed, objective.index, objective.target), bytes, `objective ${objective.index}`);
+      });
+      assert.equal(retargeted.length, withEntity.length);
+    });
   });
 });

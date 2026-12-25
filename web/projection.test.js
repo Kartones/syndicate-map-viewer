@@ -5,6 +5,7 @@ import {
   entityDepth,
   listTilesAtPixel,
   projectEntity,
+  projectPosition,
   projectTile,
   tileDepth,
   toEntityOffset,
@@ -31,6 +32,14 @@ describe("projectEntity and entityDepth", () => {
 
     assert.deepEqual(projectEntity(entity, frame, MAP), [94, -29, 4.75]);
     assert.equal(entityDepth({ tileI: 511, tileJ: 0, tileK: 127 }), 2.25);
+  });
+});
+
+describe("projectPosition", () => {
+  it("gives the anchor point of a position in entity units, in whole pixels with y up", () => {
+    assert.deepEqual(projectPosition({ tileI: 256, tileJ: 256, tileK: 128 }, MAP), { x: 96, y: -32 });
+    assert.deepEqual(projectPosition({ tileI: 12992, tileJ: 7744, tileK: 256 }, { zSize: 96 }), { x: 3760, y: -1280 });
+    assert.deepEqual(projectPosition({ tileI: 3, tileJ: 0, tileK: 0 }, MAP), { x: 96, y: -16 });
   });
 });
 

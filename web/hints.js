@@ -1,5 +1,7 @@
 import { NUM_TILES } from "../constants.js";
+import { DIRECTION_COUNT, DIRECTION_STEP, MAX_ORIENTATION } from "../parsers/direction.js";
 import { KIND_OBJECT, KIND_PEDESTRIAN, KIND_VEHICLE, arrayOfKind } from "../parsers/game-layout.js";
+import { MAX_CARRIED_WEAPONS } from "../parsers/game-weapons.js";
 import { ENTITY_NUDGE_STEP, ZOOM_LEVELS } from "./constants.js";
 import { MAX_UNDO_STEPS } from "./editor/history.js";
 import { formatZoom } from "./view-state.js";
@@ -18,6 +20,10 @@ const PEDESTRIAN_SLOTS = arrayOfKind(KIND_PEDESTRIAN).count;
 const VEHICLE_SLOTS = arrayOfKind(KIND_VEHICLE).count;
 const OBJECT_SLOTS = arrayOfKind(KIND_OBJECT).count;
 const SLOT_LIMITS = `A level holds ${PEDESTRIAN_SLOTS} pedestrians, ${VEHICLE_SLOTS} vehicles and ${OBJECT_SLOTS} objects.`;
+const FULL_TURN = MAX_ORIENTATION + 1;
+
+// No edit of the level was tested in the game. A control that writes data whose meaning is a deduction says so.
+const UNVERIFIED = "This change is unverified in the game.";
 
 /*
   The controls of web/index.html whose hint does not change, by element id.
@@ -44,6 +50,27 @@ export const CONTROL_HINTS = Object.freeze({
   "show-pedestrian": hint("Show or hide the pedestrians. You cannot select a hidden entity."),
   "show-vehicle": hint("Show or hide the vehicles. You cannot select a hidden entity."),
   "show-object": hint("Show or hide the objects, such as doors, windows and trees. You cannot select a hidden entity."),
+  "show-weapon": hint("Show or hide the weapons on the ground. The editor does not draw a weapon that a pedestrian carries."),
+  "show-scripts": hint(
+    "Draw the script of each pedestrian on the map. Without it the editor draws only the script of the selected pedestrian."
+  ),
+  "entity-panel-summary": hint("Show or hide the fields of the selected entity."),
+  "direction-value": hint(
+    `Set the direction of the selected entity, from 0 to ${MAX_ORIENTATION} for a full turn. Only a pedestrian turns its picture. A vehicle, an object and a weapon keep their picture. ${UNVERIFIED}`
+  ),
+  "health-value": hint(
+    `Set the health of the selected entity, or the ammunition of a weapon. The editor accepts only the range that the game files use for the kind. ${UNVERIFIED}`
+  ),
+  "weapons-panel-summary": hint("Show or hide the weapons that the selected pedestrian carries."),
+  "weapon-give-select": hint(
+    "Select the weapon to give. The list holds the weapon subtypes that a pedestrian of this level carries. The names come from libsyndicate and are not verified."
+  ),
+  "script-panel-summary": hint(
+    "Show or hide the script of the selected pedestrian. The meaning of a step type is a deduction from the game files."
+  ),
+  "objectives-panel-summary": hint(
+    "Show or hide the objectives of the level. The names come from libsyndicate and are not verified."
+  ),
   "tile-palette-canvas": hint(
     `Click a tile to select it for Paint and Stack. The game has ${NUM_TILES} tiles and no free number for a new tile. The type name comes from COL01.DAT.`,
     "Tile palette"
@@ -81,11 +108,11 @@ export const createToolHints = (facts) => Object.freeze({
   erase: describeEraseTile(facts),
   eyedropper: "Select the tile number of the tile under the pointer. Key: D.",
   entities:
-    "Select an entity of the level. Drag it to move it. Key: N. With a selection you can clone it or delete it. The editor refuses an edit that breaks a link of the level file.",
+    "Select an entity of the level. Drag it to move it. Key: N. With a selection you can clone it or delete it. The editor refuses an edit that breaks a link of the level file. Drag a yellow marker of a script to move that walk point. A moved walk point is unverified in the game.",
 });
 
 // The ids of the buttons whose hint follows their state
-export const STATE_HINT_IDS = Object.freeze(["undo", "redo", "save", "entity-clone", "entity-delete"]);
+export const STATE_HINT_IDS = Object.freeze(["undo", "redo", "save", "entity-clone", "entity-delete", "weapon-give"]);
 
 export const NO_SELECTION_REASON = "select an entity with the Entities tool first";
 
@@ -102,6 +129,39 @@ const CLONE_HINT =
 const DELETE_HINT =
   "Delete the selected entity. Key: Delete or Backspace. The editor refuses when something in the level names the entity.";
 
+const GIVE_WEAPON_HINT =
+  `Give the selected pedestrian a copy of a carried weapon of this level, with its ammunition. A pedestrian carries ${MAX_CARRIED_WEAPONS} weapons at most, like in the game files. ${UNVERIFIED}`;
+const REMOVE_WEAPON_HINT = `Remove this weapon from the pedestrian and from the level. ${UNVERIFIED}`;
+const RETARGET_HINT =
+  `Make the selected entity the target of this objective. The new target must be of the kind of the old target. ${UNVERIFIED}`;
+
+export const SELECT_TARGET_HINT = "Select the target of this objective and show it in the centre of the view.";
+
+/*
+  The 8 direction buttons of the entity panel: the value that each one writes and its name in the libsyndicate
+  documentation, which is not verified
+*/
+const DIRECTION_NAMES = Object.freeze([
+  ["S", "south"],
+  ["SE", "south-east"],
+  ["E", "east"],
+  ["NE", "north-east"],
+  ["N", "north"],
+  ["NW", "north-west"],
+  ["W", "west"],
+  ["SW", "south-west"],
+]);
+
+export const DIRECTION_BUTTONS = Object.freeze(
+  DIRECTION_NAMES.slice(0, DIRECTION_COUNT).map(([label, name], index) =>
+    Object.freeze({
+      value: index * DIRECTION_STEP,
+      label,
+      hint: `Turn the selected entity to ${index * DIRECTION_STEP} of ${FULL_TURN}, which libsyndicate names ${name}. Only a pedestrian turns its picture. ${UNVERIFIED}`,
+    })
+  )
+);
+
 export const undoHint = (canUndo) => (canUndo ? UNDO_HINT : NOTHING_TO_UNDO);
 
 export const redoHint = (canRedo) => (canRedo ? REDO_HINT : NOTHING_TO_REDO);
@@ -112,6 +172,12 @@ export const saveHint = (canSave) => (canSave ? SAVE_HINT : NOTHING_TO_SAVE);
 export const cloneHint = (reason) => (reason === null ? CLONE_HINT : `Clone is not possible: ${reason}.`);
 
 export const deleteHint = (reason) => (reason === null ? DELETE_HINT : `Delete is not possible: ${reason}.`);
+
+export const giveWeaponHint = (reason) => (reason === null ? GIVE_WEAPON_HINT : `Give is not possible: ${reason}.`);
+
+export const removeWeaponHint = (reason) => (reason === null ? REMOVE_WEAPON_HINT : `Remove is not possible: ${reason}.`);
+
+export const retargetHint = (reason) => (reason === null ? RETARGET_HINT : `Set target is not possible: ${reason}.`);
 
 /*
   The help panel. Its first section lists the tools with TOOL_HINTS.
@@ -133,6 +199,17 @@ export const HELP_SECTIONS = Object.freeze([
     ]),
   }),
   Object.freeze({
+    title: "Panels",
+    lines: Object.freeze([
+      "Click the title of a panel to close it or to open it.",
+      "Entity: set the direction and the health of the selected entity. Only a pedestrian turns its picture.",
+      "Weapons: the weapons of the selected pedestrian. Give copies a carried weapon of the level. Remove deletes a weapon.",
+      "Script: the steps of the selected pedestrian. A yellow marker on the map is a walk point. Drag it with the Entities tool.",
+      "Objectives: click a target to select it. Set target makes the selected entity the target.",
+      "A red ring on the map shows the target of each objective.",
+    ]),
+  }),
+  Object.freeze({
     title: "Limits",
     lines: Object.freeze([
       "The editor writes only to output/edited. It never writes to the data folder.",
@@ -142,6 +219,9 @@ export const HELP_SECTIONS = Object.freeze([
       "The editor refuses an edit that breaks a link of the level file. The status bar gives the reason.",
       "A cloned entity has no weapon, no vehicle and no script.",
       "A move does not change the script of a pedestrian or a vehicle.",
+      "The weapons that a pedestrian carries move with it.",
+      `A pedestrian carries ${MAX_CARRIED_WEAPONS} weapons at most, the largest number in the game files.`,
+      "The names of the weapons, the objectives and the step types are not verified in the game.",
       `Undo keeps ${MAX_UNDO_STEPS} steps.`,
     ]),
   }),
@@ -158,6 +238,14 @@ const STATE_HINT_TEXTS = [
   DELETE_HINT,
   cloneHint(NO_SELECTION_REASON),
   deleteHint(NO_SELECTION_REASON),
+  GIVE_WEAPON_HINT,
+  REMOVE_WEAPON_HINT,
+  RETARGET_HINT,
+  SELECT_TARGET_HINT,
+  giveWeaponHint(NO_SELECTION_REASON),
+  removeWeaponHint(NO_SELECTION_REASON),
+  retargetHint(NO_SELECTION_REASON),
+  ...DIRECTION_BUTTONS.map((button) => button.hint),
 ];
 
 /*

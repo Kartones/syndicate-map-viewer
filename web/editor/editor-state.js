@@ -1,9 +1,18 @@
 import { filterEntities, stepMaxLevel } from "../display-options.js";
 import { listLevelEntities } from "../level-entities.js";
 import { GESTURE_EDIT, gestureForPointer } from "../view-state.js";
-import { cloneSelection, deleteSelection, moveSelection } from "./entity-actions.js";
-import { findEntity } from "./entity-tools.js";
+import {
+  cloneSelection,
+  deleteSelection,
+  giveSelectionWeapon,
+  moveSelection,
+  removeSelectionWeapon,
+  retargetObjective,
+  setSelectionField,
+} from "./entity-actions.js";
+import { findEntity, isSameRef } from "./entity-tools.js";
 import { commit, createHistory, markSaved, redo, undo } from "./history.js";
+import { listShownScripts, listStepMarkers } from "./level-overlay.js";
 import { planSave } from "./save-plan.js";
 import {
   ACTION_ENTITY_CLONE,
@@ -18,7 +27,7 @@ import {
   ACTION_TOOL,
   ACTION_UNDO,
 } from "./shortcuts.js";
-import { TOOL_INSPECT, findTool } from "./tools.js";
+import { TOOL_ENTITIES, TOOL_INSPECT, findTool } from "./tools.js";
 
 export const EVENT_SCENE = "scene";
 export const EVENT_HOVER = "hover";
@@ -31,13 +40,21 @@ export const EVENT_KIND_SHOWN = "kind-shown";
 export const EVENT_HELP_TOGGLE = "help-toggle";
 export const EVENT_HELP_CLOSE = "help-close";
 export const EVENT_SAVED = "saved";
+export const EVENT_FIELD = "field";
+export const EVENT_WEAPON_GIVE = "weapon-give";
+export const EVENT_WEAPON_REMOVE = "weapon-remove";
+export const EVENT_OBJECTIVE_TARGET = "objective-target";
+export const EVENT_ENTITY_SELECT = "entity-select";
+export const EVENT_SCRIPTS_SHOWN = "scripts-shown";
 
 export const EFFECT_SAVE = "save";
 export const EFFECT_SAVED = "saved";
+export const EFFECT_CENTRE = "centre";
 
 const NO_TEXT = "";
 const NO_ENTITIES = Object.freeze([]);
 const NO_EFFECTS = Object.freeze([]);
+const NO_SCRIPTS = Object.freeze([]);
 const LEVEL_DOWN = -1;
 const LEVEL_UP = 1;
 const SAVE_FOLDER = "output/edited";
@@ -54,6 +71,7 @@ const SAVE_FOLDER = "output/edited";
   selectedTile  the tile number that Paint and Stack write
   selection     the selected entity as { kind, index }, or null
   display       { maxLevel, hiddenKinds }: the level slice and the hidden entity kinds
+  showsAllScripts   true when the editor draws the script of each pedestrian, not only of the selected one
   hoverPoint    the world point under the pointer, or null
   notice        the reason of the last refused edit
   saveNote      the text about the last save
@@ -68,6 +86,7 @@ export const createEditorState = (selectedTile) =>
     selectedTile,
     selection: null,
     display: { maxLevel: Infinity, hiddenKinds: new Set() },
+    showsAllScripts: false,
     hoverPoint: null,
     notice: NO_TEXT,
     saveNote: NO_TEXT,
@@ -87,8 +106,18 @@ export const listCurrentEntities = (state) => listEntities(currentState(state).l
 export const listVisibleEntities = (state) => filterEntities(listCurrentEntities(state), state.display, state.scene.map);
 
 /*
+  The scripts that the editor draws over the map (see level-overlay.js)
+*/
+export const listDrawnScripts = (state) => {
+  const { level } = currentState(state);
+
+  return level === null ? NO_SCRIPTS : listShownScripts(level, state.selection, state.showsAllScripts);
+};
+
+/*
   What a tool or an entity action can read. context is { tileOpacity, eraseTile } of the loaded tile set.
   pickMap is the map as it was at the start of the gesture, so that a tool does not pick on its own changes.
+  stepMarkers are the markers of the drawn scripts, which the Entities tool picks and drags.
 */
 export const buildSession = (state, context, point = state.hoverPoint) => {
   const visibleEntities = listVisibleEntities(state);
@@ -105,6 +134,7 @@ export const buildSession = (state, context, point = state.hoverPoint) => {
     selectedTile: state.selectedTile,
     visibleEntities,
     selectedEntity: findEntity(visibleEntities, state.selection),
+    stepMarkers: listStepMarkers(listDrawnScripts(state)),
   };
 };
 
@@ -116,6 +146,8 @@ export const gestureForPress = (state, press) =>
   gestureForPointer({ ...press, isEditToolActive: findTool(state.tool).isEditTool });
 
 const toRef = (entity) => (entity === null ? null : { kind: entity.kind, index: entity.index });
+
+const toPosition = ({ tileI, tileJ, tileK }) => ({ tileI, tileJ, tileK });
 
 // A patch of a tool can name the selection with a parsed entity
 const applyPatch = (state, patch) => ({
@@ -201,6 +233,21 @@ const ACTION_REDUCERS = Object.freeze({
   [ACTION_SELECTION_CLEAR]: clearSelection,
 });
 
+/*
+  A click on an entity in a list of a panel selects it, with the Entities tool. The entity must be drawn.
+*/
+const selectEntity = (state, { ref }) => {
+  if (state.scene === null || state.gesture !== null) {
+    return state;
+  }
+
+  if (findEntity(listVisibleEntities(state), ref) === null) {
+    return { ...state, notice: `Cannot select ${ref.kind} ${ref.index}: it is not shown. Show its kind and its level first.` };
+  }
+
+  return { ...state, selection: toRef(ref), tool: TOOL_ENTITIES, notice: NO_TEXT };
+};
+
 const setKindShown = (state, { kind, isShown }) => {
   const hiddenKinds = new Set(state.display.hiddenKinds);
 
@@ -237,6 +284,12 @@ const EVENT_REDUCERS = Object.freeze({
   [EVENT_HELP_TOGGLE]: (state) => ({ ...state, isHelpOpen: !state.isHelpOpen }),
   [EVENT_HELP_CLOSE]: (state) => ({ ...state, isHelpOpen: false }),
   [EVENT_SAVED]: markSceneSaved,
+  [EVENT_FIELD]: editEntity(setSelectionField),
+  [EVENT_WEAPON_GIVE]: editEntity(giveSelectionWeapon),
+  [EVENT_WEAPON_REMOVE]: editEntity(removeSelectionWeapon),
+  [EVENT_OBJECTIVE_TARGET]: editEntity(retargetObjective),
+  [EVENT_ENTITY_SELECT]: selectEntity,
+  [EVENT_SCRIPTS_SHOWN]: (state, { isShown }) => ({ ...state, showsAllScripts: isShown }),
 });
 
 // An entity that is not drawn, or that an undo removed, cannot stay selected
@@ -253,14 +306,26 @@ const planSaveEffect = (state) => {
   return { type: EFFECT_SAVE, scene: state.scene, state: state.history.present, plan, names };
 };
 
+// The view goes to an entity that a click in a panel selected
+const planCentreEffect = (newState, { ref }) => {
+  const entity = isSameRef(newState.selection, ref) ? findEntity(listCurrentEntities(newState), ref) : null;
+
+  return entity === null ? NO_EFFECTS : [{ type: EFFECT_CENTRE, position: toPosition(entity) }];
+};
+
 /*
-  The work that is not a change of the state: a save writes files, and the page must know which files a save wrote
+  The work that is not a change of the state: a save writes files, the page must know which files a save wrote,
+  and the view moves to an entity
 */
 const listEffects = (state, event, newState) => {
   const isSave = event.type === EVENT_ACTION && event.action.type === ACTION_SAVE && state.history !== null;
 
   if (isSave) {
     return [planSaveEffect(state)];
+  }
+
+  if (event.type === EVENT_ENTITY_SELECT) {
+    return planCentreEffect(newState, event);
   }
 
   return event.type === EVENT_SAVED && newState !== state ? [{ type: EFFECT_SAVED, names: event.names }] : NO_EFFECTS;
@@ -271,8 +336,11 @@ const listEffects = (state, event, newState) => {
   An event is plain data { type, ... } with one of the EVENT_* types:
     scene { scene }, hover { point }, pointer-down { point, button, isSpaceDown }, pointer-move { point },
     pointer-up, action { action } (an action of shortcuts.js), select-tile { tileNumber },
-    kind-shown { kind, isShown }, help-toggle, help-close, saved { scene, state, names }.
-  The points are world points. An effect is { type: "save", scene, state, plan, names } or { type: "saved", names }.
+    kind-shown { kind, isShown }, help-toggle, help-close, saved { scene, state, names },
+    field { field, value }, weapon-give { subtype }, weapon-remove { index }, objective-target { index },
+    entity-select { ref }, scripts-shown { isShown }.
+  The points are world points. An effect is { type: "save", scene, state, plan, names }, { type: "saved", names } or
+  { type: "centre", position }.
 */
 export const updateEditor = (state, event, context) => {
   const newState = dropHiddenSelection(EVENT_REDUCERS[event.type](state, event, context));

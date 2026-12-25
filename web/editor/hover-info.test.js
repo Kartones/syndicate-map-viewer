@@ -62,3 +62,25 @@ describe("formatTileLabel", () => {
     assert.equal(formatTileLabel(87, null), "Tile 87");
   });
 });
+
+describe("formatHoverInfo for a step of a script", () => {
+  const marker = (step) => ({ kind: "step", marker: { owner: { kind: "pedestrian", index: 8 }, order: 1, step } });
+
+  it("shows the pedestrian, the place in the script, the entry, the type and the position of a walk step", () => {
+    const hit = marker({ index: 56, type: 1, link: 0, x: 101, z: 60, level: 2 });
+
+    assert.equal(
+      formatHoverInfo(hit, TILE_TYPES),
+      "Script of pedestrian 8, step 2 | entry 56 | type 1, walk to point (deduced) | x 101, z 60, level 2 | drag to move it"
+    );
+  });
+
+  it("says that a step of a different type cannot move", () => {
+    const hit = marker({ index: 57, type: 8, link: 0, x: 103, z: 62, level: 2 });
+
+    assert.equal(
+      formatHoverInfo(hit, TILE_TYPES),
+      "Script of pedestrian 8, step 2 | entry 57 | type 8, meaning not known | x 103, z 62, level 2 | cannot move"
+    );
+  });
+});
