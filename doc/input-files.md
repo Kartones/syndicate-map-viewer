@@ -148,8 +148,8 @@ What the data shows about the types:
 
 - Type 1 is "walk to this point". The code of the game sets the target position of the pedestrian from the step.
 - Type 2 is "go to this vehicle and use it". Each of the 268 links names a vehicle.
-- Type 8 is a second kind of walk step. FreeSynd says that the pedestrian also reacts to agents that are near.
-- Type 9 sends the script back to its start. Type 7 sets a flag of the mission, and FreeSynd says that it means "the target escaped". After the last step, a script starts again from its first step.
+- Type 8 is a wait. The pedestrian stands until an agent is in a zone of 5 x 7 tiles that starts at the position of the step.
+- Type 9 makes the pedestrian walk around with no target. Type 7 makes the mission fail, and type 11 makes it succeed. After the last step, a script starts again from its first step.
 - [level-file-research.md](level-file-research.md) has the table of the 11 types.
 - An entry that is not in use is not always all zero. In 20 of the 60 files it holds a filler byte at offset 5, for example 186 in `GAME01.DAT`.
 
@@ -163,7 +163,7 @@ The first objective of `GAME01.DAT` has the type 2 and the link 738. The link na
 
 The 60 files have 110 objectives. The count of each type is: type 16, 30. Type 1, 25. Type 2, 22. Type 11, 12. Type 14, 8. Type 3, 5. Type 5, 4. Type 15, 3. Type 10, 1. The libsyndicate documentation names 1 persuade, 2 assassinate, 3 protect, 5 get equipment, 10 and 11 eliminate, and 16 evacuate. FreeSynd names 14 destroy a vehicle and 15 use a vehicle. Most of these names are not verified.
 
-The list of objectives ends at the first entry with the type 0. The largest number in one file is 5, in `GAME17.DAT` and `GAME39.DAT`. The entries 5, 6 and 7 are zero in each file. The 8 bytes after the last entry, at offset 114082, are the setup of the computer players.
+In each file the objectives are at the start of the list with no hole, and the game reads all 8 entries. The largest number in one file is 5, in `GAME17.DAT` and `GAME39.DAT`. The entries 5, 6 and 7 are zero in each file. The 8 bytes after the last entry, at offset 114082, are the setup of the computer players.
 
 The target depends on the type. The types 1, 2 and 3 name a pedestrian. The types 14 and 15 name a vehicle. Type 5 names a weapon on the ground. Type 16 has a position and no link. The types 10 and 11 have no target.
 

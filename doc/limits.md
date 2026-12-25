@@ -37,7 +37,9 @@ A level file (`GAMExx.DAT`) has a fixed size of 116010 bytes. Each kind of entit
 - Task records of the computer players: 128 slots of 15 bytes (from the code of the game). The largest use is 29, in `GAME30.DAT` (measured).
 - Players: 0 to 8 (measured). Player `p` owns the pedestrian slots `8p` to `8p + 7`, so the first 64 pedestrian slots are for agents. The slots 0 to 7 hold the agents of the human player in each file.
 - View: the level file holds the limits of the view position. The player cannot scroll outside them, so an entity outside the visible area cannot be seen in the game.
-- Weapons of one pedestrian: 6 at most, in `GAME91.DAT` (measured). The editor does not give a seventh weapon.
+- Weapons of one pedestrian: 8 at most (from the code of the game). The largest number in the files is 6, in `GAME91.DAT`, and the editor does not give a seventh weapon.
+- Squad: 4 agents (from the code of the game).
+- Positions: the game wraps a position outside the columns 1 to 126 and the rows 1 to 94 (from the code of the game). Do not put an entity on the border columns and rows.
 
 Limits of the fields of an entity:
 
