@@ -2,11 +2,19 @@
 
 ## Purpose
 
-Make a map viewer for **Syndicate**, one of the best games ever made.
+Make a map viewer and a level editor for **Syndicate**, one of the best games ever made.
+
+The repository holds three things:
+
+- A level editor that runs in the browser. It shows a level, and it edits the tiles of a map and the entities, the scripts, the objectives and the computer players of a level. See [Level editor](#level-editor).
+- Tools that export the tiles, the maps, the sprites and the animations of the game as image files. See [Usage](#usage).
+- Documents about the file formats of the game. See [Documentation](#documentation).
+
+No file that the editor saves was tested in the game.
 
 ## Assumptions
 
-- This repository and the tools have been used only from a Linux system, with the [Good Old Games version](https://www.gog.com/game/syndicate) of Syndicate, which comes with all files in uppercase. I run  the game via [DOSBOX](https://www.dosbox.com/), but there's no real need of that to use the tools.
+- This repository and the tools have been used from Linux and macOS systems, with the [Good Old Games version](https://www.gog.com/game/syndicate) of Syndicate, which comes with all files in uppercase. I run  the game via [DOSBOX](https://www.dosbox.com/), but there's no real need of that to use the tools.
 - Readable over optimized code (YMMV, as in the end there are a lot of bit operations).
 
 ## Requirements
