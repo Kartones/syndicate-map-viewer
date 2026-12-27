@@ -56,11 +56,11 @@ Non-exhaustive list of files that need decompressing before use: `HSPR-0.DAT`, `
 
 ### Level editor
 
+AI Disclosure: This editor was fully built by AI agents. It has been tested manually, but not fully yet.
+
 ```bash
 pnpm viewer
 ```
-
-**WIP**
 
 This command starts a local web server and prints its address (`http://127.0.0.1:8080/` by default). Open that address in a browser. To use a different port, set the `PORT` environment variable, for example `PORT=8137 pnpm viewer`.
 
