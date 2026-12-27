@@ -8,13 +8,12 @@ const { GIFEncoder, quantize, applyPalette } = gifenc;
 import {
   DATA_FOLDER,
   ANIMATIONS_OUTPUT_FOLDER,
-  SPRITE_TAB_ENTRY_SIZE,
   GIF_FRAME_DELAY_MS,
 } from "../constants.js";
 import { readPalette } from "../readers/palette-reader.js";
 import { readSpriteDat, readSpriteTab } from "../readers/sprite-reader.js";
 import { readSpriteAnims, readSpriteFrames, readSpriteElements } from "../readers/ani-reader.js";
-import { readSprite } from "../entities/sprite.js";
+import { composeFrame } from "../entities/sprite-frame.js";
 
 // ---- load data ----------------------------------------------------------------
 
@@ -53,57 +52,17 @@ const collectAnimFrames = (firstFrameIdx) => {
   return result;
 };
 
-// Compute the canvas origin: the minimum x/y offset across all elements of a frame.
-// Element offsets are relative to an anchor point, not the canvas top-left.
-// Shifting by (minX, minY) maps that anchor to canvas (0, 0).
-const computeOrigin = (firstElemIdx) => {
-  let minX = Infinity;
-  let minY = Infinity;
-  let idx = firstElemIdx;
-  while (idx !== 0) {
-    const elem = elements[idx];
-    if (!elem) break;
-    if (elem.xOffset < minX) minX = elem.xOffset;
-    if (elem.yOffset < minY) minY = elem.yOffset;
-    idx = elem.next;
-  }
-  return { originX: isFinite(minX) ? minX : 0, originY: isFinite(minY) ? minY : 0 };
-};
+const spriteData = { frames, elements, tabEntries, datContents };
 
-const compositeFrame = (frame, palette) => {
-  const { width, height, first } = frame;
-  const { originX, originY } = computeOrigin(first);
+const compositeFrame = (frameIdx, palette) => {
+  const { width, height, pixels } = composeFrame(frameIdx, spriteData);
   const image = new Jimp({ width, height, color: 0x00000000 });
 
-  let elemIdx = first;
-  while (elemIdx !== 0) {
-    const elem = elements[elemIdx];
-    if (!elem) break;
-
-    const { spriteTabIndex, xOffset, yOffset, flipped, next } = elem;
-    const tabEntry = tabEntries[spriteTabIndex];
-
-    if (tabEntry && tabEntry.width > 0 && tabEntry.height > 0) {
-      const pixels = readSprite(tabEntry, datContents);
-
-      for (let py = 0; py < tabEntry.height; py++) {
-        for (let px = 0; px < tabEntry.width; px++) {
-          const pixel = pixels[py * tabEntry.width + px];
-          if (pixel.transparent) continue;
-
-          const srcX = flipped ? tabEntry.width - 1 - px : px;
-          const destX = xOffset - originX + srcX;
-          const destY = yOffset - originY + py;
-
-          if (destX >= 0 && destX < width && destY >= 0 && destY < height) {
-            image.setPixelColor(palette[pixel.color], destX, destY);
-          }
-        }
-      }
+  pixels.forEach((pixel, pixelIdx) => {
+    if (!pixel.transparent) {
+      image.setPixelColor(palette[pixel.color], pixelIdx % width, Math.floor(pixelIdx / width));
     }
-
-    elemIdx = next;
-  }
+  });
 
   return image;
 };
@@ -124,7 +83,7 @@ for (let animId = 0; animId < anims.length; animId++) {
   const animFolder = join(ANIMATIONS_OUTPUT_FOLDER, `anim-${String(animId).padStart(4, "0")}`);
   mkdirSync(animFolder, { recursive: true });
 
-  const composited = animFrames.map(({ frame }) => compositeFrame(frame, palette));
+  const composited = animFrames.map(({ idx }) => compositeFrame(idx, palette));
 
   await Promise.all(
     composited.map((image, frameNum) => {

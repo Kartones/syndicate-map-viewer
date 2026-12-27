@@ -1,15 +1,11 @@
-import assert from "assert";
-import { Jimp } from "jimp";
-import { join } from "path";
+import { assert } from "../utils/assert.js";
 
 import {
   NUM_TILES,
   NUM_SUBTILES_PER_TILE,
   SUBTILE_WIDTH,
   SUBTILE_HEIGHT,
-  TILES_OUTPUT_FOLDER,
   TILE_WIDTH,
-  TILE_HEIGHT,
 } from "../constants.js";
 
 import { readSubtile } from "./subtile.js";
@@ -32,29 +28,6 @@ export const readTile = (tileNumber, offsetArray, contentsArray) => {
   }
 
   return joinSubtiles(subtiles);
-};
-
-export const saveTile = async (filenameSuffix, tilePixels, palette) => {
-  const image = new Jimp({
-    width: TILE_WIDTH,
-    height: TILE_HEIGHT,
-    color: 0x00000000,
-  });
-
-  let x = 0;
-  let y = 0;
-  tilePixels.forEach((pixel) => {
-    if (!pixel.transparent) {
-      image.setPixelColor(palette[pixel.color], x, y);
-    }
-    x++;
-    if (x === TILE_WIDTH) {
-      x = 0;
-      y++;
-    }
-  });
-
-  await image.write(join(TILES_OUTPUT_FOLDER, `tile${filenameSuffix}.png`));
 };
 
 const joinSubtiles = (subtiles) => {

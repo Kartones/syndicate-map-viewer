@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Syndicate map editor</title>
+    <link rel="stylesheet" href="/web/style.css" />
+    <script type="importmap">
+      { "imports": { "three": "/node_modules/three/build/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <canvas id="viewport" tabindex="0"></canvas>
+    <div id="bars">
+      <div id="toolbar" class="bar">
+        <label>Level <select id="level-select"></select></label>
+        <label>Map <select id="map-select"></select></label>
+        <label>Palette <select id="palette-select"></select></label>
+        <span id="zoom-controls" class="group">
+          <button id="zoom-out" type="button">&minus;</button>
+          <span id="zoom-label"></span>
+          <button id="zoom-in" type="button">+</button>
+          <button id="zoom-fit" type="button">Fit</button>
+        </span>
+        <label>Go to <input id="go-to" type="text" size="14" placeholder="64,48 or pedestrian 8" /></label>
+        <button id="help-button" type="button">?</button>
+        <span id="status"></span>
+      </div>
+      <div id="editor-bar" class="bar">
+        <span id="tool-buttons" class="group"></span>
+        <span class="group">
+          <button id="entity-clone" type="button">Clone</button>
+          <button id="entity-delete" type="button">Delete</button>
+        </span>
+        <span class="group">
+          <button id="undo" type="button">Undo</button>
+          <button id="redo" type="button">Redo</button>
+          <button id="save" type="button">Save</button>
+          <button id="check" type="button">Check</button>
+          <span id="save-status"></span>
+        </span>
+      </div>
+      <div id="view-bar" class="bar">
+        <span id="level-slice" class="group">
+          <button id="level-down" type="button">&minus;</button>
+          <span id="level-label"></span>
+          <button id="level-up" type="button">+</button>
+        </span>
+        <span class="group">
+          <label><input id="show-pedestrian" type="checkbox" data-entity-kind="pedestrian" checked /> Pedestrians</label>
+          <label><input id="show-vehicle" type="checkbox" data-entity-kind="vehicle" checked /> Vehicles</label>
+          <label><input id="show-object" type="checkbox" data-entity-kind="object" checked /> Objects</label>
+          <label><input id="show-weapon" type="checkbox" data-entity-kind="weapon" checked /> Weapons</label>
+          <label><input id="show-hidden" type="checkbox" data-view-option="hidden" checked /> Hidden in the game</label>
+        </span>
+        <span class="group">
+          <label><input id="show-scripts" type="checkbox" /> All scripts</label>
+        </span>
+        <span class="group">
+          <label><input id="show-walkable" type="checkbox" data-view-option="walkable" /> Walkable</label>
+          <label><input id="show-animate" type="checkbox" data-view-option="animate" /> Animate</label>
+          <label><input id="show-view-limits" type="checkbox" data-view-option="limits" /> View limits</label>
+        </span>
+      </div>
+    </div>
+    <aside id="tile-palette" class="bar">
+      <div id="selected-tile-label"></div>
+      <div id="tile-palette-scroll">
+        <canvas id="tile-palette-canvas"></canvas>
+      </div>
+    </aside>
+    <aside id="side-panels" hidden>
+      <div id="panel-tabs" class="bar" role="tablist" aria-label="Panels">
+        <button id="entity-tab" type="button" role="tab" aria-selected="true" data-panel="entity">Entity</button>
+        <button id="weapons-tab" type="button" role="tab" aria-selected="false" data-panel="weapons">Weapons</button>
+        <button id="script-tab" type="button" role="tab" aria-selected="false" data-panel="script">Script</button>
+        <button id="objectives-tab" type="button" role="tab" aria-selected="false" data-panel="objectives">Objectives</button>
+        <button id="orders-tab" type="button" role="tab" aria-selected="false" data-panel="orders">Orders</button>
+        <button id="difficulty-tab" type="button" role="tab" aria-selected="false" data-panel="difficulty">Difficulty</button>
+      </div>
+      <section id="entity-panel" class="bar panel" data-panel="entity">
+        <div id="entity-note" class="panel-note"></div>
+        <div id="entity-body">
+          <div id="entity-title" class="panel-title"></div>
+          <dl id="entity-rows"></dl>
+          <div id="entity-notes" class="panel-note"></div>
+          <div class="panel-row">
+            <label for="direction-value">Direction</label>
+            <input id="direction-value" type="number" min="0" max="255" step="1" />
+          </div>
+          <div id="direction-buttons" class="panel-row"></div>
+          <div id="direction-note" class="panel-note"></div>
+          <div class="panel-row">
+            <label for="health-value" id="health-label">Health</label>
+            <input id="health-value" type="number" step="1" />
+            <span id="health-range"></span>
+          </div>
+          <div id="health-note" class="panel-note"></div>
+          <div id="seat-form"></div>
+        </div>
+      </section>
+      <section id="weapons-panel" class="bar panel" data-panel="weapons">
+        <div id="weapons-note" class="panel-note"></div>
+        <ul id="weapons-list"></ul>
+        <div id="weapons-give" class="panel-row">
+          <select id="weapon-give-select"></select>
+          <button id="weapon-give" type="button">Give</button>
+        </div>
+      </section>
+      <section id="script-panel" class="bar panel" data-panel="script">
+        <div id="script-note" class="panel-note"></div>
+        <div id="script-form"></div>
+      </section>
+      <section id="objectives-panel" class="bar panel" data-panel="objectives">
+        <div id="objectives-form"></div>
+      </section>
+      <section id="orders-panel" class="bar panel" data-panel="orders">
+        <div id="orders-form"></div>
+      </section>
+      <section id="difficulty-panel" class="bar panel" data-panel="difficulty">
+        <div id="difficulty-form"></div>
+      </section>
+    </aside>
+    <aside id="check-panel" class="bar" hidden>
+      <div id="check-title" class="panel-title">Check report</div>
+      <div id="check-summary"></div>
+      <div id="check-slots" class="panel-note"></div>
+      <ul id="check-lines"></ul>
+      <button id="check-close" type="button">Close</button>
+    </aside>
+    <details id="minimap" class="bar" open>
+      <summary id="minimap-summary">Minimap</summary>
+      <canvas id="minimap-canvas"></canvas>
+    </details>
+    <aside id="help-panel" class="bar" hidden>
+      <div id="help-content"></div>
+      <button id="help-close" type="button">Close</button>
+    </aside>
+    <div id="status-bars">
+      <div id="edit-notice" class="bar" aria-live="polite"></div>
+      <div id="selection-info" class="bar"></div>
+      <div id="hover-info" class="bar"></div>
+    </div>
+    <script type="module" src="/web/main.js"></script>
+  </body>
+</html>

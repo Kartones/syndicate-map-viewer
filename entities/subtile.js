@@ -1,4 +1,4 @@
-import assert from "assert";
+import { assert } from "../utils/assert.js";
 
 import { Pixel } from "../entities/pixel.js";
 import {

@@ -1,9 +1,5 @@
 node_modules/*
 temp/*
 data/*.*
-tiles/*.png
-maps/*.png
-sprites/**/*.png
-animations/**/*.png
-animations/**/*.gif
+output/*
 .DS_Store

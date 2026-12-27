@@ -23,8 +23,10 @@ export const SPRITE_DAT_HEADER_SIZE = 2;
 export const SPRITE_TAB_ENTRY_SIZE = 6;
 
 export const DATA_FOLDER = "data";
-export const TILES_OUTPUT_FOLDER = "tiles";
-export const MAP_OUTPUT_FOLDER = "maps";
-export const SPRITES_OUTPUT_FOLDER = "sprites";
-export const ANIMATIONS_OUTPUT_FOLDER = "animations";
+export const OUTPUT_FOLDER = "output";
+export const TILES_OUTPUT_FOLDER = `${OUTPUT_FOLDER}/tiles`;
+export const MAP_OUTPUT_FOLDER = `${OUTPUT_FOLDER}/maps`;
+export const SPRITES_OUTPUT_FOLDER = `${OUTPUT_FOLDER}/sprites`;
+export const ANIMATIONS_OUTPUT_FOLDER = `${OUTPUT_FOLDER}/animations`;
+export const EDITED_OUTPUT_FOLDER = `${OUTPUT_FOLDER}/edited`;
 export const GIF_FRAME_DELAY_MS = 250;

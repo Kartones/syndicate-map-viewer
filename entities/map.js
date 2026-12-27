@@ -1,4 +1,4 @@
-import assert from "assert";
+import { assert } from "../utils/assert.js";
 
 /*
  Using left hand system for xyz coordinates (still not easy as engine renders in isometric view)
