@@ -84,6 +84,9 @@ export const paintTool = defineTileTool({
   key: "p",
   continuesOnDrag: true,
   edit: (map, pickedTile, selectedTile) => ({ position: positionOf(pickedTile), tileNumber: selectedTile }),
+  // The selected tile, where it will go
+  highlightTile: (map, pickedTile, selectedTile) =>
+    pickedTile === null ? null : { ...positionOf(pickedTile), tileNumber: selectedTile },
 });
 
 const stackEdit = (map, pickedTile, selectedTile) => {

@@ -68,9 +68,13 @@ describe("applyTool", () => {
 
 describe("highlightFor", () => {
   it("shows the picked tile for the tools that act on it", () => {
-    [TOOL_INSPECT, TOOL_PAINT, TOOL_ERASE, TOOL_EYEDROPPER].forEach((tool) => {
+    [TOOL_INSPECT, TOOL_ERASE, TOOL_EYEDROPPER].forEach((tool) => {
       assert.deepEqual(highlightFor(tool, buildMap(), pickedAt(1, 11), SELECTED_TILE), pickedAt(1, 11), tool);
     });
+  });
+
+  it("shows the selected tile in place of the picked tile for paint", () => {
+    assert.deepEqual(highlightFor(TOOL_PAINT, buildMap(), pickedAt(1, 11), SELECTED_TILE), { x: 0, y: 1, z: 0, tileNumber: 50 });
   });
 
   it("shows the selected tile at the level above for stack, and nothing above the highest level", () => {
